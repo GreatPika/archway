@@ -1,6 +1,6 @@
 # ADR-0011: Share bounded acquisition across private bindings
 
-- Status: accepted
+- Status: superseded
 - Date: 2026-12-23
 - Implementation state: implemented
 - Current owners:
@@ -12,7 +12,7 @@
   - lib/src/observations
   - lib/src/adapters/dart
 - Supersedes: ADR-0003, ADR-0005, ADR-0006, ADR-0010
-- Superseded by: none
+- Superseded by: ADR-0012
 - Retired on: none
 
 ## Context
@@ -223,17 +223,17 @@ patterns to [Dart](../../lib/src/adapters/dart/policy_selectors.g.dart);
 Plan retains captured format data without a generated dialect.
 Policy Loading compiles declared structure options into detached request values;
 Dart selects fact-bound finding templates for generic application by Assessment.
-The shared [file window](../../lib/src/inspection/ordered_file_window.dart)
+The shared [file window](../../lib/src/execution/ordered_file_window.dart)
 publishes in admission order; Dart retains eligibility and capacity.
-Inspection shares immediate and pending [continuations](../../lib/src/inspection/continuation.dart)
-and [ordered operand batches](../../lib/src/inspection/ordered_operand_batch.dart);
+Inspection shares immediate and pending [continuations](../../lib/src/execution/continuation.dart)
+and [ordered operand batches](../../lib/src/execution/ordered_operand_batch.dart);
 Dart retains lazy inputs, cancellation classification and the 24-operand limit.
 The shared [include trace](../../lib/src/inspection/include_trace.dart) owns
 entry-local graph storage and queries; Dart binds native options and anchors.
 [URI projection](../../lib/src/observations/diagnostic_uri.dart) filters diagnostics
 using Dart's scheme and fallback choices.
-Inspection shares [ranked reads](../../lib/src/inspection/ranked_reads.dart)
-and [pending reads](../../lib/src/inspection/pending_reads.dart).
+Inspection shares [ranked reads](../../lib/src/execution/ranked_reads.dart)
+and [pending reads](../../lib/src/execution/pending_reads.dart).
 Per-attempt [origin outcomes and cause reduction](../../lib/src/inspection/origin_proof.dart)
 are shared; Dart retains native successful facets, sort keys and proof semantics.
 Preparation capture and replay use [recording](../../lib/src/observations/observation_recording.dart)

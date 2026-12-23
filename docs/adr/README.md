@@ -40,3 +40,4 @@ Run `python3 tool/validation/verify_adr.py` from the repository root.
 - [ADR-0009: Allow adapter preparation during shared file discovery](ADR-0009-overlap-adapter-preparation.md)
 - [ADR-0010: Compose private inspection bindings](ADR-0010-compose-private-inspection-bindings.md)
 - [ADR-0011: Share bounded acquisition across private bindings](ADR-0011-share-bounded-acquisition.md)
+- [ADR-0012: Isolate bounded execution](ADR-0012-isolate-bounded-execution.md)

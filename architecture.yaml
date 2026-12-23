@@ -9,7 +9,7 @@ layers:
   - {id: application, members: [executable, cli]}
   - {id: integration, members: [adapters]}
   - {id: orchestration, members: [inspection, policy_loading, bootstrap]}
-  - {id: foundation, members: [core, observations, runtime, io]}
+  - {id: foundation, members: [core, execution, observations, runtime, io]}
 subsystems:
   - id: adapters
     responsibility: Collect language-specific evidence for inspection
@@ -68,7 +68,12 @@ nodes:
       - contracts/json/public-result.schema.json
     owns: [lib/src/inspection/]
     allows: [plan, policy_loading, assessment, observations, runtime, io]
-    public: [lib/src/inspection/inspection.dart, lib/src/inspection/inspection_adapter_binding.dart, lib/src/inspection/ordered_file_window.dart, lib/src/inspection/continuation.dart, lib/src/inspection/include_trace.dart, lib/src/inspection/ordered_operand_batch.dart, lib/src/inspection/pending_reads.dart, lib/src/inspection/ranked_reads.dart, lib/src/inspection/origin_proof.dart]
+    public: [lib/src/inspection/inspection.dart, lib/src/inspection/inspection_adapter_binding.dart, lib/src/inspection/include_trace.dart, lib/src/inspection/origin_proof.dart]
+  - id: execution
+    responsibility: Bound acquisition, order publication and coordinate pending reads
+    owns: [lib/src/execution/]
+    allows: []
+    public: [lib/src/execution/continuation.dart, lib/src/execution/ordered_file_window.dart, lib/src/execution/ordered_operand_batch.dart, lib/src/execution/pending_reads.dart, lib/src/execution/ranked_reads.dart]
   - id: observations
     responsibility: Record input evidence and verify original filesystem routes
     contracts:
@@ -89,7 +94,7 @@ nodes:
     contracts:
       - contracts/json/public-contract.md
     owns: [lib/src/adapters/dart/]
-    allows: [inspection, assessment, plan, observations, runtime, io]
+    allows: [execution, inspection, assessment, plan, observations, runtime, io]
     public: [lib/src/adapters/dart/dart_adapter.dart]
   - id: bootstrap
     responsibility: Create starter files and report conflicts
@@ -128,8 +133,10 @@ external_dependencies:
       entrypoints:
         package:crypto: {specifiers: {allow: [package:crypto/crypto.dart]}}
         package:yaml: {specifiers: {allow: [package:yaml/yaml.dart, package:yaml/src/parser.dart, package:yaml/src/event.dart]}}
+    execution:
+      allow: [dart:async, dart:collection]
     inspection:
-      allow: [dart:async, dart:collection, dart:io, dart:isolate, package:path, package:unorm_dart]
+      allow: [dart:async, dart:io, dart:isolate, package:path, package:unorm_dart]
       entrypoints:
         package:path: {specifiers: {allow: [package:path/path.dart]}}
         package:unorm_dart: {specifiers: {allow: [package:unorm_dart/unorm_dart.dart]}}
@@ -199,7 +206,7 @@ forbidden_dependencies:
       - {path: lib/src/bootstrap/bootstrap.dart}
       - {path: lib/src/adapters/dart/dart_adapter.dart}
       - {path: lib/src/inspection/inspection.dart}
-      - {path: lib/src/inspection/ranked_reads.dart}
+      - {path: lib/src/execution/ranked_reads.dart}
       - {path: lib/src/observations/observations.dart}
       - {path: lib/src/runtime/runtime_process.dart}
       - {path: lib/src/policy_loading/policy_loader.dart}
@@ -214,7 +221,7 @@ forbidden_dependencies:
     to: [{dependency: dart:collection}]
     except_from:
       - {path: lib/src/core/assessment/project_evidence.dart}
-      - {path: lib/src/inspection/ordered_file_window.dart}
+      - {path: lib/src/execution/ordered_file_window.dart}
   use-convert:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:convert}]
@@ -352,7 +359,7 @@ forbidden_dependencies:
     from: [{module: cli}]
     to: [{path: lib/src/cli/cli.dart}]
   inspection-callback:
-    from: [{module: inspection}, {module: observations}, {module: runtime}, {subsystem: adapters}]
+    from: [{module: execution}, {module: inspection}, {module: observations}, {module: runtime}, {subsystem: adapters}]
     to: [{path: lib/src/inspection/inspection.dart}]
   loader-callback:
     from: [{module: policy_loading}]
@@ -360,7 +367,7 @@ forbidden_dependencies:
 
 forbidden_reachability:
   common-direction:
-    from: [{module: policy_loading}, {module: cli}, {module: inspection}, {module: observations}, {module: runtime}, {module: bootstrap}]
+    from: [{module: policy_loading}, {module: cli}, {module: execution}, {module: inspection}, {module: observations}, {module: runtime}, {module: bootstrap}]
     except_from:
       - {path: lib/src/cli/cli.dart}
     to:
@@ -385,6 +392,7 @@ forbidden_reachability:
       - {module: observations}
       - {module: policy_loading}
       - {module: inspection}
+      - {module: execution}
       - {subsystem: adapters}
       - {module: bootstrap}
       - {module: cli}
@@ -406,6 +414,15 @@ forbidden_reachability:
       - {path: lib/src/core/assessment/report.dart}
 
 examples:
+  - from: lib/src/adapters/dart/dart_adapter.dart
+    to: {path: lib/src/execution/ranked_reads.dart}
+    expect: allowed
+  - from: lib/src/execution/ranked_reads.dart
+    to: {path: lib/src/policy_loading/policy_loader.dart}
+    expect: denied
+  - from: lib/src/inspection/inspection.dart
+    to: {path: lib/src/execution/ordered_file_window.dart}
+    expect: denied
   - from: lib/src/adapters/dart/dart_adapter.dart
     to: {path: lib/src/core/plan/plan.dart}
     expect: denied

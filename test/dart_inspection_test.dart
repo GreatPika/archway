@@ -8,7 +8,7 @@ import 'package:archway/src/adapters/dart/directives.dart';
 import 'package:archway/src/adapters/dart/project_format.dart';
 import 'package:archway/src/adapters/dart/resources.dart';
 import 'package:archway/src/core/assessment/project_evidence.dart';
-import 'package:archway/src/inspection/ranked_reads.dart';
+import 'package:archway/src/execution/ranked_reads.dart';
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 // Observe original branch getters at the pinned analyzer boundary.

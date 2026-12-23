@@ -18,8 +18,8 @@ import 'package:analyzer/src/dart/analysis/file_state.dart' as state;
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/sdk/sdk.dart';
 
-import '../../inspection/continuation.dart';
-import '../../inspection/ordered_operand_batch.dart';
+import '../../execution/continuation.dart';
+import '../../execution/ordered_operand_batch.dart';
 import '../../io/physical_paths.dart' as native_paths;
 import '../../core/plan/repository_path.dart';
 import '../../core/assessment/project_evidence.dart';
