@@ -2,13 +2,13 @@
 
 ## Goal
 
-Archway can inspect a private supplier with a different language alongside Dart without changing Plan or Assessment. Both core modules operate on detached evidence without knowledge of Dart as an inspected language. Suppliers use the same bounded acquisition, publication and observation mechanisms while retaining native semantics. The shipped CLI, policy v4, results v6 and diagnostic order remain unchanged. No affected workload slows down.
+Archway can inspect a private supplier with a different language alongside Dart without changing Plan or Assessment. Both core modules operate on detached evidence without knowledge of Dart as an inspected language. Suppliers use the same bounded acquisition, publication and observation mechanisms while retaining native semantics. The shipped CLI, policy v4, results v6 and diagnostic order remain unchanged. The latest S-001 closure instruction supersedes the FINAL_ONLY performance obligations below: measurement and profiling are closed on the collected observations, without a blanket no-regression verdict.
 
 ## Source Inputs
 
 | Category | Source ID | Location or authority |
 | --- | --- | --- |
-| Design | `neutral-core` | docs/planning/designs/2026-12-22-language-neutral-core.md |
+| Design | `neutral-core` | docs/history/designs/2026-12-22-language-neutral-core.md |
 | Research | none | none |
 | PLAN | none | none |
 | Other | `s-001` | user request |
@@ -178,7 +178,7 @@ Obligations: `SEAM_MIGRATION`, `SEQUENCED_MIGRATION_AND_RETIREMENT`, `NEGATIVE_P
 - `lib/src/adapters/dart/include_trace.dart:33` / include queries: captured edges retain ordinals -> preserve entry scope and native tie order.
 - `lib/src/adapters/dart/runtime.dart:28` / preparation: replay precedes rethrow -> capture failures before journal deduplication.
 - `lib/src/adapters/dart/resources.dart:229` / derivations: provider thresholds select two byte pools, inventories and ordinary shortcuts have other limits at lines 315–363 -> isolate their budgets and preserve bypass at line 773.
-- `docs/planning/designs/2026-12-22-language-neutral-core.md:234` / measurement scope: ready windows exclude parsing and I/O -> S-048 and S-049 are historical rationale only, never acceptance evidence.
+- `docs/history/designs/2026-12-22-language-neutral-core.md:234` / measurement scope: ready windows exclude parsing and I/O -> S-048 and S-049 are historical rationale only, never acceptance evidence.
 
 ## Boundaries
 
@@ -196,7 +196,7 @@ Work Budget And Cost Displacement: At construction capture formats once, prepare
 
 ## Execution Units
 
-### [ ] Unit 1: Authorize shared acquisition under one decision
+### [x] Unit 1: Authorize shared acquisition under one decision
 
 Owner: Architecture maintainers
 Boundary: I-002 and I-003, with I-001 responsibility descriptions
@@ -223,7 +223,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 2: Move selector projection to its consumers
+### [x] Unit 2: Move selector projection to its consumers
 
 Owner: Policy Loading
 Boundary: Schema generator through active formats, admission and placement
@@ -246,7 +246,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 1 — produces: the successor allocation and contributor authorization; consumed as: authority to transfer schema generator through active formats, admission and placement
 
-### [ ] Unit 3: Move language findings to the supplier
+### [x] Unit 3: Move language findings to the supplier
 
 Owner: Policy Loading
 Boundary: Structure admission through qualified Assessment findings
@@ -263,7 +263,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 2 — produces: format dispatch and comparison modes; consumed as: the captured format carrying option capability
 
-### [ ] Unit 4: Replace directive kinds with relation values
+### [x] Unit 4: Replace directive kinds with relation values
 
 Owner: Assessment
 Boundary: Dart emission through reconciliation, graph construction and reports
@@ -286,7 +286,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 3 — produces: supplier-selected templates; consumed as: language decisions independent of the retiring enum
 
-### [ ] Unit 5: Admit only complete positive memberships
+### [x] Unit 5: Admit only complete positive memberships
 
 Owner: Assessment
 Boundary: Context publication, conflict recovery and assignment
@@ -305,7 +305,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 4 — produces: neutral relations after selector and diagnostic migration; consumed as: the remaining core surface for the final language-independence check
 
-### [ ] Unit 6: Record facts and attribution together
+### [x] Unit 6: Record facts and attribution together
 
 Owner: Assessment
 Boundary: Serial and staged publication through terminal reconciliation
@@ -325,7 +325,7 @@ Depends On:
 - Unit 4 — produces: relation facts with explicit branch; consumed as: the original recorded and reconciled value
 - Unit 5 — produces: validated positive cells; consumed as: the sole identities for staging and repeat attribution
 
-### [ ] Unit 7: Combine declaration requests and freeze occurrences once
+### [x] Unit 7: Combine declaration requests and freeze occurrences once
 
 Owner: Assessment
 Boundary: ProjectRequest through declaration consumers
@@ -343,7 +343,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 1 — produces: the successor allocation and contributor authorization; consumed as: authority to transfer projectrequest through declaration consumers
 
-### [ ] Unit 8: Project verified endpoints into shared targets
+### [x] Unit 8: Project verified endpoints into shared targets
 
 Owner: Assessment
 Boundary: Physical admission and target handoff
@@ -361,7 +361,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 6 — produces: joint fact recorder; consumed as: recipient of shared targets and original loci
 
-### [ ] Unit 9: Drain a bounded file window in order
+### [x] Unit 9: Drain a bounded file window in order
 
 Owner: Inspection
 Boundary: One window per acquisition in original contexts
@@ -380,7 +380,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 6 — produces: settled stage transfer and direct recording; consumed as: the window publication and serial barriers
 
-### [ ] Unit 10: Share immediate and suspended continuations
+### [x] Unit 10: Share immediate and suspended continuations
 
 Owner: Inspection
 Boundary: Guarded work in provenance and resolution
@@ -396,7 +396,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 1 — produces: the successor allocation and contributor authorization; consumed as: authority to transfer guarded work in provenance and resolution
 
-### [ ] Unit 11: Settle ordered operand batches
+### [x] Unit 11: Settle ordered operand batches
 
 Owner: Inspection
 Boundary: Lazy namespace access to recorder callbacks
@@ -414,7 +414,7 @@ Depends On:
 - Unit 10 — produces: immediate and pending result channel; consumed as: ordered slot settlement
 - Unit 9 — produces: shared window settlement and serial boundary; consumed as: the lifetime enclosing batch delivery
 
-### [ ] Unit 12: Share pending reads and dispatch ranked folders
+### [x] Unit 12: Share pending reads and dispatch ranked folders
 
 Owner: Inspection
 Boundary: Native request admission through deferred execution
@@ -434,7 +434,7 @@ Depends On:
 - Unit 10 — produces: shared pending result; consumed as: join and retry channel
 - Unit 9 — produces: acquisition lifetime; consumed as: scope for read dispatch and drain
 
-### [ ] Unit 13: Normalize proven and unresolved origins
+### [x] Unit 13: Normalize proven and unresolved origins
 
 Owner: Inspection
 Boundary: Per-attempt origin reduction
@@ -452,7 +452,7 @@ Depends On:
 - Unit 8 — produces: shared success and entry facets; consumed as: payload after proof
 - Unit 10 — produces: guarded continuations; consumed as: native proof result delivery
 
-### [ ] Unit 14: Share configuration witnesses and safe URI rendering
+### [x] Unit 14: Share configuration witnesses and safe URI rendering
 
 Owner: Inspection
 Boundary: Entry-local diagnostic evidence
@@ -471,7 +471,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 1 — produces: the successor allocation and contributor authorization; consumed as: authority to transfer entry-local diagnostic evidence
 
-### [ ] Unit 15: Reuse preparation evidence and bound extraction state
+### [x] Unit 15: Reuse preparation evidence and bound extraction state
 
 Owner: Observations
 Boundary: Invocation capture, extraction derivations and original route replay

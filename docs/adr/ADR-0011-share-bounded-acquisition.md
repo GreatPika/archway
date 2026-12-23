@@ -251,8 +251,7 @@ history with `python3 tool/validation/verify_adr.py`. Existing
 [origin](../../test/dart_package_origins_test.dart),
 [discovery](../../test/parallel_inspection_test.dart) and
 [replay](../../test/parallel_replay_test.dart) checks retain their guarantees.
-The [accepted contract](../planning/plans/2026-12-22-language-neutral-core.md)
-owns per-cutover evidence, negative controls, workload measurements and integration
-acceptance. Documentation acceptance establishes this allocation; runtime, dependency,
-parity, shared-operation and performance claims remain due with their corresponding
-production changes and again on the integrated tree.
+The [closed contract](../history/plans/2026-12-22-language-neutral-core.md)
+records requirements for per-cutover evidence, negative controls, workload measurements
+and integration acceptance. Runtime, dependency, parity, shared-operation and performance
+claims remain due with their corresponding production changes and again on integrated trees.
