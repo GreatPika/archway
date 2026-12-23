@@ -269,6 +269,8 @@ class Inspection {
             entryFileKeys: plan.entryFileKeysFor(project.id),
             adapterLabel: project.format.adapterLabel,
             repeatedEvidenceCode: binding.repeatedEvidenceCode,
+            contextDescriptorRecovery: binding.contextDescriptorRecovery,
+            contextMembershipRecovery: binding.contextMembershipRecovery,
           );
           final opening = runtime.cancelled
               ? opened[project.adapter]

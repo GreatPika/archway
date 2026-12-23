@@ -42,6 +42,8 @@ final class InspectionAdapterBinding {
   final ProjectFormat format;
   final String adapterVersion;
   final String repeatedEvidenceCode;
+  final String contextDescriptorRecovery;
+  final String contextMembershipRecovery;
   final InspectionAdapter Function(
     RuntimeProcesses runtime,
     String? selectedMainRepositoryRoot,
@@ -52,6 +54,8 @@ final class InspectionAdapterBinding {
     required this.format,
     required this.adapterVersion,
     required this.repeatedEvidenceCode,
+    required this.contextDescriptorRecovery,
+    required this.contextMembershipRecovery,
     required this.open,
     this.canPrepareBeforeTraversal = false,
   });

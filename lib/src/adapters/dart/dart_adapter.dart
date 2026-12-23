@@ -33,6 +33,8 @@ final dartAdapterBinding = InspectionAdapterBinding(
   canPrepareBeforeTraversal: true,
   adapterVersion: '0.1.0',
   repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+  contextDescriptorRecovery: 'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+  contextMembershipRecovery: 'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
   open: (runtime, selectedMainRepositoryRoot) {
     final adapter = DartAdapter(
       runtime,
@@ -247,12 +249,8 @@ class DartAdapter {
     final cells = [
       for (final path in members) SourceCell(paths[path]!, contextId),
     ];
-    final memberFiles = cells.map((cell) => cell.file).toSet();
-    final nonmembers = request.expectedFiles
-        .where((file) => !memberFiles.contains(file))
-        .toList();
     return (
-      atom: ContextAdmission(contextId, descriptor, cells, nonmembers),
+      atom: ContextAdmission(contextId, descriptor, cells),
       pruned: pruned,
     );
   }

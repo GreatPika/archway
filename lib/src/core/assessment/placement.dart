@@ -1249,7 +1249,7 @@ typedef PendingPlacementPossibility = ({
   String fixedDirectory,
 });
 
-// These finite constraints concern the one Pub-name atom, shared across all
+// These finite constraints concern the one native-name atom, shared across all
 // components. Each alternative is an exact value or compatible prefix/suffix
 // and substring obligations; no policy callback or general expression language.
 // Exact, prefix, suffix and contains constraints are one finite native-name algebra, not independent solver services.

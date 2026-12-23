@@ -187,6 +187,8 @@ class SourceRootFact {
 class ProjectRequest {
   final String adapterLabel;
   final String repeatedEvidenceCode;
+  final String contextDescriptorRecovery;
+  final String contextMembershipRecovery;
   final RepositorySelection selection;
   final PlanProject project;
   final List<String> expectedFiles;
@@ -203,6 +205,8 @@ class ProjectRequest {
     ProjectSourceView sources, {
     required this.adapterLabel,
     required this.repeatedEvidenceCode,
+    required this.contextDescriptorRecovery,
+    required this.contextMembershipRecovery,
     List<PackageDependencySelection> selectedDependencies = const [],
     Set<String> structuralPackageRoots = const {},
     Set<String> mainPresenceRoots = const {},
@@ -267,7 +271,7 @@ class DeclarationPathDetail {
 }
 
 /// Completed main enumeration alone proves absence. Diagnostics are independent:
-/// invalid Pub keys cannot equal an accepted required ASCII name.
+/// invalid native keys cannot equal an accepted required name.
 class PackageDeclarationCollection {
   final Map<String, List<PackageDependencyOccurrence>> names;
   final bool mainNamesComplete;
@@ -287,7 +291,7 @@ class PackageDeclarationCollection {
        });
 }
 
-/// MAIN identity belongs to its logical root, independently of YAML validity.
+/// MAIN identity belongs to its logical root, independently of document validity.
 class PackageDeclarationRoot {
   final Map<String, PackageDeclarationCollection> collections;
   final ({String canonical, String? path})? mainManifest;
@@ -548,20 +552,17 @@ class ContextAdmission {
   final String contextId;
   final Map<String, Object?> descriptor;
   final List<SourceCell> cells;
-  final List<String> nonmembers;
   ContextAdmission(
     this.contextId,
     Map<String, Object?> descriptor,
     List<SourceCell> cells,
-    List<String> nonmembers,
   ) : descriptor = Map.unmodifiable({
         for (final entry in descriptor.entries)
           entry.key: entry.value is List<Object?>
               ? List<Object?>.unmodifiable(entry.value as List<Object?>)
               : entry.value,
       }),
-      cells = List.unmodifiable(cells),
-      nonmembers = List.unmodifiable(nonmembers);
+      cells = List.unmodifiable(cells);
 }
 
 /// Factual evidence with native work bound to one original project session.
@@ -696,12 +697,8 @@ class ProjectEvidence {
             ? '${request.adapterLabel} context $id has conflicting admitted descriptors.'
             : '${request.adapterLabel} context $id has inconsistent admitted membership.',
         'recovery_hints': collisions.contains(id)
-            ? const [
-                'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
-              ]
-            : const [
-                'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
-              ],
+            ? [request.contextDescriptorRecovery]
+            : [request.contextMembershipRecovery],
       });
     }
     _contexts = _contextRows(unique.values.where(isEligible));

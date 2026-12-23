@@ -187,6 +187,10 @@ void main() {
             format: format,
             adapterVersion: 'ordered-fixture',
             repeatedEvidenceCode: 'FIXTURE_REPEAT',
+            contextDescriptorRecovery:
+                'Repair the fixture context descriptor, then rerun check.',
+            contextMembershipRecovery:
+                'Repair the fixture context membership, then rerun check.',
             open: (runtime, selectedMainRoot) {
               events.add('open:${format.adapterId}');
               return InspectionAdapter(
@@ -287,6 +291,10 @@ void main() {
           format: _alternate,
           adapterVersion: 'failure-fixture',
           repeatedEvidenceCode: 'FIXTURE_REPEAT',
+          contextDescriptorRecovery:
+              'Repair the fixture context descriptor, then rerun check.',
+          contextMembershipRecovery:
+              'Repair the fixture context membership, then rerun check.',
           open: (runtime, selectedMainRoot) {
             events.add('open:fixture');
             if (failureStage == 'open') throw failure;
@@ -423,6 +431,10 @@ void main() {
       format: _alternate,
       adapterVersion: 'mixed-fixture',
       repeatedEvidenceCode: 'FIXTURE_REPEAT',
+      contextDescriptorRecovery:
+          'Repair the fixture context descriptor, then rerun check.',
+      contextMembershipRecovery:
+          'Repair the fixture context membership, then rerun check.',
       open: (runtime, selectedMainRoot) {
         events.add('open');
         return InspectionAdapter(
@@ -440,12 +452,7 @@ void main() {
             final evidence = ProjectEvidence(
               request,
               [
-                ContextAdmission(
-                  'alternate-context',
-                  {'fixture': true},
-                  cells,
-                  [],
-                ),
+                ContextAdmission('alternate-context', {'fixture': true}, cells),
               ],
               [
                 for (final path in request.expectedFiles)
@@ -1453,6 +1460,10 @@ Future<void> _codeCycles() async {
     format: _alternate,
     adapterVersion: 'cycle-fixture',
     repeatedEvidenceCode: 'FIXTURE_REPEAT',
+    contextDescriptorRecovery:
+        'Repair the fixture context descriptor, then rerun check.',
+    contextMembershipRecovery:
+        'Repair the fixture context membership, then rerun check.',
     open: (runtime, selectedMainRoot) => InspectionAdapter(
       admit: (request) async {
         final id = request.project.id;
@@ -1475,12 +1486,7 @@ Future<void> _codeCycles() async {
           request,
           [
             for (final entry in contextCells.entries)
-              ContextAdmission(
-                entry.key,
-                {'native': entry.key},
-                entry.value,
-                [],
-              ),
+              ContextAdmission(entry.key, {'native': entry.key}, entry.value),
           ],
           [],
           [],
@@ -2775,6 +2781,10 @@ Future<void> _namedMasks() async {
     format: _alternate,
     adapterVersion: 'named-fixture',
     repeatedEvidenceCode: 'FIXTURE_REPEAT',
+    contextDescriptorRecovery:
+        'Repair the fixture context descriptor, then rerun check.',
+    contextMembershipRecovery:
+        'Repair the fixture context membership, then rerun check.',
     open: (runtime, mainRoot) => InspectionAdapter(
       admit: (request) async {
         final cells = [
@@ -2784,7 +2794,7 @@ Future<void> _namedMasks() async {
         final evidence = ProjectEvidence(
           request,
           [
-            ContextAdmission('native-context', {'native': true}, cells, []),
+            ContextAdmission('native-context', {'native': true}, cells),
           ],
           [],
           [],
@@ -3329,6 +3339,10 @@ Future<void> _physicalDomains() async {
     ])[plan.projects.single.format]!,
     adapterLabel: 'Fixture',
     repeatedEvidenceCode: 'FIXTURE_REPEAT',
+    contextDescriptorRecovery:
+        'Repair the fixture context descriptor, then rerun check.',
+    contextMembershipRecovery:
+        'Repair the fixture context membership, then rerun check.',
   );
   final evidence = ProjectEvidence(
     request,
@@ -3416,6 +3430,10 @@ Future<void> _alternateCheck() async {
     format: _alternate,
     adapterVersion: 'fixture-release',
     repeatedEvidenceCode: 'FIXTURE_REPEAT',
+    contextDescriptorRecovery:
+        'Repair the fixture context descriptor, then rerun check.',
+    contextMembershipRecovery:
+        'Repair the fixture context membership, then rerun check.',
     open: (runtime, selectedMainRoot) {
       events.add('open');
       return InspectionAdapter(
@@ -3438,12 +3456,9 @@ Future<void> _alternateCheck() async {
           final evidence = ProjectEvidence(
             request,
             [
-              ContextAdmission(
-                '$project-context',
-                {'fixture': project},
-                project == 'app' ? [cell] : [],
-                [],
-              ),
+              ContextAdmission('$project-context', {
+                'fixture': project,
+              }, project == 'app' ? [cell] : []),
             ],
             [observed],
             [],
@@ -3614,6 +3629,10 @@ Future<void> _exampleAcquisition() async {
       format: _alternate,
       adapterVersion: 'fixture',
       repeatedEvidenceCode: 'FIXTURE_REPEAT',
+      contextDescriptorRecovery:
+          'Repair the fixture context descriptor, then rerun check.',
+      contextMembershipRecovery:
+          'Repair the fixture context membership, then rerun check.',
       open: (runtime, selectedMain) {
         opens++;
         throw StateError('adapter reached');
@@ -3684,6 +3703,10 @@ Future<Report> _diagnosticCheck(
       format: _alternate,
       adapterVersion: 'fixture-release',
       repeatedEvidenceCode: 'FIXTURE_REPEAT',
+      contextDescriptorRecovery:
+          'Repair the fixture context descriptor, then rerun check.',
+      contextMembershipRecovery:
+          'Repair the fixture context membership, then rerun check.',
       open: (runtime, selectedMainRoot) => InspectionAdapter(
         admit: (request) async => ProjectSession(
           ProjectEvidence(request, [], [], errors, discoveryComplete: true)

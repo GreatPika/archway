@@ -81,6 +81,10 @@ void main() {
                 format: format,
                 adapterVersion: 'overlap-fixture',
                 repeatedEvidenceCode: 'FIXTURE_REPEAT',
+                contextDescriptorRecovery:
+                    'Repair the fixture context descriptor, then rerun check.',
+                contextMembershipRecovery:
+                    'Repair the fixture context membership, then rerun check.',
                 canPrepareBeforeTraversal:
                     format.adapterId == 'dart' || capableFirst,
                 open: (runtime, selectedMainRoot) {

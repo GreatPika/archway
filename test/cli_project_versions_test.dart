@@ -34,6 +34,8 @@ nodes: []
       format: dartProjectFormat,
       adapterVersion: 'binding-7',
       repeatedEvidenceCode: 'DART_EVIDENCE_INCONSISTENT',
+      contextDescriptorRecovery: 'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+      contextMembershipRecovery: 'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
       open: (_, _) {
         events.add('open');
         return InspectionAdapter(

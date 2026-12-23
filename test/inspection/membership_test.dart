@@ -211,6 +211,10 @@ void main() {
                 views[project.format]!,
                 adapterLabel: project.format.adapterLabel,
                 repeatedEvidenceCode: 'FIXTURE_FAILED',
+                contextDescriptorRecovery:
+                    'Repair the fixture context descriptor, then rerun check.',
+                contextMembershipRecovery:
+                    'Repair the fixture context membership, then rerun check.',
               ),
               [],
               [],
@@ -492,6 +496,8 @@ void main() {
                     views[project.format]!,
                     adapterLabel: project.format.adapterLabel,
                     repeatedEvidenceCode: 'FIXTURE_FAILED',
+                    contextDescriptorRecovery: 'Repair the fixture context descriptor, then rerun check.',
+                    contextMembershipRecovery: 'Repair the fixture context membership, then rerun check.',
                   ),
                   [],
                   [],
@@ -1987,13 +1993,14 @@ void main() {
             corpus.sourceViews([project.format])[project.format]!,
             adapterLabel: dartProjectFormat.adapterLabel,
             repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+            contextDescriptorRecovery: 'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+            contextMembershipRecovery: 'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
           ),
           [
             ContextAdmission(
               project.id,
               {'root': './'},
               [SourceCell('inner/lib/a.dart', project.id)],
-              [],
             ),
           ],
           [],

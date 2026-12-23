@@ -51,11 +51,13 @@ void main() {
                   .sourceViews([dartProjectFormat])[dartProjectFormat]!,
               adapterLabel: 'Dart',
               repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+              contextDescriptorRecovery: 'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+              contextMembershipRecovery: 'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
             ),
             [
               for (final cell in cells)
-                ContextAdmission(cell.contextId, _descriptor(), [cell], []),
-              ContextAdmission('other', _descriptor(), [other], []),
+                ContextAdmission(cell.contextId, _descriptor(), [cell]),
+              ContextAdmission('other', _descriptor(), [other]),
             ],
             [],
             [],
@@ -350,6 +352,8 @@ nodes: [{id: app, responsibility: App, owns: [lib/], public: [], allows: []}]
         format: dartProjectFormat,
         adapterVersion: 'issuer-fixture',
         repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+        contextDescriptorRecovery: 'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+        contextMembershipRecovery: 'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
         open: (runtime, selectedMainRoot) => InspectionAdapter(
           admit: (request) async {
             expect(request.expectedFiles, ['lib/app/main.dart']);
@@ -364,6 +368,10 @@ nodes: [{id: app, responsibility: App, owns: [lib/], public: [], allows: []}]
                         .sourceViews([dartProjectFormat])[dartProjectFormat]!,
                     adapterLabel: request.adapterLabel,
                     repeatedEvidenceCode: request.repeatedEvidenceCode,
+                    contextDescriptorRecovery:
+                        request.contextDescriptorRecovery,
+                    contextMembershipRecovery:
+                        request.contextMembershipRecovery,
                   );
             final fact = _fact(
               const DirectNamedTarget(
@@ -378,7 +386,7 @@ nodes: [{id: app, responsibility: App, owns: [lib/], public: [], allows: []}]
                 ContextAdmission(fact.contextId, _descriptor(), [
                   SourceCell(fact.source, fact.contextId)
                     ..coverage = WorkCoverage.complete,
-                ], []),
+                ]),
               ],
               observations,
               [
@@ -491,6 +499,8 @@ nodes: [{id: app, responsibility: App, owns: [lib/], public: [], allows: []}]
         corpus.sourceViews([project.format, alternate])[project.format]!,
         adapterLabel: 'Dart',
         repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+        contextDescriptorRecovery: 'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+        contextMembershipRecovery: 'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
       );
       expect(request.expectedFiles, ['lib/a.dart', 'lib/b.dart']);
       for (final reverse in [false, true]) {
@@ -504,11 +514,9 @@ nodes: [{id: app, responsibility: App, owns: [lib/], public: [], allows: []}]
             repeat,
             SourceCell('lib/absent.dart', 'first'),
             SourceCell('lib/b.dart', 'other'),
-          ], []),
-          ContextAdmission('second', _descriptor(), [second], []),
-          ContextAdmission('', _descriptor(), [
-            SourceCell('lib/b.dart', ''),
-          ], []),
+          ]),
+          ContextAdmission('second', _descriptor(), [second]),
+          ContextAdmission('', _descriptor(), [SourceCell('lib/b.dart', '')]),
         ];
         final evidence = ProjectEvidence(
           request,
@@ -763,13 +771,13 @@ external_dependencies:
         corpus.sourceViews([project.format])[project.format]!,
         adapterLabel: 'Dart',
         repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+        contextDescriptorRecovery: 'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+        contextMembershipRecovery: 'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
       ),
       [
         for (var index = 0; index < ids.length; index++)
           for (final cell in cells[index])
-            ContextAdmission(ids[index], _descriptor(), [
-              cell,
-            ], files.where((file) => file != files[index]).toList()),
+            ContextAdmission(ids[index], _descriptor(), [cell]),
       ],
       [],
       [],
@@ -892,11 +900,13 @@ external_dependencies:
               views[dartProjectFormat]!,
               adapterLabel: 'Dart',
               repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+              contextDescriptorRecovery: 'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+              contextMembershipRecovery: 'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
             ),
             [
               ContextAdmission('native-context', _descriptor(), [
                 SourceCell('lib/a.dart', 'native-context'),
-              ], []),
+              ]),
             ],
             [],
             [],
@@ -909,6 +919,10 @@ external_dependencies:
               views[unitFormat]!,
               adapterLabel: 'Fixture',
               repeatedEvidenceCode: 'FIXTURE_FAILED',
+              contextDescriptorRecovery:
+                  'Repair the fixture context descriptor, then rerun check.',
+              contextMembershipRecovery:
+                  'Repair the fixture context membership, then rerun check.',
             ),
             [],
             [],
@@ -1024,6 +1038,10 @@ external_dependencies:
                 views[project.format]!,
                 adapterLabel: project.format.adapterLabel,
                 repeatedEvidenceCode: 'FIXTURE_FAILED',
+                contextDescriptorRecovery:
+                    'Repair the fixture context descriptor, then rerun check.',
+                contextMembershipRecovery:
+                    'Repair the fixture context membership, then rerun check.',
               ),
               [
                 ContextAdmission('shared-context', _descriptor(), [
@@ -1031,7 +1049,7 @@ external_dependencies:
                     project.id == 'native' ? 'lib/a.dart' : 'lib/foreign.unit',
                     'shared-context',
                   )..coverage = WorkCoverage.complete,
-                ], []),
+                ]),
               ],
               [],
               [],
@@ -1151,18 +1169,15 @@ external_dependencies:
                 corpus.sourceViews([project.format])[project.format]!,
                 adapterLabel: 'Dart',
                 repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+                contextDescriptorRecovery: 'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+                contextMembershipRecovery: 'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
               ),
               [
-                ContextAdmission(
-                  id,
-                  _descriptor(),
-                  [
-                    if (positive)
-                      SourceCell('lib/a.dart', id)
-                        ..coverage = WorkCoverage.complete,
-                  ],
-                  [if (!positive) 'lib/a.dart'],
-                ),
+                ContextAdmission(id, _descriptor(), [
+                  if (positive)
+                    SourceCell('lib/a.dart', id)
+                      ..coverage = WorkCoverage.complete,
+                ]),
               ],
               [],
               [],
@@ -1280,7 +1295,6 @@ external_dependencies:
                 'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
               ),
             ],
-            ['lib/b.dart'],
           ),
           ContextAdmission(
             'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
@@ -1291,7 +1305,6 @@ external_dependencies:
                 'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
               ),
             ],
-            ['lib/a.dart'],
           ),
           ContextAdmission(
             'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
@@ -1302,7 +1315,6 @@ external_dependencies:
                 'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
               ),
             ],
-            ['lib/b.dart'],
           ),
         ];
         final evidence = ProjectEvidence(
@@ -1312,6 +1324,8 @@ external_dependencies:
             corpus.sourceViews([project.format])[project.format]!,
             adapterLabel: dartProjectFormat.adapterLabel,
             repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+            contextDescriptorRecovery: 'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+            contextMembershipRecovery: 'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
           ),
           [for (final index in order) atoms[index]],
           [],
@@ -1432,33 +1446,25 @@ external_dependencies:
             corpus.sourceViews([project.format])[project.format]!,
             adapterLabel: dartProjectFormat.adapterLabel,
             repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+            contextDescriptorRecovery: 'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+            contextMembershipRecovery: 'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
           ),
           [
             for (final id in ids) ...[
-              ContextAdmission(
-                id,
-                _descriptor(),
-                [for (final cell in positives) SourceCell(cell.file, id)],
-                [if (known.isNotEmpty) 'lib/b.dart'],
-              ),
-              ContextAdmission(
-                id,
-                _descriptor(),
-                [if (known.isNotEmpty) SourceCell('lib/b.dart', id)],
-                [if (known.isNotEmpty) 'lib/a.dart'],
-              ),
+              ContextAdmission(id, _descriptor(), [
+                for (final cell in positives) SourceCell(cell.file, id),
+              ]),
+              ContextAdmission(id, _descriptor(), [
+                if (known.isNotEmpty) SourceCell('lib/b.dart', id),
+              ]),
               ContextAdmission(
                 id,
                 {..._descriptor(), ...change},
                 [for (final cell in positives) SourceCell(cell.file, id)],
-                [if (known.isNotEmpty) 'lib/b.dart'],
               ),
-              ContextAdmission(
-                id,
-                _descriptor(),
-                [for (final cell in positives) SourceCell(cell.file, id)],
-                [if (known.isNotEmpty) 'lib/b.dart'],
-              ),
+              ContextAdmission(id, _descriptor(), [
+                for (final cell in positives) SourceCell(cell.file, id),
+              ]),
             ],
           ],
           [],
@@ -1507,13 +1513,14 @@ external_dependencies:
         empty.sourceViews([project.format])[project.format]!,
         adapterLabel: dartProjectFormat.adapterLabel,
         repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+        contextDescriptorRecovery: 'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+        contextMembershipRecovery: 'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
       ),
       [
         for (var i = 0; i < 3; i++)
           ContextAdmission(
             'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
             _descriptor(),
-            [],
             [],
           ),
       ],
@@ -1764,15 +1771,14 @@ external_dependencies:
             ])[original.request.project.format]!,
             adapterLabel: 'Dart',
             repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+            contextDescriptorRecovery: 'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+            contextMembershipRecovery: 'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
           ),
           [
             ...original.admission,
-            ContextAdmission(
-              'independent',
-              {'root': 'independent'},
-              independentCells,
-              [],
-            ),
+            ContextAdmission('independent', {
+              'root': 'independent',
+            }, independentCells),
           ],
           [],
           [],
@@ -2364,6 +2370,8 @@ Map<String, Object?> _descriptor() => {
           .sourceViews([project.format])[project.format]!,
       adapterLabel: dartProjectFormat.adapterLabel,
       repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+      contextDescriptorRecovery: 'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+      contextMembershipRecovery: 'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
     ),
     [
       for (final cell in cells)
@@ -2371,7 +2379,6 @@ Map<String, Object?> _descriptor() => {
           'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
           _descriptor(),
           [cell],
-          [],
         ),
     ],
     [],

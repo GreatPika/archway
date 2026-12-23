@@ -75,6 +75,10 @@ void main() {
           format: format,
           adapterVersion: 'policy-only-fixture',
           repeatedEvidenceCode: 'FIXTURE_REPEAT',
+          contextDescriptorRecovery:
+              'Repair the fixture context descriptor, then rerun check.',
+          contextMembershipRecovery:
+              'Repair the fixture context membership, then rerun check.',
           open: (runtime, selectedMainRoot) {
             events.add('open:${format.adapterId}');
             throw StateError('Policy-only command attempted native opening.');

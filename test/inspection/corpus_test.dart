@@ -1270,6 +1270,8 @@ structure:
         format: dartProjectFormat,
         adapterVersion: 'unopened-fixture',
         repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+        contextDescriptorRecovery: 'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+        contextMembershipRecovery: 'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
         open: (_, _) {
           opens++;
           throw StateError('Invalid policy opened a binding.');
@@ -1355,6 +1357,10 @@ nodes: []
         sourceViews[project.format]!,
         adapterLabel: project.format.adapterLabel,
         repeatedEvidenceCode: 'FIXTURE_REPEAT',
+        contextDescriptorRecovery:
+            'Repair the fixture context descriptor, then rerun check.',
+        contextMembershipRecovery:
+            'Repair the fixture context membership, then rerun check.',
       );
       expect(
         request.expectedFiles,
