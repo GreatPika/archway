@@ -11,6 +11,7 @@ import '../../tool/validation/json_schema.dart';
 // Malformed and valid literal schemas stay together at the same constructor/validation boundary.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
+  _selectorGenerationTests();
   test('direct rule projection refuses unsupported forms', () {
     final accepted = <String>[];
     final mutations = <String, void Function(Map<String, Object?>)>{
@@ -311,3 +312,113 @@ void main() {
     expect(schema.errors('3'), isNotEmpty);
   });
 }
+
+void _selectorGenerationTests() {
+  for (final (name, referenced, supported) in [
+    ('supported unreferenced selector', false, true),
+    ('unsupported referenced selector', true, false),
+    ('unsupported unreferenced selector', false, false),
+  ]) {
+    test('generation validates $name before publication', () async {
+      final root = _selectorGenerationFixture(
+        referenced: referenced,
+        supported: supported,
+      );
+      final before = _fileBytes(root);
+      final result = await Process.run(Platform.resolvedExecutable, [
+        '--packages=${File('.dart_tool/package_config.json').absolute.path}',
+        File('tool/validation/generate_contracts.dart').absolute.path,
+      ], workingDirectory: root.path);
+      expect(result.exitCode, supported ? 0 : 1, reason: '${result.stderr}');
+      _verifySelectorPublication(root, before, supported, result);
+    });
+  }
+}
+
+Directory _selectorGenerationFixture({
+  required bool referenced,
+  required bool supported,
+}) {
+  final root = Directory.systemTemp.createTempSync(
+    'archway-selector-generation-',
+  );
+  addTearDown(() => root.deleteSync(recursive: true));
+  for (final path in [
+    'contracts/json/public-result.schema.json',
+    'contracts/json/public-contract.md',
+    'contracts/manifest.json',
+    'lib/src/bootstrap/policy_version.g.dart',
+    'lib/src/cli/response_version.g.dart',
+    policySchemaDerivative,
+    dartSelectorsDerivative,
+  ]) {
+    final target = File('${root.path}/$path');
+    target.parent.createSync(recursive: true);
+    File(path).copySync(target.path);
+  }
+  for (final path in [policySchemaDerivative, dartSelectorsDerivative]) {
+    File('${root.path}/$path').writeAsStringSync('sentinel');
+  }
+  final schema = _selectorGenerationSchema(
+    referenced: referenced,
+    supported: supported,
+  );
+  File('${root.path}/$policySchemaSource')
+      .writeAsStringSync(jsonEncode(schema));
+  return root;
+}
+
+Map<String, Object?> _selectorGenerationSchema({
+  required bool referenced,
+  required bool supported,
+}) {
+  final schema = jsonObject(
+    jsonDecode(File(policySchemaSource).readAsStringSync()),
+  );
+  if (!referenced) {
+    final rules = jsonObject(
+      jsonObject(schema['properties'])['forbidden_dependencies'],
+    );
+    final fields = jsonObject(
+      jsonObject(rules['additionalProperties'])['properties'],
+    );
+    final choice = jsonObject(jsonObject(fields['to'])['items']);
+    (choice['oneOf'] as List<Object?>).removeWhere(
+      (row) =>
+          jsonObject(jsonObject(row)['properties']).containsKey('target_file'),
+    );
+  }
+  if (!supported) {
+    jsonObject(
+      jsonObject(schema[r'$defs'])['directPackageSelector'],
+    )['maxLength'] = 7;
+  }
+  return schema;
+}
+
+void _verifySelectorPublication(
+  Directory root,
+  Map<String, List<int>> before,
+  bool supported,
+  ProcessResult result,
+) {
+  final after = _fileBytes(root);
+  if (supported) {
+    expect(after, isNot(equals(before)));
+    for (final path in [policySchemaDerivative, dartSelectorsDerivative]) {
+      expect(File('${root.path}/$path').readAsStringSync(), isNot('sentinel'));
+    }
+  } else {
+    expect(result.stderr, contains('Unsupported'));
+    expect(
+      after,
+      before,
+      reason: 'Rejected input must leave every byte intact.',
+    );
+  }
+}
+
+Map<String, List<int>> _fileBytes(Directory root) => {
+  for (final file in root.listSync(recursive: true).whereType<File>())
+    file.path: file.readAsBytesSync(),
+};

@@ -335,13 +335,26 @@ List<String> _rootProperties(Object? schema) {
 
 void _validateSelectorShape(Object? schema) {
   if (schema
-      case {r'$defs': {'useSelector': final Map<String, Object?> selector}}
-      when selector.keys.every(
-        const {'type', 'pattern', r'$comment', 'title', 'description'}.contains,
+      case {
+        r'$defs': {
+          'useSelector': final Map<String, Object?> useSelector,
+          'directPackageSelector': final Map<String, Object?> packageSelector,
+        },
+      }
+      when [useSelector, packageSelector].every(
+        (selector) => selector.keys.every(
+          const {
+            'type',
+            'pattern',
+            r'$comment',
+            'title',
+            'description',
+          }.contains,
+        ),
       )) {
     return;
   }
-  throw const FormatException('Unsupported public use selector shape.');
+  throw const FormatException('Unsupported public selector shape.');
 }
 
 String _patternLiteral(String pattern) {
