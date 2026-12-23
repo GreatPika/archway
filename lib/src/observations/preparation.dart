@@ -22,10 +22,10 @@ class ObservationPreparation {
       await action();
     } on Object catch (error, stack) {
       _failure = (error: error, stack: stack);
+      rethrow;
     } finally {
       _inputs = recording.endCapture();
     }
-    _replay(recording, project);
   }
 
   void _replay(ObservationRecording recording, String project) {
