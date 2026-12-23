@@ -203,7 +203,7 @@ class DartDirectives {
     );
     final site = (context: context, recorder: recorder, absolute: absolute);
     var importIndex = 0, exportIndex = 0, partIndexInFile = 0;
-    List<_NamespaceOperand> operands(ast.NamespaceDirective directive) {
+    Iterable<_NamespaceOperand> operands(ast.NamespaceDirective directive) {
       final uris = directive is ast.ImportDirective
           ? sourceState.kind.libraryImports[importIndex++].uris
           : sourceState.kind.libraryExports[exportIndex++].uris;
@@ -275,12 +275,17 @@ class DartDirectives {
         );
         _publishPart(relation, parsed, directive, recorder);
       } else if (directive is ast.NamespaceDirective) {
-        for (final operand in operands(directive)) {
+        final iterator = operands(directive).iterator;
+        while (!control.cancelled() && iterator.moveNext()) {
           if (control.cancelled()) {
             _complete = false;
             return;
           }
-          _collectNamespace(operand, site).immediate();
+          _collectNamespace(iterator.current, site).immediate();
+        }
+        if (control.cancelled()) {
+          _complete = false;
+          return;
         }
       }
     }
@@ -499,25 +504,25 @@ class DartDirectives {
   }
 }
 
-/// Snapshot compiler getters and lexical branch identity before suspension.
-List<_NamespaceOperand> _namespaceOperands(
+/// Read each compiler branch only when acquisition advances to that operand.
+Iterable<_NamespaceOperand> _namespaceOperands(
   ast.NamespaceDirective directive,
   state.DirectiveUris uris,
   ParsedUnitResult parsed,
   bool strict,
-) {
+) sync* {
   final count = _namespaceOperandCount(directive, uris);
   final span = _dartSpan(parsed, directive);
   final kind = directive is ast.ImportDirective
       ? _importRelation
       : _exportRelation;
-  return List.generate(count, (i) {
+  for (var i = 0; i < count; i++) {
     final branch = i == 0 ? uris.primary : uris.configurations[i - 1];
     final literal = i == 0
         ? directive.uri
         : directive.configurations[i - 1].uri;
     final value = literal.stringValue;
-    return (
+    yield (
       target: branch is state.DirectiveUriWithFile ? branch.file : null,
       actualUri: branch is state.DirectiveUriWithUri
           ? branch.relativeUri
@@ -530,7 +535,7 @@ List<_NamespaceOperand> _namespaceOperands(
       span: span,
       kind: kind,
     );
-  }, growable: false);
+  }
 }
 
 int _namespaceOperandCount(
