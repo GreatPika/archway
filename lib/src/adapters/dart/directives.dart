@@ -31,6 +31,14 @@ import '../../observations/physical_paths.dart';
 import 'diagnostic_uri.dart';
 import 'project_format.dart';
 
+final _importRelation = DependencyRelation('import', participatesInGraph: true);
+final _exportRelation = DependencyRelation('export', participatesInGraph: true);
+final _partRelation = DependencyRelation('part', participatesInGraph: true);
+final _partOfRelation = DependencyRelation(
+  'part_of',
+  participatesInGraph: false,
+);
+
 const _partFinding = DependencyFinding(
   'LIBRARY_PART_FORBIDDEN',
   'Expected an independent library.',
@@ -70,7 +78,7 @@ typedef _NamespaceOperand = ({
   int ordinal,
   int locus,
   DirectSpan span,
-  DirectDirectiveKind kind,
+  DependencyRelation kind,
 });
 
 typedef _DirectiveSite = ({
@@ -425,15 +433,15 @@ class DartDirectives {
     ast.Directive directive,
     SourceCell cell,
   ) {
-    final file = cell.file;
     final span = _dartSpan(parsed, directive);
     final target = relation.target;
     final isInclude = directive is ast.PartDirective;
     final fact = DirectDependencyFact(
       contextId: cell.contextId,
-      source: file,
+      source: cell.file,
       span: span,
-      kind: isInclude ? DirectDirectiveKind.part : DirectDirectiveKind.partOf,
+      branch: null,
+      kind: isInclude ? _partRelation : _partOfRelation,
       specifier: _partSpecifier(directive),
       typeOnly: false,
       target: _directTarget(target),
@@ -458,8 +466,8 @@ class DartDirectives {
       _issue(
         'DART_PART_OWNER_UNPROVEN',
         'A unique compatible physical part owner is not proven. $cause',
-        file,
-        directRangeWire(file, span),
+        cell.file,
+        directRangeWire(cell.file, span),
         ownership.recoveryHints,
       );
     }
@@ -518,8 +526,8 @@ List<_NamespaceOperand> _namespaceOperands(
   final count = _namespaceOperandCount(directive, uris);
   final span = _dartSpan(parsed, directive);
   final kind = directive is ast.ImportDirective
-      ? DirectDirectiveKind.importDirective
-      : DirectDirectiveKind.exportDirective;
+      ? _importRelation
+      : _exportRelation;
   return List.generate(count, (i) {
     final branch = i == 0 ? uris.primary : uris.configurations[i - 1];
     final literal = i == 0

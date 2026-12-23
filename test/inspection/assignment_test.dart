@@ -22,6 +22,9 @@ import 'package:archway/src/observations/observations.dart';
 import '../support/json_values.dart';
 import '../../contracts/assignment/assignment_reference.dart' as reference;
 
+final _importRelation = DependencyRelation('import', participatesInGraph: true);
+final _exportRelation = DependencyRelation('export', participatesInGraph: true);
+
 // Keep the repeated-evidence permutations beside their literal expected facts
 // and context assignments so both supplier orders exercise the same boundary.
 // ignore: cyclomatic-complexity, halstead-volume, maximum-nesting-level, source-lines-of-code, maintainability-index
@@ -92,7 +95,8 @@ void main() {
               source: other.file,
               contextId: other.contextId,
               span: (startLine: 3, startColumn: 1, endLine: 3, endColumn: 31),
-              kind: DirectDirectiveKind.importDirective,
+              branch: 0,
+              kind: _importRelation,
               specifier: '../core/private.dart',
               typeOnly: false,
               target: const DirectNamedTarget(
@@ -222,7 +226,8 @@ void main() {
             source: source,
             contextId: context == 'admitted' ? cells.first.contextId : context,
             span: (startLine: 7, startColumn: 1, endLine: 7, endColumn: 18),
-            kind: DirectDirectiveKind.importDirective,
+            branch: 0,
+            kind: _importRelation,
             specifier: 'injected',
             typeOnly: false,
             target: const DirectLocalTarget(
@@ -776,7 +781,8 @@ external_dependencies:
           contextId: ids[index],
           source: files[index],
           span: (startLine: 1, startColumn: 1, endLine: 1, endColumn: 18),
-          kind: DirectDirectiveKind.importDirective,
+          branch: 0,
+          kind: _importRelation,
           specifier: 'dart:io',
           typeOnly: false,
           target: DirectNamedTarget(
@@ -1800,7 +1806,8 @@ external_dependencies:
               contextId: 'independent',
               source: source,
               span: (startLine: 1, startColumn: 1, endLine: 1, endColumn: 17),
-              kind: DirectDirectiveKind.importDirective,
+              branch: 0,
+              kind: _importRelation,
               specifier: target,
               typeOnly: false,
               target: DirectLocalTarget(
@@ -1998,7 +2005,7 @@ external_dependencies:
     'repeat lexical disagreement includes actual unresolved positive shapes',
     () {
       for (final differing in [
-        _fact(_localTarget(), kind: DirectDirectiveKind.exportDirective),
+        _fact(_localTarget(), kind: _exportRelation),
         _fact(_localTarget(), specifier: 'other'),
         _fact(
           _localTarget(),
@@ -2380,13 +2387,13 @@ DirectDependencyFact _fact(
   DirectTarget target, {
   DirectSpan span = (startLine: 1, startColumn: 1, endLine: 1, endColumn: 18),
   String specifier = 'shared',
-  DirectDirectiveKind kind = DirectDirectiveKind.importDirective,
+  DependencyRelation? kind,
   int branch = 0,
 }) => DirectDependencyFact(
   contextId: 'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
   source: 'lib/app/main.dart',
   span: span,
-  kind: kind,
+  kind: kind ?? _importRelation,
   branch: branch,
   specifier: specifier,
   typeOnly: false,

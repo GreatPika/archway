@@ -140,7 +140,7 @@ Map<String, Object?> dependencyWire(
   },
   'source_module_id': sourceOwner,
   'target_module_id': targetOwner,
-  'kind': fact.kind.wireName,
+  'kind': fact.kind.label,
   'branch': fact.branch,
 };
 

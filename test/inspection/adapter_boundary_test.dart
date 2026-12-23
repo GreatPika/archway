@@ -76,6 +76,14 @@ final class _PolicyReadFile implements File {
   Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+final _importRelation = DependencyRelation('import', participatesInGraph: true);
+final _exportRelation = DependencyRelation('export', participatesInGraph: true);
+final _partRelation = DependencyRelation('part', participatesInGraph: true);
+final _partOfRelation = DependencyRelation(
+  'part_of',
+  participatesInGraph: false,
+);
+
 final _alternate = _format({'imports': true, 'patches': false}, {'.unit'}, {
   'sys',
 });
@@ -471,7 +479,8 @@ void main() {
                         endLine: 1,
                         endColumn: 9,
                       ),
-                      kind: DirectDirectiveKind.importDirective,
+                      branch: 0,
+                      kind: _importRelation,
                       specifier: target,
                       typeOnly: false,
                       target: DirectLocalTarget(
@@ -1392,7 +1401,8 @@ Future<void> _codeCycles() async {
   DirectDependencyFact edge(
     String source,
     String target, {
-    DirectDirectiveKind kind = DirectDirectiveKind.importDirective,
+    DependencyRelation? kind,
+    int? branch = 0,
     int line = 1,
     int column = 1,
     int endLine = 1,
@@ -1409,7 +1419,8 @@ Future<void> _codeCycles() async {
       endLine: endLine,
       endColumn: endColumn,
     ),
-    kind: kind,
+    branch: branch,
+    kind: kind ?? _importRelation,
     specifier: target,
     typeOnly: typeOnly,
     target: DirectLocalTarget(
@@ -1427,17 +1438,11 @@ Future<void> _codeCycles() async {
     edge('a', 'b', endLine: 2),
     edge('a', 'b', endColumn: 18),
     edge('a', 'b', typeOnly: true),
-    edge(
-      'b',
-      'a',
-      kind: DirectDirectiveKind.exportDirective,
-      line: 2,
-      endLine: 2,
-    ),
-    edge('c', 'd', kind: DirectDirectiveKind.part),
+    edge('b', 'a', kind: _exportRelation, line: 2, endLine: 2),
+    edge('c', 'd', kind: _partRelation, branch: null),
     edge('d', 'c'),
-    edge('e', 'f', kind: DirectDirectiveKind.part),
-    edge('f', 'e', kind: DirectDirectiveKind.partOf),
+    edge('e', 'f', kind: _partRelation, branch: null),
+    edge('f', 'e', kind: _partOfRelation, branch: null),
     edge('a', 'a'),
     edge('e', 'missing'),
   ];
@@ -1540,7 +1545,8 @@ Future<void> _codeCycles() async {
                       endLine: 4,
                       endColumn: 9,
                     ),
-                    kind: DirectDirectiveKind.importDirective,
+                    branch: 0,
+                    kind: _importRelation,
                     specifier: 'native-control',
                     typeOnly: false,
                     target: target,
@@ -1557,7 +1563,8 @@ Future<void> _codeCycles() async {
                     endLine: 3,
                     endColumn: 8,
                   ),
-                  kind: DirectDirectiveKind.importDirective,
+                  branch: 0,
+                  kind: _importRelation,
                   specifier: 'unit:remote',
                   typeOnly: false,
                   target: const DirectNamedTarget(
@@ -1583,6 +1590,7 @@ Future<void> _codeCycles() async {
                 source: original.source,
                 contextId: original.contextId,
                 span: original.span,
+                branch: original.branch,
                 kind: original.kind,
                 specifier: original.specifier,
                 typeOnly: original.typeOnly,
@@ -2305,12 +2313,14 @@ Future<void> _codeCycles() async {
   DirectDependencyFact named(
     DirectTarget target,
     int line, {
-    DirectDirectiveKind kind = DirectDirectiveKind.importDirective,
+    DependencyRelation? kind,
+    int? branch = 0,
   }) => DirectDependencyFact(
     source: 'e/one.unit',
     contextId: 'e-context',
     span: (startLine: line, startColumn: 2, endLine: line, endColumn: 31),
-    kind: kind,
+    branch: branch,
+    kind: kind ?? _importRelation,
     specifier: 'unit:looksLocal',
     typeOnly: true,
     target: target,
@@ -2340,7 +2350,8 @@ Future<void> _codeCycles() async {
         'unit:reverse',
       ),
       24,
-      kind: DirectDirectiveKind.partOf,
+      kind: _partOfRelation,
+      branch: null,
     ),
   ]);
   policy['external_dependencies'] = {
@@ -2716,7 +2727,8 @@ Future<void> _namedMasks() async {
         source: 'src/$source.unit',
         contextId: 'native-context',
         span: (startLine: line, startColumn: 1, endLine: line, endColumn: 19),
-        kind: DirectDirectiveKind.importDirective,
+        branch: 0,
+        kind: _importRelation,
         specifier: 'unrelated spelling',
         typeOnly: false,
         target: target,
@@ -3454,7 +3466,8 @@ Future<void> _alternateCheck() async {
                       endLine: 1,
                       endColumn: 14,
                     ),
-                    kind: DirectDirectiveKind.importDirective,
+                    branch: 0,
+                    kind: _importRelation,
                     specifier: 'unit:forbidden',
                     typeOnly: false,
                     target: const DirectNamedTarget(

@@ -47,7 +47,7 @@ class CodeFileDependencies {
     DirectDependencyFact fact,
     String project,
   ) {
-    if (fact.kind == DirectDirectiveKind.partOf) return;
+    if (!fact.kind.participatesInGraph) return;
     final target = (fact.target as DirectLocalTarget).path;
     if (target == null) return;
     if (_terminalOwners != null &&
@@ -78,7 +78,7 @@ class CodeFileDependencies {
     String? sourceOwner,
     String? targetOwner,
   }) {
-    if (!namedTargets || fact.kind == DirectDirectiveKind.partOf) return;
+    if (!namedTargets || !fact.kind.participatesInGraph) return;
     final target = fact.target as DirectNamedTarget;
     final graph = _remaining;
     if (graph == null) return;

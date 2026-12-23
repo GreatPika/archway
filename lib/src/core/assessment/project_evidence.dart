@@ -358,7 +358,7 @@ final class DirectDependencyFact {
   final String contextId;
   final String source;
   final DirectSpan span;
-  final DirectDirectiveKind kind;
+  final DependencyRelation kind;
   final String specifier;
   final bool typeOnly;
   final DependencyFinding? finding;
@@ -373,23 +373,34 @@ final class DirectDependencyFact {
     required this.specifier,
     required this.typeOnly,
     required this.target,
+    required this.branch,
     this.finding,
-    int branch = 0,
-  }) : branch =
-           kind == DirectDirectiveKind.part ||
-               kind == DirectDirectiveKind.partOf
-           ? null
-           : branch;
+  });
 }
 
-enum DirectDirectiveKind {
-  importDirective('import'),
-  exportDirective('export'),
-  part('part'),
-  partOf('part_of');
+/// Supplier-defined relation semantics, with one meaning per label per format.
+final class DependencyRelation {
+  final String label;
+  final bool participatesInGraph;
 
-  const DirectDirectiveKind(this.wireName);
-  final String wireName;
+  DependencyRelation(this.label, {required this.participatesInGraph}) {
+    if (label.isEmpty) {
+      throw ArgumentError.value(label, 'label', 'Must not be empty.');
+    }
+  }
+
+  @override
+  // Final scalar fields make equality immutable without an annotation dependency.
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) =>
+      other is DependencyRelation &&
+      label == other.label &&
+      participatesInGraph == other.participatesInGraph;
+
+  @override
+  // The same final scalar fields determine equality and hashing.
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => Object.hash(label, participatesInGraph);
 }
 
 typedef DirectSpan = ({
@@ -432,7 +443,7 @@ final class InspectionFactRow extends UnmodifiableMapBase<String, Object?> {
     'context_id' => fact.contextId,
     'source' => fact.source,
     'source_range' => directRangeWire(fact.source, fact.span),
-    'kind' => fact.kind.wireName,
+    'kind' => fact.kind.label,
     'specifier' => fact.specifier,
     'type_only' => fact.typeOnly,
     'resolution' => _targetWire(fact.target),
