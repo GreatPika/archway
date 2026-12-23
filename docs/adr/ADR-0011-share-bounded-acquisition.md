@@ -225,8 +225,9 @@ Policy Loading compiles declared structure options into detached request values;
 Dart selects fact-bound finding templates for generic application by Assessment.
 The shared [file window](../../lib/src/inspection/ordered_file_window.dart)
 publishes in admission order; Dart retains eligibility and capacity.
+Inspection shares immediate and pending [continuations](../../lib/src/inspection/continuation.dart).
 Ranked dispatch remains in the [Dart adapter](../../lib/src/adapters/dart/dart_adapter.dart);
-operand batches, continuations, pending reads, proof reduction, configuration traces,
+operand batches, pending reads, proof reduction, configuration traces,
 preparation and derivation state remain under [Dart](../../lib/src/adapters/dart/).
 Their current limits remain with those implementations and owning tests.
 

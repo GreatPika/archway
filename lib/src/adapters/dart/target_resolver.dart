@@ -19,6 +19,7 @@ import '../../core/assessment/project_evidence.dart';
 import 'flutter.dart';
 import 'packages.dart';
 import 'provenance_inputs.dart';
+import '../../inspection/continuation.dart';
 import '../../io/physical_paths.dart';
 import 'provenance.dart';
 import 'resources.dart';
@@ -78,7 +79,7 @@ class DartTargetResolver {
   // remain one target-resolution transaction with no alternate identity source.
   // Physical evidence and classified target reduction remain one transaction for serial and staged consumers.
   // ignore: number-of-parameters, halstead-volume, source-lines-of-code
-  DartProvenanceStep<DirectTarget> resolve(
+  InspectionStep<DirectTarget> resolve(
     state.FileState? target,
     Uri? actualUri,
     Uri? sourceUri, {
@@ -89,7 +90,7 @@ class DartTargetResolver {
     bool Function()? cancelled,
   }) {
     if (target == null || actualUri == null || sourceUri == null) {
-      return DartProvenanceStep.value(
+      return InspectionStep.value(
         DartUnresolvedTarget([
           ProvenanceCause(
             ProvenanceOwner.target,
@@ -101,14 +102,14 @@ class DartTargetResolver {
     }
     final invalid = _validateTarget(target, libraryTarget);
     if (invalid != null) {
-      return DartProvenanceStep.value(DartUnresolvedTarget([invalid]));
+      return InspectionStep.value(DartUnresolvedTarget([invalid]));
     }
 
     // Compiler validation belongs to each operand. Only the same pending
     // physical read and SDK identity proof can serve multiple sources.
     final logical = target.path;
     final identity = actualUri.scheme == 'dart' ? actualUri : sourceUri;
-    return DartProvenanceStep.guarded(
+    return InspectionStep.guarded(
       () {
         final evidence = _targets.acquire(
           (context: context, logical: logical, identity: identity),
@@ -120,7 +121,7 @@ class DartTargetResolver {
           final (:physical, :builtin) = value;
           final origin =
               identity.scheme == 'dart' || builtin.origin == DartOrigin.builtin
-              ? DartProvenanceStep.value(builtin)
+              ? InspectionStep.value(builtin)
               : _packageOrigin(
                   actualUri,
                   physical,
@@ -260,7 +261,7 @@ class DartTargetResolver {
   // The physical callbacks use this same selected context and stop
   // boundary; the final Flutter/Pub reduction belongs to their original join.
   // ignore: number-of-parameters, halstead-volume, source-lines-of-code
-  DartProvenanceStep<DartProvenance> _packageOrigin(
+  InspectionStep<DartProvenance> _packageOrigin(
     Uri actualUri,
     _PhysicalTarget physical,
     DriverBasedAnalysisContext context,
@@ -372,7 +373,7 @@ class DartTargetResolver {
   }
 
   // Qualified canonical requests use the same pending lifetime as existence.
-  DartProvenanceStep<String> _canonicalRoot(
+  InspectionStep<String> _canonicalRoot(
     DriverBasedAnalysisContext context,
     ({String path, ProvenanceOwner owner, PhysicalPathPrefixes? prefixes})
     request,
@@ -386,7 +387,7 @@ class DartTargetResolver {
         canonicalProvenanceFolder(path, owner, _resources, prefixes: prefixes);
     if (!_resources.allowsOverlappingAcquisition ||
         !isPlainAbsolutePosixPath(path)) {
-      return DartProvenanceStep.value(acquire());
+      return InspectionStep.value(acquire());
     }
     return _pendingRoots.acquire(
       (context: context, path: path, owner: owner),
@@ -432,7 +433,7 @@ class _TargetReads {
 
   _TargetReads(this._resources);
 
-  DartProvenanceStep<_TargetEvidence> acquire(
+  InspectionStep<_TargetEvidence> acquire(
     ({DriverBasedAnalysisContext context, String logical, Uri identity})
     request,
     String? expectedCanonical,
@@ -449,7 +450,7 @@ class _TargetReads {
         expectedCanonical != null ||
         !_resources.allowsOverlappingAcquisition ||
         !isPlainAbsolutePosixPath(logical, allowPlus: true)) {
-      return DartProvenanceStep.value(read());
+      return InspectionStep.value(read());
     }
     return _pending.acquire(
       (
@@ -506,7 +507,7 @@ class _PackageReads {
   _PackageReads(this._resources, DartFolderReadSchedule schedule)
     : _pending = _PendingOperations(schedule: schedule);
 
-  DartProvenanceStep<bool> manifestExists(
+  InspectionStep<bool> manifestExists(
     DriverBasedAnalysisContext context,
     ({String path, ProvenanceOwner owner, PhysicalPathPrefixes? prefixes})
     request,
@@ -518,7 +519,7 @@ class _PackageReads {
         provenanceManifestExists(path, owner, _resources, prefixes: prefixes);
     final presence = _resources.metadataProbePresence(path);
     if (presence == null) {
-      return DartProvenanceStep.value(acquire());
+      return InspectionStep.value(acquire());
     }
     return _pendingManifests.acquire(
       (context: context, path: (path, presence), owner: owner),
@@ -527,17 +528,17 @@ class _PackageReads {
     );
   }
 
-  DartProvenanceStep<String?> readIfPresent(
+  InspectionStep<String?> readIfPresent(
     ({DriverBasedAnalysisContext context, String path, ProvenanceOwner owner})
     request,
     String? Function() read,
     bool Function()? cancelled,
   ) {
     if (cancelled?.call() ?? false) throw const DartProvenanceCancelled();
-    if (cancelled == null) return DartProvenanceStep.value(read());
+    if (cancelled == null) return InspectionStep.value(read());
     final (:context, :path, :owner) = request;
     final presence = _resources.metadataProbePresence(path);
-    if (presence == null) return DartProvenanceStep.value(read());
+    if (presence == null) return InspectionStep.value(read());
     return _pendingMetadata.acquire(
       (context: context, path: (path, presence), owner: owner),
       read,
@@ -547,7 +548,7 @@ class _PackageReads {
 
   // Config and MAIN requests have distinct owners. Only the pending native
   // read is shared; each classification decodes and validates its own input.
-  DartProvenanceStep<String> readText(
+  InspectionStep<String> readText(
     ({DriverBasedAnalysisContext context, String path, ProvenanceOwner owner})
     request,
     String Function() read,
@@ -557,12 +558,12 @@ class _PackageReads {
     if (cancelled == null ||
         !_resources.allowsOverlappingAcquisition ||
         !isPlainAbsolutePosixPath(request.path, allowPlus: true)) {
-      return DartProvenanceStep.value(read());
+      return InspectionStep.value(read());
     }
     return _pendingTexts.acquire(request, read, cancelled);
   }
 
-  DartProvenanceStep<DartResourceAdmission?> observe(
+  InspectionStep<DartResourceAdmission?> observe(
     DriverBasedAnalysisContext context,
     ({
       DartPackageFolderSpelling folder,
@@ -582,7 +583,7 @@ class _PackageReads {
     if (cancelled == null ||
         !_resources.allowsOverlappingAcquisition ||
         !folder.hasPlainLibPath) {
-      return DartProvenanceStep.value(read());
+      return InspectionStep.value(read());
     }
     return _pending.acquire(
       (context: context, path: path, owner: ProvenanceOwner.packageConfig),
@@ -603,7 +604,7 @@ class _PendingOperations<K, T> {
         Map<(K, ProvenanceOwner), Future<T>>
       >.identity();
 
-  DartProvenanceStep<T> acquire(
+  InspectionStep<T> acquire(
     ({DriverBasedAnalysisContext context, K path, ProvenanceOwner owner})
     request,
     T Function() acquire,
@@ -614,7 +615,7 @@ class _PendingOperations<K, T> {
     final entries = _contexts.putIfAbsent(context, () => {});
     final key = (path, owner);
     final existing = entries[key];
-    if (existing != null) return DartProvenanceStep.pending(existing);
+    if (existing != null) return InspectionStep.pending(existing);
     // Membership precedes suspension and is removed before native entry/callback.
     T sealed() {
       if (entries.remove(key) == null) {
@@ -627,6 +628,6 @@ class _PendingOperations<K, T> {
 
     final pending = schedule?.call(sealed, position) ?? Future<T>(sealed);
     entries[key] = pending;
-    return DartProvenanceStep.pending(pending);
+    return InspectionStep.pending(pending);
   }
 }

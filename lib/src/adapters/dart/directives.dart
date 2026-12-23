@@ -18,6 +18,7 @@ import 'package:analyzer/src/dart/analysis/file_state.dart' as state;
 // ignore: implementation_imports
 import 'package:analyzer/src/dart/sdk/sdk.dart';
 
+import '../../inspection/continuation.dart';
 import '../../io/physical_paths.dart' as native_paths;
 import '../../core/plan/repository_path.dart';
 import '../../core/assessment/project_evidence.dart';
@@ -451,7 +452,7 @@ class DartDirectives {
     recorder.record(fact, locus);
   }
 
-  DartProvenanceStep<void Function()> _collectNamespace(
+  InspectionStep<void Function()> _collectNamespace(
     _NamespaceOperand operand,
     _DirectiveSite site, {
     bool Function()? cancelled,
@@ -718,8 +719,7 @@ class _NamespaceBatch {
   static const _limit = 24;
   final Iterator<_NamespaceOperand> _operands;
   final bool Function() _cancelled;
-  final DartProvenanceStep<void Function()> Function(_NamespaceOperand)
-  _acquire;
+  final InspectionStep<void Function()> Function(_NamespaceOperand) _acquire;
   bool done = false;
 
   _NamespaceBatch(this._operands, this._cancelled, this._acquire);
@@ -751,7 +751,7 @@ class _NamespaceBatch {
   }
 
   static Future<void Function()?> _settle(
-    DartProvenanceStep<void Function()> step,
+    InspectionStep<void Function()> step,
   ) async {
     try {
       final pending = step.pending;
