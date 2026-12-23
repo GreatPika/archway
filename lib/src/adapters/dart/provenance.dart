@@ -1,5 +1,6 @@
 import '../../observations/physical_paths.dart';
 import '../../core/assessment/project_evidence.dart';
+import '../../inspection/origin_proof.dart';
 
 /// A single reference's factual origin result. Producers do not assemble
 /// public diagnostics or make architecture-policy decisions.
@@ -72,52 +73,32 @@ class ProvenanceCause {
       '${failure.index.toString().padLeft(2, '0')}|${inputPath ?? ''}|${operation ?? ''}|${detail ?? ''}';
 }
 
-class DartProvenance {
-  final DartOrigin? origin;
-  final bool notApplicable;
+/// Native successful facets carried by Inspection's per-attempt proof outcome.
+class DartProvenance extends OriginProof<DartOrigin, ProvenanceCause> {
   final String? dependencyKey;
   final String? entryFile;
   final DirectEntryFileFailure? entryFileFailure;
-  final List<ProvenanceCause> causes;
 
-  const DartProvenance._(
-    this.origin,
-    this.notApplicable,
-    this.causes,
+  const DartProvenance.proven(
+    super.value, [
     this.dependencyKey,
     this.entryFile,
     this.entryFileFailure,
-  );
+  ]) : super.proven();
 
-  const DartProvenance.proven(
-    DartOrigin origin, [
-    String? dependencyKey,
-    String? entryFile,
-    DirectEntryFileFailure? entryFileFailure,
-  ]) : this._(
-         origin,
-         false,
-         const [],
-         dependencyKey,
-         entryFile,
-         entryFileFailure,
-       );
-
-  const DartProvenance.notApplicable([List<ProvenanceCause> causes = const []])
-    : this._(null, true, causes, null, null, null);
+  const DartProvenance.notApplicable([super.causes])
+    : dependencyKey = null,
+      entryFile = null,
+      entryFileFailure = null,
+      super.notApplicable();
 
   DartProvenance.unresolved(Iterable<ProvenanceCause> causes)
-    : this._(null, false, _sortedCauses(causes), null, null, null);
+    : dependencyKey = null,
+      entryFile = null,
+      entryFileFailure = null,
+      super.unresolved(causes, (cause) => cause.sortKey);
 
-  static List<ProvenanceCause> _sortedCauses(Iterable<ProvenanceCause> causes) {
-    final unique = <String, ProvenanceCause>{};
-    for (final cause in causes) {
-      unique.putIfAbsent(cause.sortKey, () => cause);
-    }
-    return List.unmodifiable(
-      (unique.keys.toList()..sort()).map((key) => unique[key]!),
-    );
-  }
+  DartOrigin? get origin => value;
 }
 
 /// Native causes survive resolution only until independent diagnostic publication.
@@ -126,7 +107,7 @@ final class DartUnresolvedTarget extends DirectUnresolvedTarget {
   final List<ProvenanceCause> causes;
 
   DartUnresolvedTarget(Iterable<ProvenanceCause> causes)
-    : causes = DartProvenance._sortedCauses(causes);
+    : causes = normalizeOriginCauses(causes, (cause) => cause.sortKey);
 }
 
 /// Project a verified canonical endpoint once, only for an actively demanded facet.

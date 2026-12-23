@@ -233,8 +233,10 @@ entry-local graph storage and queries; Dart binds native options and anchors.
 [URI projection](../../lib/src/observations/diagnostic_uri.dart) filters diagnostics
 using Dart's scheme and fallback choices.
 Inspection shares [ranked reads](../../lib/src/inspection/ranked_reads.dart)
-and [pending reads](../../lib/src/inspection/pending_reads.dart). Proof reduction,
-preparation and derivation state remain under [Dart](../../lib/src/adapters/dart/).
+and [pending reads](../../lib/src/inspection/pending_reads.dart).
+Per-attempt [origin outcomes and cause reduction](../../lib/src/inspection/origin_proof.dart)
+are shared; Dart retains native successful facets, sort keys and proof semantics.
+Preparation and derivation state remain under [Dart](../../lib/src/adapters/dart/).
 Their current limits remain with those implementations and owning tests.
 
 Maintainers changing these boundaries must keep this record's paths and implementation
