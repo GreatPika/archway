@@ -10,7 +10,7 @@ See [Archway’s own rules](architecture.yaml) and [interactive graph](https://g
 Requires Git and Dart SDK `^3.14.0`.
 
 ```sh
-dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.7.0}}'
+dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.7.1}}'
 archway --help
 ```
 
