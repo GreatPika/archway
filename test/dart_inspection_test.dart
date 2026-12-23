@@ -2792,7 +2792,12 @@ _conditionalImportAcquisition({void Function(int)? onRead}) async {
   );
   addTearDown(collection.dispose);
   final context = collection.contexts.single as DriverBasedAnalysisContext;
-  final absolute = '${root.path}/lib/app/main.dart';
+  final absolute = resources.pathContext.join(
+    root.path,
+    'lib',
+    'app',
+    'main.dart',
+  );
   final parsed =
       context.currentSession.getParsedUnit(absolute) as ParsedUnitResult;
   expect(parsed.diagnostics, isEmpty);
