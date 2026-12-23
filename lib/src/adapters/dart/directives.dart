@@ -19,6 +19,7 @@ import 'package:analyzer/src/dart/analysis/file_state.dart' as state;
 import 'package:analyzer/src/dart/sdk/sdk.dart';
 
 import '../../inspection/continuation.dart';
+import '../../inspection/ordered_operand_batch.dart';
 import '../../io/physical_paths.dart' as native_paths;
 import '../../core/plan/repository_path.dart';
 import '../../core/assessment/project_evidence.dart';
@@ -214,10 +215,12 @@ class DartDirectives {
       final requests = parsed.unit.directives
           .cast<ast.NamespaceDirective>()
           .expand(operands);
-      final batch = _NamespaceBatch(
-        requests.iterator,
-        control.cancelled,
-        (operand) =>
+      final batch = OrderedOperandBatch(
+        operands: requests.iterator,
+        limit: 24,
+        cancelled: control.cancelled,
+        isCancellation: (error) => error is DartProvenanceCancelled,
+        acquire: (operand) =>
             _collectNamespace(operand, site, cancelled: control.cancelled),
       );
       while (!batch.done) {
@@ -710,58 +713,6 @@ String? _safeInputPath(String root, String? native) {
     // Recovery presentation cannot change the factual outcome.
   }
   return null;
-}
-
-// Only advance the lazy iterator after the preceding operand has acquired
-// its compiler target. Stop on a synchronous failure, drain all issued work
-// and publish in source order even if cancellation interrupts a later read.
-class _NamespaceBatch {
-  static const _limit = 24;
-  final Iterator<_NamespaceOperand> _operands;
-  final bool Function() _cancelled;
-  final InspectionStep<void Function()> Function(_NamespaceOperand) _acquire;
-  bool done = false;
-
-  _NamespaceBatch(this._operands, this._cancelled, this._acquire);
-
-  Future<bool> run() async {
-    final results = <Future<void Function()?>>[];
-    var complete = true;
-    try {
-      while (results.length < _limit && !_cancelled()) {
-        if (!_operands.moveNext()) {
-          done = true;
-          break;
-        }
-        if (_cancelled()) break;
-        results.add(_settle(_acquire(_operands.current)));
-      }
-    } on DartProvenanceCancelled {
-      complete = false;
-    } finally {
-      for (final publish in await Future.wait(results)) {
-        if (publish == null) {
-          complete = false;
-        } else {
-          publish();
-        }
-      }
-    }
-    return complete && (done || !_cancelled());
-  }
-
-  static Future<void Function()?> _settle(
-    InspectionStep<void Function()> step,
-  ) async {
-    try {
-      final pending = step.pending;
-      return pending == null ? step.immediate : await pending;
-    } on DartProvenanceCancelled {
-      return null;
-    } on Object catch (error, stack) {
-      return () => Error.throwWithStackTrace(error, stack);
-    }
-  }
 }
 
 final _invalidUriText = RegExp(r'[\\%?#\s]');
