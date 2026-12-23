@@ -138,7 +138,7 @@ external_dependencies:
       entrypoints:
         package:path: {specifiers: {allow: [package:path/path.dart]}}
     observations:
-      allow: [dart:async, dart:convert, dart:io, dart:isolate, package:crypto, package:path, package:unorm_dart]
+      allow: [dart:async, dart:convert, dart:io, dart:isolate, dart:typed_data, package:crypto, package:path, package:unorm_dart]
       entrypoints:
         package:crypto: {specifiers: {allow: [package:crypto/crypto.dart]}}
         package:path: {specifiers: {allow: [package:path/path.dart]}}
@@ -259,6 +259,7 @@ forbidden_dependencies:
       - {path: lib/src/adapters/dart/runtime.dart}
       - {path: lib/src/adapters/dart/target_resolver.dart}
       - {path: lib/src/inspection/inspection.dart}
+      - {path: lib/src/observations/extraction_derivations.dart}
       - {path: lib/src/observations/observations.dart}
       - {path: lib/src/observations/observed_inputs.dart}
       - {path: lib/src/observations/physical_paths.dart}
@@ -271,6 +272,7 @@ forbidden_dependencies:
     to: [{dependency: dart:typed_data}]
     except_from:
       - {path: lib/src/adapters/dart/resources.dart}
+      - {path: lib/src/observations/extraction_derivations.dart}
       - {path: lib/src/runtime/runtime_process.dart}
   use-analyzer:
     from: [{path: lib/}, {path: bin/}]

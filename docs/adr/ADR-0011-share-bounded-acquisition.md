@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-23
-- Implementation state: partially implemented
+- Implementation state: implemented
 - Current owners:
   - lib/src/cli
   - lib/src/policy_loading
@@ -211,7 +211,7 @@ order would require looser bounds, changed cancellation or skipped route checks.
 
 ## Current owners and enforcement
 
-The metadata lists existing owner roots, not completed extraction. Composition is in
+Composition is in
 [CLI](../../lib/src/cli/cli.dart) and the
 [binding boundary](../../lib/src/inspection/inspection_adapter_binding.dart),
 with independent [discovery](../../lib/src/inspection/corpus.dart), detached
@@ -236,7 +236,9 @@ Inspection shares [ranked reads](../../lib/src/inspection/ranked_reads.dart)
 and [pending reads](../../lib/src/inspection/pending_reads.dart).
 Per-attempt [origin outcomes and cause reduction](../../lib/src/inspection/origin_proof.dart)
 are shared; Dart retains native successful facets, sort keys and proof semantics.
-Preparation and derivation state remain under [Dart](../../lib/src/adapters/dart/).
+Preparation capture and replay use [recording](../../lib/src/observations/observation_recording.dart)
+and [binding preparation](../../lib/src/observations/preparation.dart);
+[extraction derivations](../../lib/src/observations/extraction_derivations.dart) retain fresh-input equality data.
 Their current limits remain with those implementations and owning tests.
 
 Maintainers changing these boundaries must keep this record's paths and implementation

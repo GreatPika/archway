@@ -359,6 +359,16 @@ class Inspection {
             cleanupFailure ??= (error: error, stack: stack);
           }
         }
+        // Only opened bindings retain invocation state. Release after all
+        // issued preparation and sessions settle, even if another release failed.
+        for (final opening in opened.values) {
+          try {
+            opening.adapter?.dispose?.call();
+          } on Object catch (error, stack) {
+            cleanupFailure ??= (error: error, stack: stack);
+          }
+        }
+        opened.clear();
         if (!failedBeforeRetirement && cleanupFailure != null) {
           Error.throwWithStackTrace(cleanupFailure.error, cleanupFailure.stack);
         }

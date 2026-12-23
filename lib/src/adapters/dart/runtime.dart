@@ -8,7 +8,7 @@ import 'sdk_metadata.dart';
 import 'compatibility.dart';
 import 'flutter.dart';
 import '../../runtime/runtime_process.dart';
-import '../../core/assessment/input_observation.dart';
+import '../../observations/preparation.dart';
 import '../../observations/physical_paths.dart';
 
 class DartRuntime {
@@ -21,29 +21,21 @@ class DartRuntime {
   FlutterSdk? _flutterSdk;
   FlutterSdk? get flutterSdk => _flutterSdk;
 
-  bool _prepared = false;
-  Object? _preparationError;
-  List<InputObservation> _preparationInputs = [];
+  final _preparation = ObservationPreparation();
 
-  Future<void> prepare(String root, DartResources resources) async {
-    if (_prepared) {
-      resources.replayInputs(_preparationInputs);
-      final error = _preparationError;
-      if (error != null) Error.throwWithStackTrace(error, StackTrace.current);
-      return;
-    }
-    _prepared = true;
-    // A project may already own the same declaration inputs. Capture actual
-    // preparation use before journal deduplication, without unrelated suppliers.
-    resources.beginInputCapture();
-    try {
-      await _prepareRuntime(root, resources);
-    } on Object catch (error) {
-      _preparationError = error;
-      rethrow;
-    } finally {
-      _preparationInputs = resources.endInputCapture();
-    }
+  Future<void> prepare(String root, DartResources resources) =>
+      _preparation.prepare(
+        resources.recording,
+        resources.project,
+        () => _prepareRuntime(root, resources),
+      );
+
+  /// Invocation cleanup releases preparation evidence without native work.
+  void dispose() {
+    _preparation.release();
+    _sdkVersion = null;
+    _sdkPath = null;
+    _flutterSdk = null;
   }
 
   // Select and verify one external runtime in order. The selected SDK path is

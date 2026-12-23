@@ -44,6 +44,7 @@ final dartAdapterBinding = InspectionAdapterBinding(
     );
     return InspectionAdapter(
       admit: adapter.admit,
+      dispose: adapter._dartRuntime.dispose,
       preparation: (start: adapter._start, discard: adapter._discard),
     );
   },
