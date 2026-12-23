@@ -1581,6 +1581,7 @@ Future<void> _codeCycles() async {
                 ),
               );
             }
+            DirectDependencyFact? repeatedPeer;
             if (id == 'left' && repeatedNamed) {
               // Each repeated source cell emits and records its actual operand.
               // Different optional file facets preserve the same proved endpoint.
@@ -1607,20 +1608,18 @@ Future<void> _codeCycles() async {
                   entryFile: 'd/one.unit',
                 ),
               );
-              final peers = cells
-                  .where((cell) => cell.file == original.source)
-                  .toList();
-              peers[0].recordOperand(original, 21);
-              peers[1].recordOperand(peer, 21);
+              repeatedPeer = peer;
               facts.add(peer);
             }
-            evidence.facts.addAll(
-              facts.where(
-                (fact) => evidence
-                    .memberships(fact.source)
-                    .any((cell) => cell.contextId == fact.contextId),
-              ),
-            );
+            for (final fact in facts) {
+              final peers = evidence
+                  .memberships(fact.source)
+                  .where((cell) => cell.contextId == fact.contextId)
+                  .toList();
+              if (peers.isEmpty) continue;
+              final cell = peers[identical(fact, repeatedPeer) ? 1 : 0];
+              CellRecorder(evidence, cell).record(fact, fact.span.startLine);
+            }
           },
           retire: () async {
             events.add('retire:$id');

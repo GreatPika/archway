@@ -281,8 +281,6 @@ class DartAdapter {
       ),
       _dartRuntime.flutterSdk,
       collection,
-      result.facts,
-      result.unknowns,
       scheduleFolderRead: _RankedFolderReads().schedule,
       projectAdmissionComplete: result.discoveryComplete,
       partCandidateLimitOverride: _partCandidateLimitOverride,
@@ -394,18 +392,14 @@ class _DartAcquisition {
     SourceCell cell,
     DriverBasedAnalysisContext context,
   ) async {
-    final pending = _CellAcquisition(cell);
+    final pending = _CellAcquisition(cell, CellRecorder(result, cell).stage());
     final cellZone = Zone.current.fork(
       zoneValues: {failureKey: pending.failures},
     );
     cellZone.run(() => _parsePending(context, pending));
     final parsed = pending.parsed;
     if (parsed != null && _canOverlap(pending, observe, resources)) {
-      final child = DartDirectives.stage(
-        directives,
-        pending.facts,
-        pending.unknowns,
-      );
+      final child = DartDirectives.stage(directives);
       pending.settlement = cellZone.run(
         () => _settleCell(pending, child, context, parsed),
       );
@@ -417,7 +411,7 @@ class _DartAcquisition {
       if (parsed != null && !_runtime.cancelled) {
         await _collectSerial(pending, context, parsed);
       } else {
-        if (parsed != null) pending.cell.coverage = WorkCoverage.partial;
+        if (parsed != null) pending.recorder.incomplete();
         _publishCell(pending);
       }
     }
@@ -428,7 +422,7 @@ class _DartAcquisition {
     _CellAcquisition pending,
   ) {
     try {
-      pending.cell.coverage = WorkCoverage.complete;
+      pending.recorder.begin();
       pending.parsed = _parseCell(context, pending, result.request, sdkVersion);
     } on Object catch (error) {
       pending.errors.add(error);
@@ -447,12 +441,12 @@ class _DartAcquisition {
     ParsedUnitResult parsed,
   ) async {
     try {
-      await directives.collect(parsed, context, pending.cell, (
+      await directives.collect(parsed, context, pending.recorder, (
         observe: null,
         cancelled: () => _runtime.cancelled,
         scheduleNamespace: _acquireNamespace,
       ));
-      if (!directives.complete) pending.cell.coverage = WorkCoverage.partial;
+      if (!directives.complete) pending.recorder.incomplete();
     } on Object catch (error) {
       pending.errors.add(error);
     } finally {
@@ -475,19 +469,12 @@ class _DartAcquisition {
   }
 
   void _publishCell(_CellAcquisition pending) {
-    final beforeFacts = result.facts.length;
-    result.facts.addAll(pending.facts);
-    result.unknowns.addAll(pending.unknowns);
     for (final error in [...pending.errors, ...pending.failures]) {
-      _recordCellFailure(pending.cell, result, beforeFacts, error);
+      _recordCellFailure(pending.recorder, error);
     }
     resources.projectFailures.addAll(pending.failures);
-    pending.original.publishFrom(pending.cell);
-    pending.facts.clear();
-    pending.unknowns.clear();
-    pending.failures.clear();
-    pending.errors.clear();
-    pending.parsed = null;
+    pending.recorder.publish();
+    pending.release();
   }
 
   Future<void> _collectSerial(
@@ -495,30 +482,28 @@ class _DartAcquisition {
     DriverBasedAnalysisContext context,
     ParsedUnitResult parsed,
   ) async {
-    final cell = pending.original;
-    result.unknowns.addAll(pending.unknowns);
+    pending.recorder.publish();
+    final recorder = CellRecorder(result, pending.original);
     resources.projectFailures.addAll(pending.failures);
-    cell.publishFrom(pending.cell);
     final beforeFailures = resources.failures.length;
-    final beforeFacts = result.facts.length;
     try {
-      await directives.collect(parsed, context, cell, (
+      await directives.collect(parsed, context, recorder, (
         observe: observe,
         cancelled: () => _runtime.cancelled,
         scheduleNamespace: null,
       ));
-      if (!directives.complete) cell.coverage = WorkCoverage.partial;
+      if (!directives.complete) recorder.incomplete();
     } on Object catch (error) {
-      _recordCellFailure(cell, result, beforeFacts, error);
+      _recordCellFailure(recorder, error);
     } finally {
       for (final error in [
         ...pending.errors,
         ...pending.failures,
         ...resources.failures.skip(beforeFailures),
       ]) {
-        _recordCellFailure(cell, result, beforeFacts, error);
+        _recordCellFailure(recorder, error);
       }
-      pending.parsed = null;
+      pending.release();
     }
   }
 }
@@ -538,30 +523,24 @@ bool _canOverlap(
       dartNamespaceUnitCanOverlap(parsed);
 }
 
-void _recordCellFailure(
-  SourceCell cell,
-  ProjectEvidence result,
-  int beforeFacts,
-  Object error,
-) {
-  cell.coverage = result.facts.length > beforeFacts
-      ? WorkCoverage.partial
-      : WorkCoverage.failed;
-  result.toolErrors.add({
-    'code': 'DART_ANALYSIS_FAILED',
-    'message': error is DartListingFailure
-        ? 'Dart source acquisition (${error.operation}): ${error.description}'
-        : error is RuntimeFailure
-        ? error.safeMessage
-        : safeDartFailure(error, 'Dart source acquisition'),
-    'recovery_hints': error is DartListingFailure
-        ? const [
-            'Restore readable directory listings for the reported directory, then rerun check.',
-          ]
-        : const [
-            'Repair the source acquisition prerequisites and retry check with stable readable inputs.',
-          ],
-  });
+void _recordCellFailure(CellRecorder recorder, Object error) {
+  recorder.failure(
+    EvidenceDiagnostic(
+      'DART_ANALYSIS_FAILED',
+      error is DartListingFailure
+          ? 'Dart source acquisition (${error.operation}): ${error.description}'
+          : error is RuntimeFailure
+          ? error.safeMessage
+          : safeDartFailure(error, 'Dart source acquisition'),
+      recoveryHints: error is DartListingFailure
+          ? const [
+              'Restore readable directory listings for the reported directory, then rerun check.',
+            ]
+          : const [
+              'Repair the source acquisition prerequisites and retry check with stable readable inputs.',
+            ],
+    ),
+  );
 }
 
 ParsedUnitResult? _parseCell(
@@ -571,20 +550,20 @@ ParsedUnitResult? _parseCell(
   String? version,
 ) {
   final cell = pending.cell;
-  final unknowns = pending.unknowns;
+  final recorder = pending.recorder;
   final absolute = p.joinAll([request.selection.root, ...cell.file.split('/')]);
   final parsed = context.currentSession.getParsedUnit(absolute);
   if (parsed is! ParsedUnitResult) {
-    cell.coverage = WorkCoverage.failed;
-    unknowns.add({
-      'code': 'DART_ANALYSIS_FAILED',
-      'message':
-          'Dart source parsing returned ${parsed.runtimeType} instead of a physical parsed unit.',
-      'path': cell.file,
-      'recovery_hints': const [
-        'Restore a physical parsed unit for this admitted source using a consistent analyzer context, then rerun check.',
-      ],
-    });
+    recorder.unavailable(
+      EvidenceDiagnostic(
+        'DART_ANALYSIS_FAILED',
+        'Dart source parsing returned ${parsed.runtimeType} instead of a physical parsed unit.',
+        path: cell.file,
+        recoveryHints: const [
+          'Restore a physical parsed unit for this admitted source using a consistent analyzer context, then rerun check.',
+        ],
+      ),
+    );
     return null;
   }
   _checkParsedUnit(parsed, pending, absolute, version);
@@ -598,11 +577,11 @@ void _checkParsedUnit(
   String? version,
 ) {
   final cell = pending.cell;
-  final unknowns = pending.unknowns;
+  final recorder = pending.recorder;
   if (version == null) throw StateError('Dart SDK has not been prepared.');
   for (final diagnostic in parsed.diagnostics) {
-    cell.coverage = WorkCoverage.partial;
-    unknowns.add(
+    recorder.incomplete();
+    recorder.unknown(
       _syntaxDiagnostic(parsed, diagnostic, (
         absolute: absolute,
         file: cell.file,
@@ -614,35 +593,41 @@ void _checkParsedUnit(
   final override = language.override;
   if (!supportsDartLanguageVersion(effective.major, effective.minor, version) ||
       (override != null && override > language.package)) {
-    cell.coverage = WorkCoverage.partial;
-    unknowns.add({
-      'code': 'UNSUPPORTED_ANALYSIS_CONFIGURATION',
-      'message':
-          'Dart source language effective $effective, override ${override ?? 'none'}, '
-          'package ${language.package}; supported: ${dartLanguageSupportDescription(version)}.',
-      'path': cell.file,
-      'recovery_hints': const [
-        'Use a source language override within the prepared package, SDK and analyzer bounds, then rerun check.',
-      ],
-    });
+    recorder.incomplete();
+    recorder.unknown(
+      EvidenceDiagnostic(
+        'UNSUPPORTED_ANALYSIS_CONFIGURATION',
+        'Dart source language effective $effective, override ${override ?? 'none'}, '
+            'package ${language.package}; supported: ${dartLanguageSupportDescription(version)}.',
+        path: cell.file,
+        recoveryHints: const [
+          'Use a source language override within the prepared package, SDK and analyzer bounds, then rerun check.',
+        ],
+      ),
+    );
   }
 }
 
 /// Cell buffers never contain the project observation journal or another cell's
 /// mutable coverage. Settled compiler references are released before publication.
 class _CellAcquisition {
+  final CellRecorder recorder;
   final SourceCell original;
-  final SourceCell cell;
-  final facts = <DirectDependencyFact>[];
-  final unknowns = <Map<String, Object?>>[];
+  SourceCell get cell => recorder.cell;
   final failures = <DartListingFailure>[];
   final errors = <Object>[];
   ParsedUnitResult? parsed;
   Future<void>? settlement;
-  _CellAcquisition(this.original) : cell = original.stage();
+  _CellAcquisition(this.original, this.recorder);
+
+  void release() {
+    failures.clear();
+    errors.clear();
+    parsed = null;
+  }
 }
 
-Map<String, Object?> _syntaxDiagnostic(
+EvidenceDiagnostic _syntaxDiagnostic(
   ParsedUnitResult parsed,
   Diagnostic diagnostic,
   ({String absolute, String file}) source,
@@ -664,16 +649,15 @@ Map<String, Object?> _syntaxDiagnostic(
       endColumn: endLocation.columnNumber,
     ));
   }
-  return {
-    'code': 'DART_PARSE_ERROR',
-    'message':
-        'Dart source parsing reported ${diagnostic.diagnosticCode.lowerCaseName}.',
-    'path': source.file,
-    'source_range': range,
-    'recovery_hints': const [
+  return EvidenceDiagnostic(
+    'DART_PARSE_ERROR',
+    'Dart source parsing reported ${diagnostic.diagnosticCode.lowerCaseName}.',
+    path: source.file,
+    range: range,
+    recoveryHints: const [
       'Repair the reported syntax diagnostic in this source file, then rerun check.',
     ],
-  };
+  );
 }
 
 /// Admission failures and listing deltas share one project-local cursor.

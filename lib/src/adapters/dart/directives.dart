@@ -83,7 +83,7 @@ typedef _NamespaceOperand = ({
 
 typedef _DirectiveSite = ({
   DriverBasedAnalysisContext context,
-  SourceCell cell,
+  CellRecorder recorder,
   String absolute,
 });
 
@@ -107,8 +107,6 @@ class DartDirectives {
   final DartResources _resources;
   final DartTargetResolver _targets;
   final AnalysisContextCollection _collection;
-  final List<DirectDependencyFact> _facts;
-  final List<Map<String, Object?>> _unknowns;
   final Object? _partCandidateLimitOverride;
   final bool projectAdmissionComplete;
   DartParts? _partIndex;
@@ -121,9 +119,7 @@ class DartDirectives {
     String sdkPath,
     FolderBasedDartSdk verifiedSdk,
     FlutterSdk? flutterSdk,
-    this._collection,
-    this._facts,
-    this._unknowns, {
+    this._collection, {
     required DartFolderReadSchedule scheduleFolderRead,
     this._partCandidateLimitOverride,
     this.projectAdmissionComplete = true,
@@ -137,7 +133,7 @@ class DartDirectives {
          entryFileKeys: _request.entryFileKeys,
        );
 
-  DartDirectives.stage(DartDirectives project, this._facts, this._unknowns)
+  DartDirectives.stage(DartDirectives project)
     : _request = project._request,
       _resources = project._resources,
       _targets = project._targets,
@@ -151,25 +147,9 @@ class DartDirectives {
     candidateLimitOverride: _partCandidateLimitOverride,
   );
 
-  // The diagnostic fields mirror one public unknown-evidence entry without an intermediate mutable object.
-  // ignore: number-of-parameters
-  void _issue(
-    String code,
-    String message, [
-    String? file,
-    Object? range,
-    List<String> hints = const [],
-  ]) => _unknowns.add({
-    'code': code,
-    'message': message,
-    'path': file,
-    'source_range': range,
-    'recovery_hints': hints,
-  });
-
   // The existing fact owns source/span/specifier; the AST proves its literal,
   // and the compiler supplies the original branch identity.
-  void _provenanceIssue(
+  EvidenceDiagnostic _provenanceDiagnostic(
     DartUnresolvedTarget outcome,
     DirectDependencyFact fact,
     int ordinal, {
@@ -190,12 +170,12 @@ class DartDirectives {
       final location = path == null ? '' : ' at $path';
       hints.add(_provenanceRecovery(cause, input, location));
     }
-    _issue(
+    return EvidenceDiagnostic(
       'UNRESOLVED_IMPORT',
       message,
-      fact.source,
-      directRangeWire(fact.source, fact.span),
-      hints,
+      path: fact.source,
+      range: directRangeWire(fact.source, fact.span),
+      recoveryHints: hints,
     );
   }
 
@@ -205,9 +185,10 @@ class DartDirectives {
   Future<void> collect(
     ParsedUnitResult parsed,
     DriverBasedAnalysisContext context,
-    SourceCell cell,
+    CellRecorder recorder,
     DartDirectiveAcquisition control,
   ) async {
+    final cell = recorder.cell;
     final file = cell.file;
     final absolute = p.joinAll([_request.selection.root, ...file.split('/')]);
     _complete = true;
@@ -218,7 +199,7 @@ class DartDirectives {
       context,
       parsed.session.analysisContext,
     );
-    final site = (context: context, cell: cell, absolute: absolute);
+    final site = (context: context, recorder: recorder, absolute: absolute);
     var importIndex = 0, exportIndex = 0, partIndexInFile = 0;
     List<_NamespaceOperand> operands(ast.NamespaceDirective directive) {
       final uris = directive is ast.ImportDirective
@@ -255,7 +236,7 @@ class DartDirectives {
       if (directive is ast.PartDirective) {
         final part = sourceState.kind.partIncludes[partIndexInFile++];
         final relation = _includedPart(part, context, absolute);
-        _publishPart(relation, parsed, directive, cell);
+        _publishPart(relation, parsed, directive, recorder);
       } else if (directive is ast.PartOfDirective) {
         String? owner;
         var ownership = DartPartOwnership.admissionIncomplete;
@@ -288,7 +269,7 @@ class DartDirectives {
               ? ownership
               : DartPartOwnership.admissionIncomplete,
         );
-        _publishPart(relation, parsed, directive, cell);
+        _publishPart(relation, parsed, directive, recorder);
       } else if (directive is ast.NamespaceDirective) {
         for (final operand in operands(directive)) {
           if (control.cancelled()) {
@@ -431,8 +412,10 @@ class DartDirectives {
     _PartRelation relation,
     ParsedUnitResult parsed,
     ast.Directive directive,
-    SourceCell cell,
+    CellRecorder recorder,
   ) {
+    final cell = recorder.cell;
+    final locus = directive.offset;
     final span = _dartSpan(parsed, directive);
     final target = relation.target;
     final isInclude = directive is ast.PartDirective;
@@ -447,32 +430,25 @@ class DartDirectives {
       target: _directTarget(target),
       finding: _strictLibraries ? _partFinding : null,
     );
-    if (target is DartUnresolvedTarget) {
-      _provenanceIssue(
-        target,
-        fact,
-        0,
-        uriProven: switch (directive) {
-          ast.PartDirective() => directive.uri.stringValue != null,
-          ast.PartOfDirective() => directive.uri?.stringValue != null,
-          _ => false,
-        },
-      );
-    }
-    if (!relation.membershipProven) {
+    final provenance = target is DartUnresolvedTarget
+        ? _provenanceDiagnostic(
+            target,
+            fact,
+            0,
+            uriProven: switch (directive) {
+              ast.PartDirective() => directive.uri.stringValue != null,
+              ast.PartOfDirective() => directive.uri?.stringValue != null,
+              _ => false,
+            },
+          )
+        : null;
+    final membership = _partMembershipDiagnostic(relation, fact);
+    if (provenance != null) recorder.unknown(provenance);
+    if (membership != null) {
       _complete = false;
-      final ownership = relation.ownership;
-      final cause = ownership.detail;
-      _issue(
-        'DART_PART_OWNER_UNPROVEN',
-        'A unique compatible physical part owner is not proven. $cause',
-        cell.file,
-        directRangeWire(cell.file, span),
-        ownership.recoveryHints,
-      );
+      recorder.unknown(membership);
     }
-    _facts.add(fact);
-    cell.recordOperand(fact, directive.offset);
+    recorder.record(fact, locus);
   }
 
   DartProvenanceStep<void Function()> _collectNamespace(
@@ -490,9 +466,12 @@ class DartDirectives {
     );
     return result.map(
       (result) => () {
+        final recorder = site.recorder;
+        final cell = recorder.cell;
+        final locus = operand.locus;
         final fact = DirectDependencyFact(
-          contextId: site.cell.contextId,
-          source: site.cell.file,
+          contextId: cell.contextId,
+          source: cell.file,
           span: operand.span,
           branch: operand.ordinal,
           kind: operand.kind,
@@ -501,16 +480,16 @@ class DartDirectives {
           typeOnly: false,
           target: _directTarget(result),
         );
-        if (result is DartUnresolvedTarget) {
-          _provenanceIssue(
-            result,
-            fact,
-            operand.ordinal,
-            uriProven: operand.specifier != null,
-          );
-        }
-        _facts.add(fact);
-        site.cell.recordOperand(fact, operand.locus);
+        final diagnostic = result is DartUnresolvedTarget
+            ? _provenanceDiagnostic(
+                result,
+                fact,
+                operand.ordinal,
+                uriProven: operand.specifier != null,
+              )
+            : null;
+        if (diagnostic != null) recorder.unknown(diagnostic);
+        recorder.record(fact, locus);
       },
     );
   }
@@ -593,6 +572,19 @@ DirectTarget _directTarget(DartTargetResolution? target) => switch (target) {
   ),
   DartUnresolvedTarget() || null => const DirectUnresolvedTarget(),
 };
+
+EvidenceDiagnostic? _partMembershipDiagnostic(
+  _PartRelation relation,
+  DirectDependencyFact fact,
+) => relation.membershipProven
+    ? null
+    : EvidenceDiagnostic(
+        'DART_PART_OWNER_UNPROVEN',
+        'A unique compatible physical part owner is not proven. ${relation.ownership.detail}',
+        path: fact.source,
+        range: directRangeWire(fact.source, fact.span),
+        recoveryHints: relation.ownership.recoveryHints,
+      );
 
 String _partSpecifier(ast.Directive directive) => switch (directive) {
   ast.PartDirective() => directive.uri.stringValue ?? '',

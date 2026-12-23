@@ -2437,8 +2437,7 @@ void _append(
   SourceCell cell,
   DirectiveOperand operand,
 ) {
-  evidence.facts.add(operand.fact);
-  cell.recordOperand(operand.fact, operand.locus);
+  CellRecorder(evidence, cell).record(operand.fact, operand.locus);
 }
 
 DirectLocalTarget _localTarget([String? alias]) => DirectLocalTarget(

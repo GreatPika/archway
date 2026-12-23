@@ -521,11 +521,9 @@ class SourceCell {
   final String file;
   final String contextId;
   WorkCoverage coverage = WorkCoverage.notAttempted;
+  int _factCount = 0;
   List<DirectiveOperand>? _operands;
-  // Ordinary cells have no recorder, so attribution is a no-op. Repeated
-  // recorders are consumed only at terminal F, after extraction and retirement.
-  void recordOperand(DirectDependencyFact fact, int locus) =>
-      _operands?.add((fact: fact, locus: locus));
+  // Only repeats retain attribution until terminal assessment after retirement.
   List<DirectiveOperand> takeOperands() {
     final result = _operands ?? const <DirectiveOperand>[];
     _operands = null;
@@ -533,17 +531,96 @@ class SourceCell {
   }
 
   /// A pending acquisition records operands only when its admitted cell does.
-  SourceCell stage() =>
+  SourceCell _stage() =>
       SourceCell(file, contextId)
         .._operands = _operands == null ? null : <DirectiveOperand>[];
 
-  /// Publish the original fact references and compiler loci exactly once.
-  void publishFrom(SourceCell staged) {
-    coverage = staged.coverage;
-    _operands?.addAll(staged.takeOperands());
+  SourceCell(this.file, this.contextId);
+}
+
+/// A supplier-classified diagnostic, detached from native failures and handles.
+final class EvidenceDiagnostic {
+  final String code;
+  final String message;
+  final String? path;
+  final Object? range;
+  final List<String> recoveryHints;
+
+  const EvidenceDiagnostic(
+    this.code,
+    this.message, {
+    this.path,
+    this.range,
+    this.recoveryHints = const [],
+  });
+
+  Map<String, Object?> _wire() => {
+    'code': code,
+    'message': message,
+    'path': path,
+    'source_range': range,
+    'recovery_hints': recoveryHints,
+  };
+}
+
+/// Publishes to one original cell or buffers privately until ordered settlement.
+final class CellRecorder {
+  final SourceCell cell;
+  final List<DirectDependencyFact> _facts;
+  final List<Map<String, Object?>> _unknowns;
+  final List<Map<String, Object?>> _toolErrors;
+  CellRecorder? _destination;
+
+  CellRecorder(ProjectEvidence evidence, this.cell)
+    : _facts = evidence.facts,
+      _unknowns = evidence.unknowns,
+      _toolErrors = evidence.toolErrors;
+
+  CellRecorder._(this.cell, this._facts, this._unknowns, this._toolErrors);
+
+  CellRecorder stage() =>
+      CellRecorder._(cell._stage(), [], [], []).._destination = this;
+
+  void begin() => cell.coverage = WorkCoverage.complete;
+  void incomplete() => cell.coverage = WorkCoverage.partial;
+
+  /// All fallible operand work, including the locus, precedes this joint append.
+  void record(DirectDependencyFact fact, int locus) {
+    _facts.add(fact);
+    cell._operands?.add((fact: fact, locus: locus));
+    cell._factCount++;
   }
 
-  SourceCell(this.file, this.contextId);
+  void unknown(EvidenceDiagnostic diagnostic) =>
+      _unknowns.add(diagnostic._wire());
+
+  void unavailable(EvidenceDiagnostic diagnostic) {
+    cell.coverage = WorkCoverage.failed;
+    unknown(diagnostic);
+  }
+
+  void failure(EvidenceDiagnostic diagnostic) {
+    cell.coverage = cell._factCount == 0
+        ? WorkCoverage.failed
+        : WorkCoverage.partial;
+    _toolErrors.add(diagnostic._wire());
+  }
+
+  /// Transfers original references once; cleared buffers retain no settled data.
+  void publish() {
+    final destination = _destination;
+    if (destination == null) throw StateError('No unpublished cell stage.');
+    destination._facts.addAll(_facts);
+    destination._unknowns.addAll(_unknowns);
+    destination._toolErrors.addAll(_toolErrors);
+    destination.cell.coverage = cell.coverage;
+    destination.cell._factCount += cell._factCount;
+    destination.cell._operands?.addAll(cell.takeOperands());
+    _facts.clear();
+    _unknowns.clear();
+    _toolErrors.clear();
+    _destination = null;
+  }
 }
 
 /// An atomic admission: descriptor and every membership are published together.
