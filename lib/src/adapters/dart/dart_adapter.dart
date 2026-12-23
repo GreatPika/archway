@@ -20,6 +20,7 @@ import '../../core/assessment/project_evidence.dart';
 import '../../core/plan/policy_definition.dart';
 import 'project_format.dart';
 import '../../inspection/inspection_adapter_binding.dart';
+import '../../inspection/ordered_file_window.dart';
 import 'resources.dart';
 import 'declarations.dart';
 import 'runtime.dart';
@@ -334,6 +335,9 @@ class _RankedFolderReads {
 
 /// One extraction owns its window, original contexts and ordered cell effects.
 /// Compiler preparation and retirement remain with the adapter/session.
+// Original contexts, cell zones and the shared FIFO form one acquisition
+// lifetime; splitting it would separate drain from sink restoration.
+// ignore: coupling-between-object-classes
 class _DartAcquisition {
   final RuntimeProcesses _runtime;
   final ProjectEvidence result;
@@ -343,7 +347,10 @@ class _DartAcquisition {
   final String? sdkVersion;
   final observe =
       Zone.current[#archwayDartContextUse] as DartContextUseObserver?;
-  final window = <_CellAcquisition>[];
+  late final window = OrderedFileWindow<_CellAcquisition>(
+    capacity: 128,
+    publish: _publishCell,
+  );
   final failureKey = Object();
   _DartAcquisition(
     this._runtime,
@@ -368,10 +375,10 @@ class _DartAcquisition {
             if (_runtime.cancelled) return;
             await _acquireCell(cell, context);
           }
-          await _drainCells();
+          await window.drain();
         }
       } finally {
-        await _drainCells();
+        await window.drain();
       }
     } finally {
       resources.listingFailureSink = previousSink;
@@ -399,9 +406,9 @@ class _DartAcquisition {
       );
       window.add(pending);
       // Reserve room before parsing even a potential serial barrier.
-      if (window.length == 128) await _drainCells(allowRefill: true);
+      if (window.isFull) await window.drain(allowRefill: true);
     } else {
-      await _drainCells();
+      await window.drain();
       if (parsed != null && !_runtime.cancelled) {
         await _collectSerial(pending, context, parsed);
       } else {
@@ -447,19 +454,6 @@ class _DartAcquisition {
       pending.parsed = null;
       pending.settlement = null;
     }
-  }
-
-  // At capacity wait for the oldest cell and release the settled prefix.
-  // Serial work, context changes and exit still drain all issued cells.
-  Future<void> _drainCells({bool allowRefill = false}) async {
-    if (window.isEmpty) return;
-    do {
-      final settlement = window.first.settlement;
-      if (settlement != null) await settlement;
-      _publishCell(window.removeAt(0));
-    } while (window.isNotEmpty &&
-        (!allowRefill || window.first.settlement == null));
-    await Future<void>.delayed(Duration.zero);
   }
 
   void _publishCell(_CellAcquisition pending) {
@@ -604,13 +598,14 @@ void _checkParsedUnit(
 
 /// Cell buffers never contain the project observation journal or another cell's
 /// mutable coverage. Settled compiler references are released before publication.
-class _CellAcquisition {
+class _CellAcquisition implements FileWindowEntry {
   final CellRecorder recorder;
   final SourceCell original;
   SourceCell get cell => recorder.cell;
   final failures = <DartListingFailure>[];
   final errors = <Object>[];
   ParsedUnitResult? parsed;
+  @override
   Future<void>? settlement;
   _CellAcquisition(this.original, this.recorder);
 

@@ -68,7 +68,7 @@ nodes:
       - contracts/json/public-result.schema.json
     owns: [lib/src/inspection/]
     allows: [plan, policy_loading, assessment, observations, runtime, io]
-    public: [lib/src/inspection/inspection.dart, lib/src/inspection/inspection_adapter_binding.dart]
+    public: [lib/src/inspection/inspection.dart, lib/src/inspection/inspection_adapter_binding.dart, lib/src/inspection/ordered_file_window.dart]
   - id: observations
     responsibility: Record input evidence and verify original filesystem routes
     contracts:
@@ -129,7 +129,7 @@ external_dependencies:
         package:crypto: {specifiers: {allow: [package:crypto/crypto.dart]}}
         package:yaml: {specifiers: {allow: [package:yaml/yaml.dart, package:yaml/src/parser.dart, package:yaml/src/event.dart]}}
     inspection:
-      allow: [dart:async, dart:io, dart:isolate, package:path, package:unorm_dart]
+      allow: [dart:async, dart:collection, dart:io, dart:isolate, package:path, package:unorm_dart]
       entrypoints:
         package:path: {specifiers: {allow: [package:path/path.dart]}}
         package:unorm_dart: {specifiers: {allow: [package:unorm_dart/unorm_dart.dart]}}
@@ -213,6 +213,7 @@ forbidden_dependencies:
     to: [{dependency: dart:collection}]
     except_from:
       - {path: lib/src/core/assessment/project_evidence.dart}
+      - {path: lib/src/inspection/ordered_file_window.dart}
   use-convert:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:convert}]

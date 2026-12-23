@@ -223,10 +223,11 @@ patterns to [Dart](../../lib/src/adapters/dart/policy_selectors.g.dart);
 Plan retains captured format data without a generated dialect.
 Policy Loading compiles declared structure options into detached request values;
 Dart selects fact-bound finding templates for generic application by Assessment.
-File windows and ranked dispatch currently remain in the
-[Dart adapter](../../lib/src/adapters/dart/dart_adapter.dart); operand batches,
-continuations, pending reads, proof reduction, configuration traces, preparation
-and derivation state remain under [Dart](../../lib/src/adapters/dart/).
+The shared [file window](../../lib/src/inspection/ordered_file_window.dart)
+publishes in admission order; Dart retains eligibility and capacity.
+Ranked dispatch remains in the [Dart adapter](../../lib/src/adapters/dart/dart_adapter.dart);
+operand batches, continuations, pending reads, proof reduction, configuration traces,
+preparation and derivation state remain under [Dart](../../lib/src/adapters/dart/).
 Their current limits remain with those implementations and owning tests.
 
 Maintainers changing these boundaries must keep this record's paths and implementation
