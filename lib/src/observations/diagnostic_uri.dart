@@ -4,7 +4,8 @@ String safeDiagnosticUri(
   required Set<String> schemes,
   required String fallback,
 }) {
-  if (operand.length > 4096 || RegExp(r'[\x00-\x20\x7f]').hasMatch(operand)) {
+  if (operand.length > 4096 ||
+      RegExp(r'[\x00-\x20\x7f-\x9f]|%(?![0-9A-Fa-f]{2})').hasMatch(operand)) {
     return fallback;
   }
   try {
