@@ -64,8 +64,8 @@ final class ProjectFormat {
   final Set<String> sourceExtensions;
   final String mainManifestBasename;
 
-  /// Whether strict library URI and part rules apply to this format.
-  final bool supportsStrictLibraries;
+  /// Boolean structure setting compiled into an active acquisition option.
+  final String? structureOption;
 
   /// Ordered section IDs mapped to whether required native names are permitted.
   final Map<String, bool> declarationSections;
@@ -90,7 +90,7 @@ final class ProjectFormat {
     required this.specifierComparison,
     String? policyUseSelectorPattern,
     String? policyPackageSelectorPattern,
-    this.supportsStrictLibraries = false,
+    this.structureOption,
   }) : sourceExtensions = Set.unmodifiable(sourceExtensions),
        declarationSections = Map.unmodifiable(declarationSections),
        _policyUseSelector = policyUseSelectorPattern == null

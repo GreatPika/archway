@@ -4,6 +4,7 @@ import 'policy_selectors.g.dart';
 const dartDependencySection = 'dependencies';
 const dartDevelopmentSection = 'dev_dependencies';
 const dartOverrideSection = 'dependency_overrides';
+const dartStrictLibrariesOption = 'strict_libraries';
 
 /// The sole concrete vocabulary for the shipped Dart composition.
 final dartProjectFormat = ProjectFormat(
@@ -28,7 +29,7 @@ final dartProjectFormat = ProjectFormat(
   specifierComparison: SpecifierComparison.uriHead,
   policyUseSelectorPattern: policyUseSelectorPattern,
   policyPackageSelectorPattern: policyPackageSelectorPattern,
-  supportsStrictLibraries: true,
+  structureOption: dartStrictLibrariesOption,
 );
 
 /// Native inventory and read roles use suffixes, including a bare extension.

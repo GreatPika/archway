@@ -410,7 +410,7 @@ void main() {
     }
     var includeCrossFormatFact = true;
     final events = <String>[];
-    final strictRequests = <bool>[];
+    final optionRequests = <String?>[];
     final alternate = InspectionAdapterBinding(
       format: _alternate,
       adapterVersion: 'mixed-fixture',
@@ -420,7 +420,7 @@ void main() {
         return InspectionAdapter(
           admit: (request) async {
             events.add('admit:${request.project.id}');
-            strictRequests.add(request.strictLibraries);
+            optionRequests.add(request.option);
             expect(request.expectedFiles, [
               'units/app/main.unit',
               'units/shared/base.unit',
@@ -473,7 +473,6 @@ void main() {
                       ),
                       kind: DirectDirectiveKind.importDirective,
                       specifier: target,
-                      canonicalSpecifier: false,
                       typeOnly: false,
                       target: DirectLocalTarget(
                         path: target,
@@ -566,7 +565,7 @@ void main() {
       strictPolicy['structure'] = {'strict_libraries': strict};
       await File('${root.path}/architecture.yaml')
           .writeAsString(jsonEncode(strictPolicy));
-      strictRequests.clear();
+      optionRequests.clear();
       final allowed = await Inspection(bindings: bindings)
           .check(RepositorySelection(root.path));
       expect(
@@ -578,13 +577,13 @@ void main() {
       expect(allowed.payload['unknowns'], isEmpty);
       expect(allowed.payload['tool_errors'], isEmpty);
       expect(jsonObject(allowed.payload['observed'])['edges'], 1);
-      expect(strictRequests, [false]);
+      expect(optionRequests, [null]);
     }
     // The escaped separator resolves normally but is not canonical URI spelling.
     await nativeSource.writeAsString(
       "import '..\\x2fcore/private.dart';\nvoid main() {}\n",
     );
-    strictRequests.clear();
+    optionRequests.clear();
     final strictDart = await Inspection(bindings: bindings)
         .check(RepositorySelection(root.path));
     expect(strictDart.status, 'negative');
@@ -596,7 +595,7 @@ void main() {
     expect(nativeViolation['path'], 'lib/app/main.dart');
     expect(nativeViolation['project_id'], 'native');
     expect(nativeViolation['rule_pointer'], '/structure/strict_libraries');
-    expect(strictRequests, [false]);
+    expect(optionRequests, [null]);
   });
   test('mixed verdict fixture has a healthy native Dart control', () async {
     final root = await dartFixture(

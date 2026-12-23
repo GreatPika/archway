@@ -29,6 +29,18 @@ import 'provenance.dart';
 import 'provenance_inputs.dart';
 import '../../observations/physical_paths.dart';
 import 'diagnostic_uri.dart';
+import 'project_format.dart';
+
+const _partFinding = DependencyFinding(
+  'LIBRARY_PART_FORBIDDEN',
+  'Expected an independent library.',
+  '/structure/strict_libraries',
+);
+const _noncanonicalFinding = DependencyFinding(
+  'NONCANONICAL_DEPENDENCY_URI',
+  'Expected a canonical dependency URI.',
+  '/structure/strict_libraries',
+);
 
 typedef _PartRelation = ({
   DartTargetResolution? target,
@@ -83,6 +95,7 @@ bool dartNamespaceUnitCanOverlap(ParsedUnitResult parsed) => parsed
 // ignore: coupling-between-object-classes, weighted-methods-per-class, number-of-methods, response-for-class
 class DartDirectives {
   final ProjectRequest _request;
+  bool get _strictLibraries => _request.option == dartStrictLibrariesOption;
   final DartResources _resources;
   final DartTargetResolver _targets;
   final AnalysisContextCollection _collection;
@@ -203,12 +216,7 @@ class DartDirectives {
       final uris = directive is ast.ImportDirective
           ? sourceState.kind.libraryImports[importIndex++].uris
           : sourceState.kind.libraryExports[exportIndex++].uris;
-      return _namespaceOperands(
-        directive,
-        uris,
-        parsed,
-        _request.strictLibraries,
-      );
+      return _namespaceOperands(directive, uris, parsed, _strictLibraries);
     }
 
     final schedule = control.scheduleNamespace;
@@ -429,6 +437,7 @@ class DartDirectives {
       specifier: _partSpecifier(directive),
       typeOnly: false,
       target: _directTarget(target),
+      finding: _strictLibraries ? _partFinding : null,
     );
     if (target is DartUnresolvedTarget) {
       _provenanceIssue(
@@ -479,7 +488,7 @@ class DartDirectives {
           span: operand.span,
           branch: operand.ordinal,
           kind: operand.kind,
-          canonicalSpecifier: operand.canonical,
+          finding: operand.canonical ? null : _noncanonicalFinding,
           specifier: operand.specifier ?? '',
           typeOnly: false,
           target: _directTarget(result),

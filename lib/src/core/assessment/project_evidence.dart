@@ -195,7 +195,7 @@ class ProjectRequest {
   final Set<String> structuralPackageRoots;
   final Set<String> mainPresenceRoots;
   final Set<String> mainNameRoots;
-  final bool strictLibraries;
+  final String? option;
   final Set<String> entryFileKeys;
   ProjectRequest(
     this.selection,
@@ -207,7 +207,7 @@ class ProjectRequest {
     Set<String> structuralPackageRoots = const {},
     Set<String> mainPresenceRoots = const {},
     Set<String> mainNameRoots = const {},
-    this.strictLibraries = false,
+    this.option,
     this.entryFileKeys = const {},
   }) : expectedFiles = sources.files,
        _sources = sources,
@@ -344,6 +344,14 @@ class PackageMainFact {
   String? get qualifiedName => nameStatus == 'valid' ? name : null;
 }
 
+/// Supplier-selected diagnostic content, applied only to a qualified fact.
+final class DependencyFinding {
+  final String code;
+  final String message;
+  final String pointer;
+  const DependencyFinding(this.code, this.message, this.pointer);
+}
+
 /// One actual append. Equality of directive evidence belongs to Assessment,
 /// not to the identity of an individual acquisition.
 final class DirectDependencyFact {
@@ -353,7 +361,7 @@ final class DirectDependencyFact {
   final DirectDirectiveKind kind;
   final String specifier;
   final bool typeOnly;
-  final bool canonicalSpecifier;
+  final DependencyFinding? finding;
   final DirectTarget target;
   final int? branch;
 
@@ -365,7 +373,7 @@ final class DirectDependencyFact {
     required this.specifier,
     required this.typeOnly,
     required this.target,
-    this.canonicalSpecifier = true,
+    this.finding,
     int branch = 0,
   }) : branch =
            kind == DirectDirectiveKind.part ||

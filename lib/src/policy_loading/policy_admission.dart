@@ -324,7 +324,7 @@ Plan _validatedPlan(
     forbiddenReachability: _reachabilityRules(policy, nodes, subsystems),
     excludeDirectoryBasenames: _excludedDirectoryBasenames(policy, ''),
     structure: StructuralConfiguration(
-      strictLibraries: structure?['strict_libraries'] == true,
+      inspectionOptions: _inspectionOptions(projects.values, structure),
       forbidSelfDependencies: structure?['forbid_self_dependencies'] == true,
       requiredDependencies: _requiredEdges(structure),
       dependencyRoots: _dependencyRoots(structure),
@@ -360,6 +360,15 @@ Plan _validatedPlan(
   _validatePublic(plan, definitions);
   return plan;
 }
+
+Map<String, String> _inspectionOptions(
+  Iterable<PlanProject> projects,
+  Map<Object?, Object?>? structure,
+) => {
+  for (final format in projects.map((project) => project.format).toSet())
+    if (format.structureOption case final option?)
+      if (structure?[option] == true) format.adapterId: option,
+};
 
 // Staging values are unpublished. Resolve each role once, preserving the same
 // frozen native rule maps, before constructing the single immutable Plan.

@@ -255,7 +255,7 @@ class PackageDependencyBinding {
 typedef RequiredEdge = ({String from, String to});
 
 class StructuralConfiguration {
-  final bool strictLibraries;
+  final Map<String, String> inspectionOptions;
   final bool forbidSelfDependencies;
   final List<RequiredEdge> requiredDependencies;
   final Map<String, String> dependencyRoots;
@@ -282,7 +282,7 @@ class StructuralConfiguration {
       );
 
   StructuralConfiguration({
-    this.strictLibraries = false,
+    Map<String, String> inspectionOptions = const {},
     this.forbidSelfDependencies = false,
     List<RequiredEdge> requiredDependencies = const [],
     Map<String, String> dependencyRoots = const {},
@@ -292,7 +292,8 @@ class StructuralConfiguration {
     Map<String, StructuralRoute> routes = const {},
     List<RequiredFileObligation> requiredFiles = const [],
     List<ForbiddenPathRule> forbiddenPaths = const [],
-  }) : requiredDependencies = List.unmodifiable(requiredDependencies),
+  }) : inspectionOptions = Map.unmodifiable(inspectionOptions),
+       requiredDependencies = List.unmodifiable(requiredDependencies),
        dependencyRoots = Map.unmodifiable(dependencyRoots),
        forbiddenPaths = List.unmodifiable(forbiddenPaths),
        requiredFiles = List.unmodifiable(requiredFiles),

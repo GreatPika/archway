@@ -221,6 +221,8 @@ The schema generator publishes common shapes to
 [Policy Loading](../../lib/src/policy_loading/policy_schema.g.dart) and selector
 patterns to [Dart](../../lib/src/adapters/dart/policy_selectors.g.dart);
 Plan retains captured format data without a generated dialect.
+Policy Loading compiles declared structure options into detached request values;
+Dart selects fact-bound finding templates for generic application by Assessment.
 File windows and ranked dispatch currently remain in the
 [Dart adapter](../../lib/src/adapters/dart/dart_adapter.dart); operand batches,
 continuations, pending reads, proof reduction, configuration traces, preparation

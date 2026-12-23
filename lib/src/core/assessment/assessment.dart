@@ -1924,20 +1924,15 @@ class InspectionAssessment {
         ),
       );
     }
-    if (!plan.strictLibrariesFor(project)) return;
-    final part =
-        fact.kind == DirectDirectiveKind.part ||
-        fact.kind == DirectDirectiveKind.partOf;
-    if (!part && fact.canonicalSpecifier) return;
+    final finding = fact.finding;
+    if (finding == null) return;
     violations.add(
       inspectionDiagnostic(
-        part ? 'LIBRARY_PART_FORBIDDEN' : 'NONCANONICAL_DEPENDENCY_URI',
-        part
-            ? 'Expected an independent library.'
-            : 'Expected a canonical dependency URI.',
+        finding.code,
+        finding.message,
         path: fact.source,
         project: project,
-        pointer: '/structure/strict_libraries',
+        pointer: finding.pointer,
         range: directRangeWire(fact.source, fact.span),
         dependency: dependency,
       ),
