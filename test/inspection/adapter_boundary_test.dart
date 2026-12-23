@@ -156,6 +156,99 @@ void main() {
       );
     },
   );
+  test('invalid preparation pairing releases every opened adapter despite cleanup failure', () async {
+    final root = await _root();
+    await _writePolicy(root, {
+      'version': 4,
+      'projects': [
+        {
+          'id': 'a',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+        {
+          'id': 'b',
+          'adapter': 'fixture',
+          'package_roots': ['./'],
+        },
+      ],
+      'scope': <String>[],
+      'exclude': <String>[],
+      'subsystems': <Object?>[],
+      'nodes': <Object?>[],
+    });
+    final handles = <String, RandomAccessFile>{};
+    addTearDown(() async {
+      for (final handle in handles.values) {
+        try {
+          await handle.close();
+        } on FileSystemException {
+          // Inspection already released this fallback handle.
+        }
+      }
+    });
+    for (final id in ['dart', 'fixture']) {
+      await File('${root.path}/$id.bin').writeAsBytes([1, 2, 3]);
+    }
+    final cleanupFailure = StateError('first adapter cleanup failed');
+    final events = <String>[];
+    final bindings = InspectionBindings([
+      for (final format in [dartAdapterBinding.format, _alternate])
+        InspectionAdapterBinding(
+          format: format,
+          adapterVersion: 'pairing-fixture',
+          repeatedEvidenceCode: 'FIXTURE_REPEAT',
+          contextDescriptorRecovery:
+              'Repair the fixture context descriptor, then rerun check.',
+          contextMembershipRecovery:
+              'Repair the fixture context membership, then rerun check.',
+          canPrepareBeforeTraversal: format.adapterId == 'fixture',
+          open: (runtime, selectedMainRoot) {
+            final id = format.adapterId;
+            events.add('open:$id');
+            final handle = File('${root.path}/$id.bin').openSync();
+            handles[id] = handle;
+            return InspectionAdapter(
+              admit: (request) async {
+                events.add('admit:${request.project.id}');
+                return ProjectSession(
+                  ProjectEvidence(request, [], [], [], discoveryComplete: true),
+                  acquire: () async => events.add('acquire'),
+                  retire: () async => events.add('retire'),
+                );
+              },
+              dispose: () {
+                events.add('dispose:$id');
+                handle.closeSync();
+                if (id == 'dart') throw cleanupFailure;
+              },
+            );
+          },
+        ),
+    ]);
+    await expectLater(
+      Inspection(bindings: bindings).check(RepositorySelection(root.path)),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'Preparation capability requires paired start and discard operations.',
+        ),
+      ),
+    );
+    expect(handles.keys, ['dart', 'fixture']);
+    for (final handle in handles.values) {
+      await expectLater(handle.readByte(), throwsA(isA<FileSystemException>()));
+    }
+    expect(events, [
+      'open:dart',
+      'admit:a',
+      'open:fixture',
+      'retire',
+      'dispose:dart',
+      'dispose:fixture',
+    ]);
+  });
   test(
     'mixed bindings open lazily once and freeze empty admissions in ID order',
     () async {

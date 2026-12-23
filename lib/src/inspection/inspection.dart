@@ -149,25 +149,30 @@ class Inspection {
           }
         }
       }
-      _InspectionOpening openBinding(InspectionAdapterBinding binding) =>
-          opened.putIfAbsent(binding.format.adapterId, () {
-            final InspectionAdapter adapter;
-            try {
-              adapter = binding.open(
-                runtime,
-                mainBindings.contains(binding) ? selection.root : null,
-              );
-            } on InspectionAdapterFailure catch (failure) {
-              return (adapter: null, failure: failure);
-            }
-            if (binding.canPrepareBeforeTraversal &&
-                adapter.preparation == null) {
-              throw StateError(
-                'Preparation capability requires paired start and discard operations.',
-              );
-            }
-            return (adapter: adapter, failure: null);
-          });
+      _InspectionOpening openBinding(InspectionAdapterBinding binding) {
+        final opening = opened.putIfAbsent(binding.format.adapterId, () {
+          final InspectionAdapter adapter;
+          try {
+            adapter = binding.open(
+              runtime,
+              mainBindings.contains(binding) ? selection.root : null,
+            );
+          } on InspectionAdapterFailure catch (failure) {
+            return (adapter: null, failure: failure);
+          }
+          return (adapter: adapter, failure: null);
+        });
+        final adapter = opening.adapter;
+        if (binding.canPrepareBeforeTraversal &&
+            adapter != null &&
+            adapter.preparation == null) {
+          throw StateError(
+            'Preparation capability requires paired start and discard operations.',
+          );
+        }
+        return opening;
+      }
+
       final sessions = <ProjectSession>[];
       Future<InspectionPreparationEvidence?> Function()? pendingDiscard;
       InspectionPreparationEvidence? preparationEvidence;
