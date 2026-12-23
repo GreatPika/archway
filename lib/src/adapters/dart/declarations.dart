@@ -22,53 +22,39 @@ acquireDeclarations(
   DartResources resources,
   bool Function() cancelled,
 ) async {
-  final roots = <String, _DeclarationRootBuilder>{};
+  final roots = <String, DeclarationRootBuilder>{};
   final issues = <Map<String, Object?>>[];
   final demands = <_PathDemand?>[];
   // Only path constraints can demand targets. Reuse selected MAIN names when a
   // fresh target read matches the canonical path and content identity.
   final targetNames =
-      request.selectedDependencies.any(
-        (selection) => selection.constraints.isNotEmpty,
+      request.declarationDemands.any(
+        (demand) => demand.selection.constraints.isNotEmpty,
       )
       ? <(String, String), _TargetName>{}
       : null;
-  final work = {
-    for (final selection in request.selectedDependencies)
-      selection.root: selection,
-  };
-  for (final root in {
-    ...request.structuralPackageRoots,
-    ...request.mainPresenceRoots,
-    ...request.mainNameRoots,
-  }) {
-    work.putIfAbsent(
-      root,
-      () => (root: root, sections: const {}, constraints: const {}),
-    );
-  }
-  for (final selection in work.values) {
-    final builder = roots.putIfAbsent(
-      selection.root,
-      _DeclarationRootBuilder.new,
-    );
+  for (final demand in request.declarationDemands) {
+    final selection = demand.selection;
+    final builder = DeclarationRootBuilder();
+    roots[selection.root] = builder;
     builder.selectedForDeclarations = selection.sections.isNotEmpty;
-    builder.nativeSections = selection.sections.keys.toSet();
-    builder.presence = request.mainPresenceRoots.contains(selection.root);
+    builder.selectedSections = selection.sections.keys.toSet();
+    builder.mainPresenceSections = demand.mainPresence
+        ? dartProjectFormat.declarationSections.keys
+        : null;
     final mainSelection = (
       root: selection.root,
       sections: {
-        if (builder.presence)
+        if (demand.mainPresence)
           for (final section in dartProjectFormat.declarationSections.keys)
             section: selection.sections[section] ?? selection.root,
         ...selection.sections,
       },
       constraints: selection.constraints,
     );
-    if (request.structuralPackageRoots.contains(selection.root) &&
-        !cancelled()) {
+    if (demand.structural && !cancelled()) {
       try {
-        builder.directory = resources.canonicalPath(
+        builder.canonicalDirectory = resources.canonicalPath(
           _nativeBindingPath(request.selection.root, selection.root),
           expectedKind: 'directory',
         );
@@ -99,7 +85,7 @@ acquireDeclarations(
         ),
     ];
     for (final file in files) {
-      if (!file.optional) builder.path = file.path;
+      if (!file.optional) builder.mainPath = file.path;
       if (cancelled()) {
         issues.addAll(
           _bindingUnknowns(
@@ -110,7 +96,7 @@ acquireDeclarations(
               file.path,
               'cancellation guard',
             ),
-            nativeSections: builder.nativeSections,
+            nativeSections: builder.selectedSections,
           ),
         );
         continue;
@@ -124,15 +110,15 @@ acquireDeclarations(
         targetNames,
         demands,
         optional: file.optional,
-        nativeSections: builder.nativeSections,
+        nativeSections: builder.selectedSections,
       );
-      builder.files.add(acquired.collections);
+      builder.sourceCollections.add(acquired.collections);
       if (!file.optional) {
         builder.mainFact = acquired.mainFact;
-        builder.main = acquired.nativeComplete;
-        builder.rawMain = acquired.rawComplete;
+        builder.mainNamesComplete = acquired.nativeComplete;
+        builder.mainSourceNamesComplete = acquired.rawComplete;
         final canonical = acquired.canonical;
-        builder.manifest = canonical == null
+        builder.mainManifest = canonical == null
             ? null
             : (
                 canonical: canonical,
@@ -171,61 +157,6 @@ acquireDeclarations(
     index: {for (final root in roots.entries) root.key: root.value.freeze()},
     issues: issues,
   );
-}
-
-class _DeclarationRootBuilder {
-  final files = <Map<String, Map<String, List<PackageDependencyOccurrence>>>>[];
-  Set<String> main = const {};
-  Set<String> rawMain = const {};
-  Set<String> nativeSections = const {};
-  bool presence = false;
-  String? path;
-  ({String canonical, String? path})? manifest;
-  PackageMainFact? mainFact;
-  String? directory;
-  bool selectedForDeclarations = false;
-
-  // Freeze one primary index and reference its objects from the MAIN view.
-  // ignore: halstead-volume
-  PackageDeclarationRoot freeze() {
-    final collections =
-        <String, Map<String, List<PackageDependencyOccurrence>>>{};
-    for (final file in files) {
-      for (final collection in file.entries) {
-        final names = collections.putIfAbsent(collection.key, () => {});
-        for (final name in collection.value.entries) {
-          names.putIfAbsent(name.key, () => []).addAll(name.value);
-        }
-      }
-    }
-    final frozen = {
-      for (final entry in collections.entries)
-        entry.key: PackageDeclarationCollection(
-          entry.value,
-          mainNamesComplete: main.contains(entry.key),
-          mainSourceNamesComplete: rawMain.contains(entry.key),
-          selectedForDeclarations: nativeSections.contains(entry.key),
-        ),
-    };
-    return PackageDeclarationRoot(
-      frozen,
-      mainManifest: manifest,
-      mainFact: mainFact,
-      mainPath: path,
-      mainPresence: presence
-          ? [
-              for (final section in dartProjectFormat.declarationSections.keys)
-                frozen[section] ??
-                    PackageDeclarationCollection(
-                      const {},
-                      mainNamesComplete: false,
-                    ),
-            ]
-          : null,
-      canonicalDirectory: directory,
-      selectedForDeclarations: selectedForDeclarations,
-    );
-  }
 }
 
 // Cancellation is an observed guard result, never inferred from failure prose.

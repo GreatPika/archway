@@ -130,7 +130,7 @@ class DartAdapter {
       final originals = <DriverBasedAnalysisContext>[];
       final pruned = <String, Set<DartPruningEvidence>>{};
       final failures = state.failures;
-      final declarations = _needsDeclarations(request)
+      final declarations = request.declarationDemands.isNotEmpty
           ? await acquireDeclarations(
               request,
               resources,
@@ -218,12 +218,6 @@ class DartAdapter {
       if (state.collection != null) await state.discard();
     }
   }
-
-  bool _needsDeclarations(ProjectRequest request) =>
-      request.selectedDependencies.isNotEmpty ||
-      request.structuralPackageRoots.isNotEmpty ||
-      request.mainPresenceRoots.isNotEmpty ||
-      request.mainNameRoots.isNotEmpty;
 
   // The descriptor, observed inventory and all memberships form one private atom.
   // The caller publishes it only after the complete resource-failure delta check.

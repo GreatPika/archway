@@ -193,10 +193,7 @@ class ProjectRequest {
   final PlanProject project;
   final List<String> expectedFiles;
   final ProjectSourceView _sources;
-  final List<PackageDependencySelection> selectedDependencies;
-  final Set<String> structuralPackageRoots;
-  final Set<String> mainPresenceRoots;
-  final Set<String> mainNameRoots;
+  final List<PackageDeclarationDemand> declarationDemands;
   final String? option;
   final Set<String> entryFileKeys;
   ProjectRequest(
@@ -215,17 +212,111 @@ class ProjectRequest {
     this.entryFileKeys = const {},
   }) : expectedFiles = sources.files,
        _sources = sources,
-       selectedDependencies = List.unmodifiable(selectedDependencies),
-       structuralPackageRoots = Set.unmodifiable(structuralPackageRoots),
-       mainPresenceRoots = Set.unmodifiable(mainPresenceRoots),
-       mainNameRoots = Set.unmodifiable(mainNameRoots);
+       declarationDemands = _combineDeclarationDemands(
+         selectedDependencies,
+         structuralPackageRoots,
+         mainPresenceRoots,
+         mainNameRoots,
+       );
 
   bool admitsSource(String file) => _sources.contains(file);
+}
+
+/// One ordered root request, retaining independent reasons for acquisition.
+typedef PackageDeclarationDemand = ({
+  PackageDependencySelection selection,
+  bool structural,
+  bool mainPresence,
+});
+
+List<PackageDeclarationDemand> _combineDeclarationDemands(
+  List<PackageDependencySelection> selections,
+  Set<String> structuralRoots,
+  Set<String> presenceRoots,
+  Set<String> nameRoots,
+) {
+  final selected = {
+    for (final selection in selections) selection.root: selection,
+  };
+  for (final roots in [structuralRoots, presenceRoots, nameRoots]) {
+    for (final root in roots) {
+      selected.putIfAbsent(
+        root,
+        () => (root: root, sections: const {}, constraints: const {}),
+      );
+    }
+  }
+  return List.unmodifiable([
+    for (final selection in selected.values)
+      (
+        selection: selection,
+        structural: structuralRoots.contains(selection.root),
+        mainPresence: presenceRoots.contains(selection.root),
+      ),
+  ]);
 }
 
 /// The primary declaration membership tree: binding root, native collection,
 /// then exact name. Repeated occurrences retain their actual file and order.
 typedef PackageDeclarationIndex = Map<String, PackageDeclarationRoot>;
+
+/// Detached occurrences remain mutable only until all path demands resolve.
+class DeclarationRootBuilder {
+  final sourceCollections =
+      <Map<String, Map<String, List<PackageDependencyOccurrence>>>>[];
+  Set<String> mainNamesComplete = const {};
+  Set<String> mainSourceNamesComplete = const {};
+  Set<String> selectedSections = const {};
+  Iterable<String>? mainPresenceSections;
+  String? mainPath;
+  ({String canonical, String? path})? mainManifest;
+  PackageMainFact? mainFact;
+  String? canonicalDirectory;
+  bool selectedForDeclarations = false;
+
+  // Freeze one primary index and reference its objects from the MAIN view.
+  // ignore: halstead-volume
+  PackageDeclarationRoot freeze() {
+    final collections =
+        <String, Map<String, List<PackageDependencyOccurrence>>>{};
+    for (final file in sourceCollections) {
+      for (final collection in file.entries) {
+        final names = collections.putIfAbsent(collection.key, () => {});
+        for (final name in collection.value.entries) {
+          names.putIfAbsent(name.key, () => []).addAll(name.value);
+        }
+      }
+    }
+    final frozen = {
+      for (final entry in collections.entries)
+        entry.key: PackageDeclarationCollection(
+          entry.value,
+          mainNamesComplete: mainNamesComplete.contains(entry.key),
+          mainSourceNamesComplete: mainSourceNamesComplete.contains(entry.key),
+          selectedForDeclarations: selectedSections.contains(entry.key),
+        ),
+    };
+    final presence = mainPresenceSections;
+    return PackageDeclarationRoot(
+      frozen,
+      mainManifest: mainManifest,
+      mainFact: mainFact,
+      mainPath: mainPath,
+      mainPresence: presence == null
+          ? null
+          : [
+              for (final section in presence)
+                frozen[section] ??
+                    PackageDeclarationCollection(
+                      const {},
+                      mainNamesComplete: false,
+                    ),
+            ],
+      canonicalDirectory: canonicalDirectory,
+      selectedForDeclarations: selectedForDeclarations,
+    );
+  }
+}
 
 class PackageDependencyOccurrence {
   final String path;
