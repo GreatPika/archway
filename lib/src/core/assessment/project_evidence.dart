@@ -512,13 +512,36 @@ Map<String, Object?> directRangeWire(String source, DirectSpan span) => {
   'end': {'line': span.endLine, 'column': span.endColumn},
 };
 
-/// Report view over admitted evidence. Construct nested wire values only when
-/// read; sorting and retaining the report do not duplicate the source graph.
+/// Report view over admitted wire fields, without retaining assessment-only data.
+/// Original facts and targets remain untouched through recording and judgment.
 final class InspectionFactRow extends UnmodifiableMapBase<String, Object?> {
-  InspectionFactRow(this.projectId, this.fact);
+  InspectionFactRow(this.projectId, DirectDependencyFact fact)
+    : _contextId = fact.contextId,
+      _source = fact.source,
+      span = fact.span,
+      _kind = fact.kind.label,
+      _specifier = fact.specifier,
+      _typeOnly = fact.typeOnly,
+      _localTarget = fact.target is DirectLocalTarget
+          ? fact.target as DirectLocalTarget
+          : null,
+      _namedResolution = switch (fact.target) {
+        DirectNamedTarget(:final kind, :final identity) => (
+          kind: kind.name,
+          identity: identity,
+        ),
+        _ => null,
+      };
 
   final String projectId;
-  final DirectDependencyFact fact;
+  final DirectSpan span;
+  final String _contextId;
+  final String _source;
+  final String _kind;
+  final String _specifier;
+  final bool _typeOnly;
+  final DirectLocalTarget? _localTarget;
+  final ({String kind, String identity})? _namedResolution;
 
   @override
   Iterable<String> get keys => const [
@@ -535,30 +558,33 @@ final class InspectionFactRow extends UnmodifiableMapBase<String, Object?> {
   @override
   Object? operator [](Object? key) => switch (key) {
     'project_id' => projectId,
-    'context_id' => fact.contextId,
-    'source' => fact.source,
-    'source_range' => directRangeWire(fact.source, fact.span),
-    'kind' => fact.kind.label,
-    'specifier' => fact.specifier,
-    'type_only' => fact.typeOnly,
-    'resolution' => _targetWire(fact.target),
+    'context_id' => _contextId,
+    'source' => _source,
+    'source_range' => directRangeWire(_source, span),
+    'kind' => _kind,
+    'specifier' => _specifier,
+    'type_only' => _typeOnly,
+    'resolution' => _targetWire(_localTarget, _namedResolution),
     _ => null,
   };
 }
 
-Map<String, Object?> _targetWire(DirectTarget target) => switch (target) {
-  DirectLocalTarget() => {
-    'kind': 'local',
-    'path': target.path,
-    'canonical_file_uri': target.canonicalFileUri,
-    'via_path': target.viaPath,
-  },
-  DirectNamedTarget() => {
-    'kind': target.kind.name,
-    'identity': target.identity,
-  },
-  DirectUnresolvedTarget() => {'kind': 'unresolved'},
-};
+Map<String, Object?> _targetWire(
+  DirectLocalTarget? local,
+  ({String kind, String identity})? named,
+) {
+  if (local != null) {
+    return {
+      'kind': 'local',
+      'path': local.path,
+      'canonical_file_uri': local.canonicalFileUri,
+      'via_path': local.viaPath,
+    };
+  }
+  return named == null
+      ? {'kind': 'unresolved'}
+      : {'kind': named.kind, 'identity': named.identity};
+}
 
 sealed class DirectTarget {
   const DirectTarget();
@@ -581,6 +607,24 @@ enum DirectNamedTargetKind { external, builtin }
 /// Why a demanded entry path could not be represented, independent of its base.
 enum DirectEntryFileFailure { outsideNamespace, nonportablePath }
 
+/// Validate a relative projection from an already verified physical namespace.
+/// An unavailable projection retains the independently proven named identity.
+({String? file, DirectEntryFileFailure? failure}) projectEntryFile(
+  String? relative,
+) {
+  if (relative == null) {
+    return (file: null, failure: DirectEntryFileFailure.outsideNamespace);
+  }
+  try {
+    if (normalizeRepositoryPath(relative, file: true) == relative) {
+      return (file: relative, failure: null);
+    }
+  } on FormatException {
+    // Physical names need not be portable policy operands.
+  }
+  return (file: null, failure: DirectEntryFileFailure.nonportablePath);
+}
+
 final class DirectNamedTarget extends DirectTarget {
   final DirectNamedTargetKind kind;
   final String identity;
@@ -598,7 +642,7 @@ final class DirectNamedTarget extends DirectTarget {
   });
 }
 
-final class DirectUnresolvedTarget extends DirectTarget {
+base class DirectUnresolvedTarget extends DirectTarget {
   const DirectUnresolvedTarget();
 }
 

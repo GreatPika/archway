@@ -15,6 +15,7 @@ import 'package:analyzer/src/dart/analysis/file_state.dart' as state;
 import 'package:analyzer/src/dart/sdk/sdk.dart';
 
 import '../../core/plan/repository_path.dart';
+import '../../core/assessment/project_evidence.dart';
 import 'flutter.dart';
 import 'packages.dart';
 import 'provenance_inputs.dart';
@@ -77,7 +78,7 @@ class DartTargetResolver {
   // remain one target-resolution transaction with no alternate identity source.
   // Physical evidence and classified target reduction remain one transaction for serial and staged consumers.
   // ignore: number-of-parameters, halstead-volume, source-lines-of-code
-  DartProvenanceStep<DartTargetResolution> resolve(
+  DartProvenanceStep<DirectTarget> resolve(
     state.FileState? target,
     Uri? actualUri,
     Uri? sourceUri, {
@@ -140,7 +141,7 @@ class DartTargetResolver {
     );
   }
 
-  DartTargetResolution _resolution(
+  DirectTarget _resolution(
     DartProvenance origin,
     Uri identity,
     Uri sourceUri,
@@ -148,13 +149,15 @@ class DartTargetResolver {
   ) {
     final key = origin.dependencyKey;
     return switch (origin.origin) {
-      DartOrigin.builtin when key != null => DartBuiltinTarget(
+      DartOrigin.builtin when key != null => DirectNamedTarget(
+        DirectNamedTargetKind.builtin,
         identity.toString(),
         key,
         entryFile: origin.entryFile,
         entryFileFailure: origin.entryFileFailure,
       ),
-      DartOrigin.external when key != null => DartExternalTarget(
+      DartOrigin.external when key != null => DirectNamedTarget(
+        DirectNamedTargetKind.external,
         sourceUri.toString(),
         key,
         entryFile: origin.entryFile,
@@ -325,7 +328,7 @@ class DartTargetResolver {
 
   // Validate canonical repository spelling before the URI projection, retaining
   // the separate lexical-format and physical-URI failure boundaries.
-  DartTargetResolution _localResolution(_PhysicalTarget physical) {
+  DirectTarget _localResolution(_PhysicalTarget physical) {
     final relative = repositoryRelativePath(_root, physical.canonical);
     if (relative != null) {
       try {
@@ -350,7 +353,7 @@ class DartTargetResolver {
       }
     }
     try {
-      return DartLocalTarget(
+      return DirectLocalTarget(
         path: relative,
         canonicalFileUri: fileUri(physical.canonical),
         viaPath: physical.logical == physical.canonical

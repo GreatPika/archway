@@ -21,7 +21,7 @@ class DartResourceAdmission {
   final InputObservation _observation;
   DartResourceAdmission._(this._path, this._observation);
 
-  late final String _endpoint = _canonicalEndpoint(_observation);
+  late final String _endpoint = canonicalObservationEndpoint(_observation);
 
   /// Pure lexical property of the verified route, not a filesystem observation.
   late final bool hasPlainCanonicalEndpoint = isPlainAbsolutePosixPath(
@@ -29,28 +29,15 @@ class DartResourceAdmission {
   );
 
   String canonicalPath({required String expectedKind}) {
-    final item = _observation;
-    if (item.kind != expectedKind) {
+    if (!completedObservationMatchesKind(_observation, expectedKind)) {
       throw NativeInputKindMismatch(
         _path,
         expectedKind,
-        observedKind: item.kind,
+        observedKind: _observation.kind,
       );
     }
     return _endpoint;
   }
-}
-
-String _canonicalEndpoint(InputObservation observation) {
-  final canonical = observation.canonical;
-  if (canonical == null) {
-    throw StateError('Completed native observation has no canonical endpoint');
-  }
-  final native = observation.native;
-  if (isPlainAbsolutePosixPath(native) && canonical == 'file://$native') {
-    return native;
-  }
-  return PhysicalPaths.fromFileUri(Uri.parse(canonical));
 }
 
 /// Only producer-authored detached details may cross the native error boundary.
@@ -561,7 +548,7 @@ class DartResources implements afs.ResourceProvider {
     if (observation.kind != 'file') {
       throw _DartResourceFailure('Analyzer input is not a regular file', path);
     }
-    final endpoint = _canonicalEndpoint(observation);
+    final endpoint = canonicalObservationEndpoint(observation);
     _publishMainInput(observation, packageMain, endpoint, acquired.readPath);
     return (
       bytes: acquired.bytes ?? (throw StateError('Read input has no bytes.')),
@@ -583,7 +570,7 @@ class DartResources implements afs.ResourceProvider {
     final native = observation.native;
     if (_selectedMains.containsKey(native)) return;
     // The caller supplies a completed read or classified kind observation.
-    final canonicalPath = endpoint ?? _canonicalEndpoint(observation);
+    final canonicalPath = endpoint ?? canonicalObservationEndpoint(observation);
     if (canonicalPath != root && !p.isWithin(root, canonicalPath)) return;
     final relative = repositoryRelativePath(
       root,

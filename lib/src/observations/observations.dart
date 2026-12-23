@@ -16,6 +16,41 @@ bool get canIsolateObservations =>
     Zone.current == Zone.root &&
     Platform.numberOfProcessors > 1;
 
+/// Match completed kind evidence without repeating native acquisition.
+/// A refusal's error classification belongs to its supplier.
+bool completedObservationMatchesKind(
+  InputObservation observation,
+  String expectedKind,
+) =>
+    observation.kind == expectedKind &&
+    (expectedKind == 'file' ||
+        expectedKind == 'directory' ||
+        expectedKind == 'absent');
+
+/// Decode an already observed endpoint, including separately classified refusals.
+String canonicalObservationEndpoint(InputObservation observation) {
+  final canonical = observation.canonical;
+  if (canonical == null) {
+    throw StateError('Completed native observation has no canonical endpoint');
+  }
+  final native = observation.native;
+  if (isPlainAbsolutePosixPath(native) && canonical == 'file://$native') {
+    return native;
+  }
+  final uri = Uri.parse(canonical);
+  if (uri.scheme != 'file' ||
+      !uri.hasAbsolutePath ||
+      uri.hasQuery ||
+      uri.hasFragment) {
+    throw FormatException('Invalid canonical observation endpoint', canonical);
+  }
+  final endpoint = PhysicalPaths.fromFileUri(uri);
+  if (!p.isAbsolute(endpoint) || fileUri(endpoint) != canonical) {
+    throw FormatException('Invalid canonical observation endpoint', canonical);
+  }
+  return endpoint;
+}
+
 String inventoryEntryKind(FileSystemEntityType type) => switch (type) {
   FileSystemEntityType.file => 'file',
   FileSystemEntityType.directory => 'directory',
@@ -33,7 +68,7 @@ bool listedEntryMatches(FileSystemEntity entry, FileSystemEntityType type) {
       type != FileSystemEntityType.notFound;
 }
 
-// These effect-free decisions and complete assembly belong to Inspection.
+// These effect-free decisions and complete assembly belong to Observations.
 // Each native caller retains its own synchronous or asynchronous progression.
 String observationKind(FileSystemEntityType type) => switch (type) {
   FileSystemEntityType.notFound => 'absent',

@@ -51,7 +51,7 @@ const _noncanonicalFinding = DependencyFinding(
 );
 
 typedef _PartRelation = ({
-  DartTargetResolution? target,
+  DirectTarget? target,
   bool membershipProven,
   DartPartOwnership ownership,
 });
@@ -287,7 +287,7 @@ class DartDirectives {
     DriverBasedAnalysisContext context,
     String absolute,
   ) {
-    DartTargetResolution? targetResolution;
+    DirectTarget? targetResolution;
     var membershipProven = false;
     var ownership = DartPartOwnership.reciprocalUnproven;
     if (part is state.PartIncludeWithFile && part.includedPart != null) {
@@ -362,7 +362,7 @@ class DartDirectives {
     return (membershipProven: membershipProven, ownership: ownership);
   }
 
-  DartTargetResolution _resolvePartOwner(
+  DirectTarget _resolvePartOwner(
     ast.PartOfDirective directive,
     DriverBasedAnalysisContext context,
     String absolute,
@@ -427,7 +427,7 @@ class DartDirectives {
       kind: isInclude ? _partRelation : _partOfRelation,
       specifier: _partSpecifier(directive),
       typeOnly: false,
-      target: _directTarget(target),
+      target: _publishedTarget(target),
       finding: _strictLibraries ? _partFinding : null,
     );
     final provenance = target is DartUnresolvedTarget
@@ -478,7 +478,7 @@ class DartDirectives {
           finding: operand.canonical ? null : _noncanonicalFinding,
           specifier: operand.specifier ?? '',
           typeOnly: false,
-          target: _directTarget(result),
+          target: _publishedTarget(result),
         );
         final diagnostic = result is DartUnresolvedTarget
             ? _provenanceDiagnostic(
@@ -541,7 +541,7 @@ int _namespaceOperandCount(
   return uris.configurations.length + 1;
 }
 
-DartTargetResolution _partOwnerFailure(
+DirectTarget _partOwnerFailure(
   ProvenanceFailure failure,
   String owner, [
   String? operation,
@@ -550,28 +550,12 @@ DartTargetResolution _partOwnerFailure(
   ProvenanceCause(ProvenanceOwner.target, failure, owner, operation, detail),
 ]);
 
-DirectTarget _directTarget(DartTargetResolution? target) => switch (target) {
-  DartLocalTarget() => DirectLocalTarget(
-    canonicalFileUri: target.canonicalFileUri,
-    path: target.path,
-    viaPath: target.viaPath,
-  ),
-  DartExternalTarget() => DirectNamedTarget(
-    DirectNamedTargetKind.external,
-    target.identity,
-    target.dependencyKey,
-    entryFile: target.entryFile,
-    entryFileFailure: target.entryFileFailure,
-  ),
-  DartBuiltinTarget() => DirectNamedTarget(
-    DirectNamedTargetKind.builtin,
-    target.identity,
-    target.dependencyKey,
-    entryFile: target.entryFile,
-    entryFileFailure: target.entryFileFailure,
-  ),
-  DartUnresolvedTarget() || null => const DirectUnresolvedTarget(),
-};
+// The caller publishes native causes separately; only the shared marker enters
+// detached evidence. Successful targets retain object identity.
+DirectTarget _publishedTarget(DirectTarget? target) =>
+    target == null || target is DartUnresolvedTarget
+    ? const DirectUnresolvedTarget()
+    : target;
 
 EvidenceDiagnostic? _partMembershipDiagnostic(
   _PartRelation relation,
