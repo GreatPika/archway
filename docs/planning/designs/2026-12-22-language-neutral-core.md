@@ -15,7 +15,7 @@ outcome: R-001
 
 | ID | Kind | Locator | Use |
 | --- | --- | --- | --- |
-| S-001 | user | user request | Language independence, reuse, speed and design confirmation |
+| S-001 | user | user request | Language independence, reuse, speed, design confirmation and latest final-only benchmark cadence |
 | S-004 | repository | `AGENTS.md` | Contribution constraints |
 | S-005 | repository | `architecture.yaml` | Production boundaries |
 | S-006 | repository | `docs/adr/README.md` | Decision lifecycle |
@@ -262,7 +262,7 @@ outcome: R-001
 
 ### D-010 — Cutover and speed
 - Concerns: `migration_retirement`, `order`
-- Lock: Establish the common contracts and generated destinations before switching producers and consumers together. Include private bindings and contract generation consumers. Retire old models, generated paths, native queue copies and redundant registration paths in that same compatible change once all consumers use their replacements. Keep one live path per operation. Preserve the synchronous fast path, existing bounds and one native acquisition per issued request subject to D-007. Compare each independently adoptable change and the complete result against the recorded base under R-004. Reject regressions per workload and repeat inconclusive measurements. Require a separate verdict per assurance family even when inputs are shared.
+- Lock: Establish the common contracts and generated destinations before switching producers and consumers together. Include private bindings and contract generation consumers. Retire old models, generated paths, native queue copies and redundant registration paths in that same compatible change once all consumers use their replacements. Keep one live path per operation. Preserve the synchronous fast path, existing bounds and one native acquisition per issued request subject to D-007. S-001’s latest user decision requires one FINAL_ONLY timing and peak-memory benchmark campaign on the final integrated result against the recorded base under R-004; no per-unit benchmarks. This contract-specific cadence overrides ADR-0011’s per-change measurement cadence while retaining its other constraints. Functional correctness, compatibility, architecture and operation-count proofs remain per unit. Keep timing and peak-memory verdicts pending until the final campaign; reject regressions per workload and repeat inconclusive measurements within that campaign. Require a separate verdict per assurance family even when inputs are shared.
 - Open: Change grouping, instrumentation and local names.
 - Basis: R-004, R-005, R-008, R-010, E-003, E-004, E-017, E-037, E-063, E-064, E-065
 - Depends on: D-002, D-003, D-004, D-005, D-006, D-007, D-008, D-009
@@ -499,9 +499,9 @@ outcome: R-001
 - Verifies: R-004, D-010/order
 - Claim: No workload slows down.
 - Failure: A faster wide window masks a slower small project.
-- Oracle: Pair baseline and candidate in alternating order on fixed inputs, SDK, machine and installation mode. Evaluate startup, acquisition and end-to-end check independently. Record a separate decision for every workload, phase, mode and statistic. Reject any reproducible slowdown and investigate inconclusive differences before acceptance.
+- Oracle: FINAL_ONLY: in the single final integrated benchmark campaign, pair baseline and final candidate in alternating order on fixed inputs, SDK, machine and installation mode. Evaluate startup, acquisition and end-to-end check independently. Record a separate decision for every workload, phase, mode and statistic. Reject any reproducible slowdown and investigate inconclusive differences before acceptance.
 - Proxy risk: An end-to-end gain can mask a slower phase.
-- Evidence constraints: Separate cold and warm, source and installed runs. Include small, large, multi-context, repeated import, serial, error and cancellation cases. Report paired spread and peak memory. Report median and 95th percentile separately. Check output parity separately and observe operation counts outside timed runs.
+- Evidence constraints: Timing and peak-memory evidence are FINAL_ONLY and remain pending until that campaign; unit completion neither passes nor waives them. Separate cold and warm, source and installed runs. Include small, large, multi-context, repeated import, serial, error and cancellation cases. Report paired spread and peak memory. Report median and 95th percentile separately. Check output parity separately and observe operation counts outside timed runs.
 - Architecture seam: Invocation and acquisition boundaries
 
 ### A-022 — Decision history
