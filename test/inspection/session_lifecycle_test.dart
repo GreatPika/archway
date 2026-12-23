@@ -50,6 +50,7 @@ void main() {
         }),
       );
       final alternate = ProjectFormat(
+        specifierComparison: SpecifierComparison.uriHead,
         adapterId: 'fixture',
         adapterLabel: 'Fixture',
         sourceExtensions: {'.unit'},
@@ -72,6 +73,10 @@ void main() {
             format: format,
             adapterVersion: 'retirement-fixture',
             repeatedEvidenceCode: 'FIXTURE_REPEAT',
+            contextDescriptorRecovery:
+                'Repair the fixture context descriptor, then rerun check.',
+            contextMembershipRecovery:
+                'Repair the fixture context membership, then rerun check.',
             open: (runtime, selectedMainRoot) {
               events.add('open:${format.adapterId}');
               return InspectionAdapter(
@@ -163,6 +168,8 @@ void main() {
       format: dartProjectFormat,
       adapterVersion: 'lifecycle-fixture',
       repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+      contextDescriptorRecovery: 'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+      contextMembershipRecovery: 'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
       open: (runtime, selectedMainRoot) {
         events.add('open:cancelled=${runtime.cancelled}');
         return InspectionAdapter(
@@ -308,6 +315,8 @@ void main() {
           format: dartProjectFormat,
           adapterVersion: 'lifecycle-fixture',
           repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+          contextDescriptorRecovery: 'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+          contextMembershipRecovery: 'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
           open: (runtime, selectedMainRoot) {
             events.add('open');
             Future<void> cancel() async {
@@ -339,9 +348,7 @@ void main() {
                       ? sessions['a']!.evidence.request
                       : request,
                   [
-                    ContextAdmission(cell.contextId, {'root': root}, [cell], [
-                      id == 'a' ? 'lib/b.dart' : 'lib/a.dart',
-                    ]),
+                    ContextAdmission(cell.contextId, {'root': root}, [cell]),
                   ],
                   [],
                   [],
@@ -640,6 +647,8 @@ void _pairedPreparationCases() {
           format: dartProjectFormat,
           adapterVersion: 'lifecycle-fixture',
           repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+          contextDescriptorRecovery: 'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
+          contextMembershipRecovery: 'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
           canPrepareBeforeTraversal: true,
           open: (runtime, selectedMainRoot) {
             rootEligible = canIsolateObservations;

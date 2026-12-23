@@ -17,7 +17,9 @@ For CLI help, use `dart run bin/archway.dart --help`.
   Update links when owners or workflows change. Keep status and detailed procedures with their owners.
   Define each new authority’s scope, audience, entry point, update triggers and verification.
 - Use the [root policy](architecture.yaml) for ownership, grants and contracts. Keep types with their owner.
-  Add adapter registries, cross-language bases, generic services or embedding APIs only with a second implementation.
+  [ADR-0011](docs/adr/ADR-0011-share-bounded-acquisition.md) permits extracting demonstrated
+  shared mechanisms before a second supplier ships. Speculative adapter registries, cross-language
+  bases, generic services and embedding APIs still require a second implementation.
 - Before boundary changes, consult accepted [ADRs](docs/adr/README.md).
   Follow catalog procedures when changing decisions or moving owners.
 - Read [plan](docs/planning/README.md) references at their recorded revision. Edit current owners.

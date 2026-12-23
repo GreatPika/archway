@@ -1,13 +1,13 @@
 # ADR-0003: Bound concurrent Dart acquisition
 
-- Status: accepted
+- Status: superseded
 - Date: 2026-12-15
 - Implementation state: implemented
 - Current owners:
   - lib/src/adapters/dart/dart_adapter.dart
   - lib/src/adapters/dart/directives.dart
 - Supersedes: none
-- Superseded by: none
+- Superseded by: ADR-0011
 - Retired on: none
 
 ## Context

@@ -187,15 +187,14 @@ class SourceRootFact {
 class ProjectRequest {
   final String adapterLabel;
   final String repeatedEvidenceCode;
+  final String contextDescriptorRecovery;
+  final String contextMembershipRecovery;
   final RepositorySelection selection;
   final PlanProject project;
   final List<String> expectedFiles;
   final ProjectSourceView _sources;
-  final List<PackageDependencySelection> selectedDependencies;
-  final Set<String> structuralPackageRoots;
-  final Set<String> mainPresenceRoots;
-  final Set<String> mainNameRoots;
-  final bool strictLibraries;
+  final List<PackageDeclarationDemand> declarationDemands;
+  final String? option;
   final Set<String> entryFileKeys;
   ProjectRequest(
     this.selection,
@@ -203,25 +202,121 @@ class ProjectRequest {
     ProjectSourceView sources, {
     required this.adapterLabel,
     required this.repeatedEvidenceCode,
+    required this.contextDescriptorRecovery,
+    required this.contextMembershipRecovery,
     List<PackageDependencySelection> selectedDependencies = const [],
     Set<String> structuralPackageRoots = const {},
     Set<String> mainPresenceRoots = const {},
     Set<String> mainNameRoots = const {},
-    this.strictLibraries = false,
+    this.option,
     this.entryFileKeys = const {},
   }) : expectedFiles = sources.files,
        _sources = sources,
-       selectedDependencies = List.unmodifiable(selectedDependencies),
-       structuralPackageRoots = Set.unmodifiable(structuralPackageRoots),
-       mainPresenceRoots = Set.unmodifiable(mainPresenceRoots),
-       mainNameRoots = Set.unmodifiable(mainNameRoots);
+       declarationDemands = _combineDeclarationDemands(
+         selectedDependencies,
+         structuralPackageRoots,
+         mainPresenceRoots,
+         mainNameRoots,
+       );
 
   bool admitsSource(String file) => _sources.contains(file);
+}
+
+/// One ordered root request, retaining independent reasons for acquisition.
+typedef PackageDeclarationDemand = ({
+  PackageDependencySelection selection,
+  bool structural,
+  bool mainPresence,
+});
+
+List<PackageDeclarationDemand> _combineDeclarationDemands(
+  List<PackageDependencySelection> selections,
+  Set<String> structuralRoots,
+  Set<String> presenceRoots,
+  Set<String> nameRoots,
+) {
+  final selected = {
+    for (final selection in selections) selection.root: selection,
+  };
+  for (final roots in [structuralRoots, presenceRoots, nameRoots]) {
+    for (final root in roots) {
+      selected.putIfAbsent(
+        root,
+        () => (root: root, sections: const {}, constraints: const {}),
+      );
+    }
+  }
+  return List.unmodifiable([
+    for (final selection in selected.values)
+      (
+        selection: selection,
+        structural: structuralRoots.contains(selection.root),
+        mainPresence: presenceRoots.contains(selection.root),
+      ),
+  ]);
 }
 
 /// The primary declaration membership tree: binding root, native collection,
 /// then exact name. Repeated occurrences retain their actual file and order.
 typedef PackageDeclarationIndex = Map<String, PackageDeclarationRoot>;
+
+/// Detached occurrences remain mutable only until all path demands resolve.
+class DeclarationRootBuilder {
+  final sourceCollections =
+      <Map<String, Map<String, List<PackageDependencyOccurrence>>>>[];
+  Set<String> mainNamesComplete = const {};
+  Set<String> mainSourceNamesComplete = const {};
+  Set<String> selectedSections = const {};
+  Iterable<String>? mainPresenceSections;
+  String? mainPath;
+  ({String canonical, String? path})? mainManifest;
+  PackageMainFact? mainFact;
+  String? canonicalDirectory;
+  bool selectedForDeclarations = false;
+
+  // Freeze one primary index and reference its objects from the MAIN view.
+  // ignore: halstead-volume
+  PackageDeclarationRoot freeze() {
+    final collections =
+        <String, Map<String, List<PackageDependencyOccurrence>>>{};
+    for (final file in sourceCollections) {
+      for (final collection in file.entries) {
+        final names = collections.putIfAbsent(collection.key, () => {});
+        for (final name in collection.value.entries) {
+          names.putIfAbsent(name.key, () => []).addAll(name.value);
+        }
+      }
+    }
+    final frozen = {
+      for (final entry in collections.entries)
+        entry.key: PackageDeclarationCollection(
+          entry.value,
+          mainNamesComplete: mainNamesComplete.contains(entry.key),
+          mainSourceNamesComplete: mainSourceNamesComplete.contains(entry.key),
+          selectedForDeclarations: selectedSections.contains(entry.key),
+        ),
+    };
+    final presence = mainPresenceSections;
+    return PackageDeclarationRoot(
+      frozen,
+      mainManifest: mainManifest,
+      mainFact: mainFact,
+      mainPath: mainPath,
+      mainPresence: presence == null
+          ? null
+          : [
+              for (final section in presence)
+                frozen[section] ??
+                    PackageDeclarationCollection(
+                      const {},
+                      mainNamesComplete: false,
+                    ),
+            ],
+      canonicalDirectory: canonicalDirectory,
+      selectedForDeclarations: selectedForDeclarations,
+    );
+  }
+}
 
 class PackageDependencyOccurrence {
   final String path;
@@ -267,7 +362,7 @@ class DeclarationPathDetail {
 }
 
 /// Completed main enumeration alone proves absence. Diagnostics are independent:
-/// invalid Pub keys cannot equal an accepted required ASCII name.
+/// invalid native keys cannot equal an accepted required name.
 class PackageDeclarationCollection {
   final Map<String, List<PackageDependencyOccurrence>> names;
   final bool mainNamesComplete;
@@ -287,7 +382,7 @@ class PackageDeclarationCollection {
        });
 }
 
-/// MAIN identity belongs to its logical root, independently of YAML validity.
+/// MAIN identity belongs to its logical root, independently of document validity.
 class PackageDeclarationRoot {
   final Map<String, PackageDeclarationCollection> collections;
   final ({String canonical, String? path})? mainManifest;
@@ -344,16 +439,24 @@ class PackageMainFact {
   String? get qualifiedName => nameStatus == 'valid' ? name : null;
 }
 
+/// Supplier-selected diagnostic content, applied only to a qualified fact.
+final class DependencyFinding {
+  final String code;
+  final String message;
+  final String pointer;
+  const DependencyFinding(this.code, this.message, this.pointer);
+}
+
 /// One actual append. Equality of directive evidence belongs to Assessment,
 /// not to the identity of an individual acquisition.
 final class DirectDependencyFact {
   final String contextId;
   final String source;
   final DirectSpan span;
-  final DirectDirectiveKind kind;
+  final DependencyRelation kind;
   final String specifier;
   final bool typeOnly;
-  final bool canonicalSpecifier;
+  final DependencyFinding? finding;
   final DirectTarget target;
   final int? branch;
 
@@ -365,23 +468,34 @@ final class DirectDependencyFact {
     required this.specifier,
     required this.typeOnly,
     required this.target,
-    this.canonicalSpecifier = true,
-    int branch = 0,
-  }) : branch =
-           kind == DirectDirectiveKind.part ||
-               kind == DirectDirectiveKind.partOf
-           ? null
-           : branch;
+    required this.branch,
+    this.finding,
+  });
 }
 
-enum DirectDirectiveKind {
-  importDirective('import'),
-  exportDirective('export'),
-  part('part'),
-  partOf('part_of');
+/// Supplier-defined relation semantics, with one meaning per label per format.
+final class DependencyRelation {
+  final String label;
+  final bool participatesInGraph;
 
-  const DirectDirectiveKind(this.wireName);
-  final String wireName;
+  DependencyRelation(this.label, {required this.participatesInGraph}) {
+    if (label.isEmpty) {
+      throw ArgumentError.value(label, 'label', 'Must not be empty.');
+    }
+  }
+
+  @override
+  // Final scalar fields make equality immutable without an annotation dependency.
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) =>
+      other is DependencyRelation &&
+      label == other.label &&
+      participatesInGraph == other.participatesInGraph;
+
+  @override
+  // The same final scalar fields determine equality and hashing.
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => Object.hash(label, participatesInGraph);
 }
 
 typedef DirectSpan = ({
@@ -398,13 +512,36 @@ Map<String, Object?> directRangeWire(String source, DirectSpan span) => {
   'end': {'line': span.endLine, 'column': span.endColumn},
 };
 
-/// Report view over admitted evidence. Construct nested wire values only when
-/// read; sorting and retaining the report do not duplicate the source graph.
+/// Report view over admitted wire fields, without retaining assessment-only data.
+/// Original facts and targets remain untouched through recording and judgment.
 final class InspectionFactRow extends UnmodifiableMapBase<String, Object?> {
-  InspectionFactRow(this.projectId, this.fact);
+  InspectionFactRow(this.projectId, DirectDependencyFact fact)
+    : _contextId = fact.contextId,
+      _source = fact.source,
+      span = fact.span,
+      _kind = fact.kind.label,
+      _specifier = fact.specifier,
+      _typeOnly = fact.typeOnly,
+      _localTarget = fact.target is DirectLocalTarget
+          ? fact.target as DirectLocalTarget
+          : null,
+      _namedResolution = switch (fact.target) {
+        DirectNamedTarget(:final kind, :final identity) => (
+          kind: kind.name,
+          identity: identity,
+        ),
+        _ => null,
+      };
 
   final String projectId;
-  final DirectDependencyFact fact;
+  final DirectSpan span;
+  final String _contextId;
+  final String _source;
+  final String _kind;
+  final String _specifier;
+  final bool _typeOnly;
+  final DirectLocalTarget? _localTarget;
+  final ({String kind, String identity})? _namedResolution;
 
   @override
   Iterable<String> get keys => const [
@@ -421,30 +558,33 @@ final class InspectionFactRow extends UnmodifiableMapBase<String, Object?> {
   @override
   Object? operator [](Object? key) => switch (key) {
     'project_id' => projectId,
-    'context_id' => fact.contextId,
-    'source' => fact.source,
-    'source_range' => directRangeWire(fact.source, fact.span),
-    'kind' => fact.kind.wireName,
-    'specifier' => fact.specifier,
-    'type_only' => fact.typeOnly,
-    'resolution' => _targetWire(fact.target),
+    'context_id' => _contextId,
+    'source' => _source,
+    'source_range' => directRangeWire(_source, span),
+    'kind' => _kind,
+    'specifier' => _specifier,
+    'type_only' => _typeOnly,
+    'resolution' => _targetWire(_localTarget, _namedResolution),
     _ => null,
   };
 }
 
-Map<String, Object?> _targetWire(DirectTarget target) => switch (target) {
-  DirectLocalTarget() => {
-    'kind': 'local',
-    'path': target.path,
-    'canonical_file_uri': target.canonicalFileUri,
-    'via_path': target.viaPath,
-  },
-  DirectNamedTarget() => {
-    'kind': target.kind.name,
-    'identity': target.identity,
-  },
-  DirectUnresolvedTarget() => {'kind': 'unresolved'},
-};
+Map<String, Object?> _targetWire(
+  DirectLocalTarget? local,
+  ({String kind, String identity})? named,
+) {
+  if (local != null) {
+    return {
+      'kind': 'local',
+      'path': local.path,
+      'canonical_file_uri': local.canonicalFileUri,
+      'via_path': local.viaPath,
+    };
+  }
+  return named == null
+      ? {'kind': 'unresolved'}
+      : {'kind': named.kind, 'identity': named.identity};
+}
 
 sealed class DirectTarget {
   const DirectTarget();
@@ -467,6 +607,24 @@ enum DirectNamedTargetKind { external, builtin }
 /// Why a demanded entry path could not be represented, independent of its base.
 enum DirectEntryFileFailure { outsideNamespace, nonportablePath }
 
+/// Validate a relative projection from an already verified physical namespace.
+/// An unavailable projection retains the independently proven named identity.
+({String? file, DirectEntryFileFailure? failure}) projectEntryFile(
+  String? relative,
+) {
+  if (relative == null) {
+    return (file: null, failure: DirectEntryFileFailure.outsideNamespace);
+  }
+  try {
+    if (normalizeRepositoryPath(relative, file: true) == relative) {
+      return (file: relative, failure: null);
+    }
+  } on FormatException {
+    // Physical names need not be portable policy operands.
+  }
+  return (file: null, failure: DirectEntryFileFailure.nonportablePath);
+}
+
 final class DirectNamedTarget extends DirectTarget {
   final DirectNamedTargetKind kind;
   final String identity;
@@ -484,7 +642,7 @@ final class DirectNamedTarget extends DirectTarget {
   });
 }
 
-final class DirectUnresolvedTarget extends DirectTarget {
+base class DirectUnresolvedTarget extends DirectTarget {
   const DirectUnresolvedTarget();
 }
 
@@ -498,11 +656,9 @@ class SourceCell {
   final String file;
   final String contextId;
   WorkCoverage coverage = WorkCoverage.notAttempted;
+  int _factCount = 0;
   List<DirectiveOperand>? _operands;
-  // Ordinary cells have no recorder, so attribution is a no-op. Repeated
-  // recorders are consumed only at terminal F, after extraction and retirement.
-  void recordOperand(DirectDependencyFact fact, int locus) =>
-      _operands?.add((fact: fact, locus: locus));
+  // Only repeats retain attribution until terminal assessment after retirement.
   List<DirectiveOperand> takeOperands() {
     final result = _operands ?? const <DirectiveOperand>[];
     _operands = null;
@@ -510,17 +666,96 @@ class SourceCell {
   }
 
   /// A pending acquisition records operands only when its admitted cell does.
-  SourceCell stage() =>
+  SourceCell _stage() =>
       SourceCell(file, contextId)
         .._operands = _operands == null ? null : <DirectiveOperand>[];
 
-  /// Publish the original fact references and compiler loci exactly once.
-  void publishFrom(SourceCell staged) {
-    coverage = staged.coverage;
-    _operands?.addAll(staged.takeOperands());
+  SourceCell(this.file, this.contextId);
+}
+
+/// A supplier-classified diagnostic, detached from native failures and handles.
+final class EvidenceDiagnostic {
+  final String code;
+  final String message;
+  final String? path;
+  final Object? range;
+  final List<String> recoveryHints;
+
+  const EvidenceDiagnostic(
+    this.code,
+    this.message, {
+    this.path,
+    this.range,
+    this.recoveryHints = const [],
+  });
+
+  Map<String, Object?> _wire() => {
+    'code': code,
+    'message': message,
+    'path': path,
+    'source_range': range,
+    'recovery_hints': recoveryHints,
+  };
+}
+
+/// Publishes to one original cell or buffers privately until ordered settlement.
+final class CellRecorder {
+  final SourceCell cell;
+  final List<DirectDependencyFact> _facts;
+  final List<Map<String, Object?>> _unknowns;
+  final List<Map<String, Object?>> _toolErrors;
+  CellRecorder? _destination;
+
+  CellRecorder(ProjectEvidence evidence, this.cell)
+    : _facts = evidence.facts,
+      _unknowns = evidence.unknowns,
+      _toolErrors = evidence.toolErrors;
+
+  CellRecorder._(this.cell, this._facts, this._unknowns, this._toolErrors);
+
+  CellRecorder stage() =>
+      CellRecorder._(cell._stage(), [], [], []).._destination = this;
+
+  void begin() => cell.coverage = WorkCoverage.complete;
+  void incomplete() => cell.coverage = WorkCoverage.partial;
+
+  /// All fallible operand work, including the locus, precedes this joint append.
+  void record(DirectDependencyFact fact, int locus) {
+    _facts.add(fact);
+    cell._operands?.add((fact: fact, locus: locus));
+    cell._factCount++;
   }
 
-  SourceCell(this.file, this.contextId);
+  void unknown(EvidenceDiagnostic diagnostic) =>
+      _unknowns.add(diagnostic._wire());
+
+  void unavailable(EvidenceDiagnostic diagnostic) {
+    cell.coverage = WorkCoverage.failed;
+    unknown(diagnostic);
+  }
+
+  void failure(EvidenceDiagnostic diagnostic) {
+    cell.coverage = cell._factCount == 0
+        ? WorkCoverage.failed
+        : WorkCoverage.partial;
+    _toolErrors.add(diagnostic._wire());
+  }
+
+  /// Transfers original references once; cleared buffers retain no settled data.
+  void publish() {
+    final destination = _destination;
+    if (destination == null) throw StateError('No unpublished cell stage.');
+    destination._facts.addAll(_facts);
+    destination._unknowns.addAll(_unknowns);
+    destination._toolErrors.addAll(_toolErrors);
+    destination.cell.coverage = cell.coverage;
+    destination.cell._factCount += cell._factCount;
+    destination.cell._operands?.addAll(cell.takeOperands());
+    _facts.clear();
+    _unknowns.clear();
+    _toolErrors.clear();
+    _destination = null;
+  }
 }
 
 /// An atomic admission: descriptor and every membership are published together.
@@ -529,20 +764,17 @@ class ContextAdmission {
   final String contextId;
   final Map<String, Object?> descriptor;
   final List<SourceCell> cells;
-  final List<String> nonmembers;
   ContextAdmission(
     this.contextId,
     Map<String, Object?> descriptor,
     List<SourceCell> cells,
-    List<String> nonmembers,
   ) : descriptor = Map.unmodifiable({
         for (final entry in descriptor.entries)
           entry.key: entry.value is List<Object?>
               ? List<Object?>.unmodifiable(entry.value as List<Object?>)
               : entry.value,
       }),
-      cells = List.unmodifiable(cells),
-      nonmembers = List.unmodifiable(nonmembers);
+      cells = List.unmodifiable(cells);
 }
 
 /// Factual evidence with native work bound to one original project session.
@@ -677,12 +909,8 @@ class ProjectEvidence {
             ? '${request.adapterLabel} context $id has conflicting admitted descriptors.'
             : '${request.adapterLabel} context $id has inconsistent admitted membership.',
         'recovery_hints': collisions.contains(id)
-            ? const [
-                'Repair the context roots, options, package configuration and SDK so repeated admissions of this context agree, then rerun check.',
-              ]
-            : const [
-                'Repair analyzer inclusion, exclusion and source inventory so repeated admissions of this context agree, then rerun check.',
-              ],
+            ? [request.contextDescriptorRecovery]
+            : [request.contextMembershipRecovery],
       });
     }
     _contexts = _contextRows(unique.values.where(isEligible));

@@ -149,25 +149,30 @@ class Inspection {
           }
         }
       }
-      _InspectionOpening openBinding(InspectionAdapterBinding binding) =>
-          opened.putIfAbsent(binding.format.adapterId, () {
-            final InspectionAdapter adapter;
-            try {
-              adapter = binding.open(
-                runtime,
-                mainBindings.contains(binding) ? selection.root : null,
-              );
-            } on InspectionAdapterFailure catch (failure) {
-              return (adapter: null, failure: failure);
-            }
-            if (binding.canPrepareBeforeTraversal &&
-                adapter.preparation == null) {
-              throw StateError(
-                'Preparation capability requires paired start and discard operations.',
-              );
-            }
-            return (adapter: adapter, failure: null);
-          });
+      _InspectionOpening openBinding(InspectionAdapterBinding binding) {
+        final opening = opened.putIfAbsent(binding.format.adapterId, () {
+          final InspectionAdapter adapter;
+          try {
+            adapter = binding.open(
+              runtime,
+              mainBindings.contains(binding) ? selection.root : null,
+            );
+          } on InspectionAdapterFailure catch (failure) {
+            return (adapter: null, failure: failure);
+          }
+          return (adapter: adapter, failure: null);
+        });
+        final adapter = opening.adapter;
+        if (binding.canPrepareBeforeTraversal &&
+            adapter != null &&
+            adapter.preparation == null) {
+          throw StateError(
+            'Preparation capability requires paired start and discard operations.',
+          );
+        }
+        return opening;
+      }
+
       final sessions = <ProjectSession>[];
       Future<InspectionPreparationEvidence?> Function()? pendingDiscard;
       InspectionPreparationEvidence? preparationEvidence;
@@ -265,10 +270,12 @@ class Inspection {
                 structuralRoots.remove(project.id) ?? const {},
             mainPresenceRoots: mainPresenceRoots.remove(project.id) ?? const {},
             mainNameRoots: mainNameRoots.remove(project.id) ?? const {},
-            strictLibraries: plan.strictLibrariesFor(project.id),
+            option: plan.structure.inspectionOptions[project.adapter],
             entryFileKeys: plan.entryFileKeysFor(project.id),
             adapterLabel: project.format.adapterLabel,
             repeatedEvidenceCode: binding.repeatedEvidenceCode,
+            contextDescriptorRecovery: binding.contextDescriptorRecovery,
+            contextMembershipRecovery: binding.contextMembershipRecovery,
           );
           final opening = runtime.cancelled
               ? opened[project.adapter]
@@ -357,6 +364,16 @@ class Inspection {
             cleanupFailure ??= (error: error, stack: stack);
           }
         }
+        // Only opened bindings retain invocation state. Release after all
+        // issued preparation and sessions settle, even if another release failed.
+        for (final opening in opened.values) {
+          try {
+            opening.adapter?.dispose?.call();
+          } on Object catch (error, stack) {
+            cleanupFailure ??= (error: error, stack: stack);
+          }
+        }
+        opened.clear();
         if (!failedBeforeRetirement && cleanupFailure != null) {
           Error.throwWithStackTrace(cleanupFailure.error, cleanupFailure.stack);
         }

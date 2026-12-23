@@ -1,6 +1,6 @@
 # ADR-0010: Compose private inspection bindings
 
-- Status: accepted
+- Status: superseded
 - Date: 2026-12-21
 - Implementation state: implemented
 - Current owners:
@@ -11,7 +11,7 @@
   - lib/src/inspection/corpus.dart
   - lib/src/observations/observed_inputs.dart
 - Supersedes: ADR-0009
-- Superseded by: none
+- Superseded by: ADR-0011
 - Retired on: none
 
 ## Context

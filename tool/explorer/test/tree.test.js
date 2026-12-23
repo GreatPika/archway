@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ROOT } from '#explorer/model.js';
 import { treeHTML } from '#explorer/tree.js';
-import { graphs, project } from './helpers.js';
+import { project } from './helpers.js';
+import { graphs } from './exported_graphs.js';
 
 const model = project({ subs: [{ id: 'Orders' }], mods: [{ id: 'Pay', in: 'Orders' }] });
 const hitsIn = (model, query) => [...treeHTML({ model, view: ROOT, sel: null }, query).matchAll(/data-tree="([^"]*)"[^>]* data-hit/g)].map(m => m[1]);

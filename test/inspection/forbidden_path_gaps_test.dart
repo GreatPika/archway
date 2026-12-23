@@ -2220,6 +2220,10 @@ _prepareMixedForbiddenAssessment(
         views[project.format]!,
         adapterLabel: project.format.adapterLabel,
         repeatedEvidenceCode: 'FIXTURE_REPEAT',
+        contextDescriptorRecovery:
+            'Repair the fixture context descriptor, then rerun check.',
+        contextMembershipRecovery:
+            'Repair the fixture context membership, then rerun check.',
       ),
       [],
       [],
@@ -2544,6 +2548,7 @@ Future<void> _mixedFoldedCoverage() async {
 }
 
 final _alternateFormat = ProjectFormat(
+  specifierComparison: SpecifierComparison.uriHead,
   adapterId: 'fixture',
   adapterLabel: 'Fixture',
   sourceExtensions: {'.unit'},
@@ -2662,6 +2667,10 @@ Future<void> _mixedMainOwners({bool customBasenames = false}) async {
           views[project.format]!,
           adapterLabel: project.format.adapterLabel,
           repeatedEvidenceCode: 'FIXTURE_REPEAT',
+          contextDescriptorRecovery:
+              'Repair the fixture context descriptor, then rerun check.',
+          contextMembershipRecovery:
+              'Repair the fixture context membership, then rerun check.',
         ),
         [],
         [original],

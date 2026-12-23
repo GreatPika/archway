@@ -1,6 +1,6 @@
 # ADR-0006: Classify dependencies from the resolved package instance
 
-- Status: accepted
+- Status: superseded
 - Date: 2026-11-28
 - Implementation state: implemented
 - Current owners:
@@ -8,7 +8,7 @@
   - lib/src/adapters/dart/provenance.dart
   - lib/src/adapters/dart/packages.dart
 - Supersedes: none
-- Superseded by: none
+- Superseded by: ADR-0011
 - Retired on: none
 
 ## Context

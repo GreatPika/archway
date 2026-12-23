@@ -13,6 +13,7 @@ import '../../io/physical_paths.dart';
 import 'project_format.dart';
 import '../../core/assessment/input_observation.dart';
 import '../../observations/observations.dart';
+import '../../observations/observation_recording.dart';
 import '../../observations/physical_paths.dart';
 
 /// A completed provider admission; endpoint projection performs no native work.
@@ -21,7 +22,7 @@ class DartResourceAdmission {
   final InputObservation _observation;
   DartResourceAdmission._(this._path, this._observation);
 
-  late final String _endpoint = _canonicalEndpoint(_observation);
+  late final String _endpoint = canonicalObservationEndpoint(_observation);
 
   /// Pure lexical property of the verified route, not a filesystem observation.
   late final bool hasPlainCanonicalEndpoint = isPlainAbsolutePosixPath(
@@ -29,28 +30,15 @@ class DartResourceAdmission {
   );
 
   String canonicalPath({required String expectedKind}) {
-    final item = _observation;
-    if (item.kind != expectedKind) {
+    if (!completedObservationMatchesKind(_observation, expectedKind)) {
       throw NativeInputKindMismatch(
         _path,
         expectedKind,
-        observedKind: item.kind,
+        observedKind: _observation.kind,
       );
     }
     return _endpoint;
   }
-}
-
-String _canonicalEndpoint(InputObservation observation) {
-  final canonical = observation.canonical;
-  if (canonical == null) {
-    throw StateError('Completed native observation has no canonical endpoint');
-  }
-  final native = observation.native;
-  if (isPlainAbsolutePosixPath(native) && canonical == 'file://$native') {
-    return native;
-  }
-  return PhysicalPaths.fromFileUri(Uri.parse(canonical));
 }
 
 /// Only producer-authored detached details may cross the native error boundary.
@@ -226,142 +214,6 @@ class _ReadAttempts {
   _ReadAttempts(this.onTextRead);
 }
 
-class _FileDigestCache {
-  final _ordinary = _RetainedFileDigests(64, 4 * 1024 * 1024);
-  final _manifests = _RetainedFileDigests(32, 128 * 1024);
-
-  String hash(String native, List<int> current) {
-    if (current is! Uint8List) return observationFileHash(current);
-    if (current.length <= 16 * 1024 && native.endsWith('/pubspec.yaml')) {
-      return _manifests.hash(native, current);
-    }
-    // Pub configs and lockfiles can be just below the ordinary threshold.
-    // A retained hash still requires equality of all freshly read bytes.
-    final smallerPubInput =
-        native.endsWith('/.dart_tool/package_config.json') ||
-        native.endsWith('/pubspec.lock');
-    if (current.length < (smallerPubInput ? 16 : 32) * 1024 ||
-        current.length > 2 * 1024 * 1024) {
-      return observationFileHash(current);
-    }
-    return _ordinary.hash(native, current);
-  }
-}
-
-class _RetainedFileDigests {
-  final int entryLimit;
-  final int byteLimit;
-  _RetainedFileDigests(this.entryLimit, this.byteLimit);
-
-  // Retain only private byte copies. Each hit must match the entire new read.
-  final _fileDigests = <String, ({Uint8List bytes, String hash})>{};
-  int _fileBytes = 0;
-
-  String hash(String native, Uint8List current) {
-    final previous = _fileDigests.remove(native);
-    if (previous != null) {
-      if (_equalFileBytes(previous.bytes, current)) {
-        _fileDigests[native] = previous;
-        return previous.hash;
-      }
-      _fileBytes -= previous.bytes.length;
-    }
-    final hash = observationFileHash(current);
-    while (_fileDigests.length >= entryLimit ||
-        _fileBytes + current.length > byteLimit) {
-      final oldest = _fileDigests.entries.first;
-      _fileBytes -= oldest.value.bytes.length;
-      _fileDigests.remove(oldest.key);
-    }
-    _fileDigests[native] = (bytes: Uint8List.fromList(current), hash: hash);
-    _fileBytes += current.length;
-    return hash;
-  }
-
-  static bool _equalFileBytes(Uint8List first, Uint8List second) {
-    if (first.length != second.length) return false;
-    final left = ByteData.sublistView(first);
-    final right = ByteData.sublistView(second);
-    final limit = first.length & ~7;
-    var index = 0;
-    for (; index < limit; index += 8) {
-      if (left.getUint64(index) != right.getUint64(index)) return false;
-    }
-    for (; index < first.length; index++) {
-      if (first[index] != second[index]) return false;
-    }
-    return true;
-  }
-}
-
-// No filesystem answers live here: every lookup follows ordinary acquisition.
-// Bound directories and children separately so both empty and wide listings
-// count. A matching observation can skip key construction only. The project
-// journal still owns conflict detection and independent replay.
-class _RecordingDerivations {
-  final _inventories =
-      <
-        String,
-        ({
-          List<({String path, FileSystemEntityType type})> entries,
-          String hash,
-        })
-      >{};
-  final _retained = <String, InputObservation>{};
-  int _children = 0;
-
-  final fileDigests = _FileDigestCache();
-
-  String hash(ObservationInventory inventory) {
-    final previous = _inventories[inventory.native];
-    if (previous != null && inventory.sameEntries(previous.entries)) {
-      return previous.hash;
-    }
-    final hash = inventory.completeHash();
-    if (inventory.length > 8192) return hash;
-    if (previous != null) {
-      _inventories.remove(inventory.native);
-      _children -= previous.entries.length;
-    }
-    while (_inventories.length >= 128 || _children + inventory.length > 8192) {
-      final oldest = _inventories.values.first;
-      _inventories.remove(_inventories.keys.first);
-      _children -= oldest.entries.length;
-    }
-    _inventories[inventory.native] = (entries: inventory.snapshot, hash: hash);
-    _children += inventory.length;
-    return hash;
-  }
-
-  bool _ordinary(InputObservation item) =>
-      item.runtimeType == InputObservation &&
-      item.corpusRoot == null &&
-      item.symlinkHops.isEmpty &&
-      item.canonical != null &&
-      item.hash != null &&
-      (item.kind == 'file' || item.kind == 'directory');
-
-  bool contains(InputObservation item) {
-    if (!_ordinary(item)) return false;
-    final previous = _retained[item.native];
-    return previous != null &&
-        previous.project == item.project &&
-        previous.role == item.role &&
-        previous.kind == item.kind &&
-        previous.observed == item.observed &&
-        previous.canonical == item.canonical &&
-        previous.hash == item.hash;
-  }
-
-  void retain(InputObservation item) {
-    if (!_ordinary(item)) return;
-    if (_retained.length >= 128 && !_retained.containsKey(item.native)) {
-      _retained.remove(_retained.keys.first);
-    }
-    _retained[item.native] = item;
-  }
-}
-
 enum _InputMode { regular, absent, refusedKind }
 
 /// All analyzer filesystem reads use this provider. Unknown operations fail
@@ -376,7 +228,8 @@ class DartResources implements afs.ResourceProvider {
   final _base = PhysicalResourceProvider.INSTANCE;
   final String project;
   final String? repositoryRoot;
-  final observations = <InputObservation>[];
+  final recording = ObservationRecording();
+  List<InputObservation> get observations => recording.observations;
   _ReadAttempts? _readAttempts;
   DartDirectoryObserver? _directoryObserver;
   final projectFailures = <DartListingFailure>[];
@@ -387,9 +240,6 @@ class DartResources implements afs.ResourceProvider {
   List<DartListingFailure> Function()? listingFailureSink;
   List<DartListingFailure> get failures =>
       listingFailureSink?.call() ?? projectFailures;
-  final _seen = <String>{};
-  _RecordingDerivations? _derivations;
-  Map<String, InputObservation>? _inputCapture;
   bool _recordingAliases = false;
   // One observed-purpose projection retains only original references, keyed by
   // original native route. It never bypasses reads/journal originals or merges
@@ -401,40 +251,17 @@ class DartResources implements afs.ResourceProvider {
 
   /// Derived equality data exists only during project extraction. Admission,
   /// retirement and independent replay use the ordinary recording path.
-  Future<void> withExtractionDerivations(
-    Future<void> Function() collect,
-  ) async {
-    if (_derivations != null) throw StateError('Extraction is already active.');
-    _derivations = _RecordingDerivations();
-    try {
-      await collect();
-    } finally {
-      _derivations = null;
-    }
-  }
+  Future<void> withExtractionDerivations(Future<void> Function() collect) =>
+      recording.withExtraction(collect);
 
-  /// Capture phase-used facts before journal deduplication. The transient index
-  /// owns no bytes and is discarded when the phase closes, including on failure.
-  void beginInputCapture() {
-    if (_inputCapture != null) {
-      throw StateError('An input capture is already active.');
-    }
-    _inputCapture = {};
-  }
+  /// Capture actual phase use before deduplication, including on failure.
+  void beginInputCapture() => recording.beginCapture();
 
-  List<InputObservation> endInputCapture() {
-    final captured = _inputCapture;
-    if (captured == null) throw StateError('No input capture is active.');
-    _inputCapture = null;
-    return List.unmodifiable(captured.values);
-  }
+  List<InputObservation> endInputCapture() => recording.endCapture();
 
-  /// Reuse admitted facts for this supplier without acquiring routes or aliases.
-  void replayInputs(Iterable<InputObservation> inputs) {
-    for (final item in inputs) {
-      _retain(item.forProject(project));
-    }
-  }
+  /// Reuse admitted facts without acquiring original routes or aliases.
+  void replayInputs(Iterable<InputObservation> inputs) =>
+      recording.replay(inputs, project);
 
   /// Own actual read attempts only for this synchronous operation. Ordinary
   /// reads outside it retain no attempt state; identity recording is separate.
@@ -561,7 +388,7 @@ class DartResources implements afs.ResourceProvider {
     if (observation.kind != 'file') {
       throw _DartResourceFailure('Analyzer input is not a regular file', path);
     }
-    final endpoint = _canonicalEndpoint(observation);
+    final endpoint = canonicalObservationEndpoint(observation);
     _publishMainInput(observation, packageMain, endpoint, acquired.readPath);
     return (
       bytes: acquired.bytes ?? (throw StateError('Read input has no bytes.')),
@@ -583,7 +410,7 @@ class DartResources implements afs.ResourceProvider {
     final native = observation.native;
     if (_selectedMains.containsKey(native)) return;
     // The caller supplies a completed read or classified kind observation.
-    final canonicalPath = endpoint ?? _canonicalEndpoint(observation);
+    final canonicalPath = endpoint ?? canonicalObservationEndpoint(observation);
     if (canonicalPath != root && !p.isWithin(root, canonicalPath)) return;
     final relative = repositoryRelativePath(
       root,
@@ -769,19 +596,26 @@ class DartResources implements afs.ResourceProvider {
     }
   }
 
-  void _retain(InputObservation item) {
-    final derivations = _inputCapture == null && !_recordingAliases
-        ? _derivations
-        : null;
-    if (derivations?.contains(item) ?? false) return;
-    final key = '${item.observed}|${item.identity}';
-    _inputCapture?[key] = item;
-    if (_seen.add(key)) {
-      observations.add(item);
-      // Only a definitely retained original can authorize the shortcut. A
-      // rejected key may differ in native spelling, project or role.
-      derivations?.retain(item);
+  void _retain(InputObservation item) =>
+      recording.retain(item, allowShortcut: !_recordingAliases);
+
+  // Dart chooses eligibility; Observations retains private copies and digests.
+  String _fileHash(String native, List<int> bytes) {
+    final derivations = recording.derivations;
+    if (derivations == null || bytes is! Uint8List) {
+      return observationFileHash(bytes);
     }
+    if (bytes.length <= 16 * 1024 && native.endsWith('/pubspec.yaml')) {
+      return derivations.manifestFiles.hash(native, bytes);
+    }
+    final smallerPubInput =
+        native.endsWith('/.dart_tool/package_config.json') ||
+        native.endsWith('/pubspec.lock');
+    if (bytes.length < (smallerPubInput ? 16 : 32) * 1024 ||
+        bytes.length > 2 * 1024 * 1024) {
+      return observationFileHash(bytes);
+    }
+    return derivations.ordinaryFiles.hash(native, bytes);
   }
 
   // Analyzer workspace discovery probes deep optional markers. A native false
@@ -932,18 +766,18 @@ class DartResources implements afs.ResourceProvider {
           );
         }
         inventoryHash =
-            _derivations?.hash(inventory) ?? inventory.completeHash();
+            recording.derivations?.hash(inventory) ?? inventory.completeHash();
         if (_directoryObserver != null) directoryInventory = inventory;
       }
     }
     canonical ??= fileUri(route.path);
     final fileDerivations =
         IOOverrides.current == null &&
-            _inputCapture == null &&
+            !recording.capturing &&
             !_recordingAliases &&
             hops.isEmpty &&
             readBytes != null
-        ? _derivations
+        ? recording.derivations
         : null;
     return (
       observation: completeObservation(
@@ -955,7 +789,7 @@ class DartResources implements afs.ResourceProvider {
         hops: hops,
         bytes: bytes,
         inventoryHash: inventoryHash,
-        fileHash: fileDerivations?.fileDigests.hash,
+        fileHash: fileDerivations == null ? null : _fileHash,
       ),
       bytes: readBytes,
       readPath: readPath,

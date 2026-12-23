@@ -54,6 +54,9 @@ final class NativeNameAlphabet {
   );
 }
 
+/// Selects whether an explicit named URI head constrains a specifier.
+enum SpecifierComparison { literal, uriHead }
+
 /// Captured analyzed-project vocabulary; this value grants no acquisition.
 final class ProjectFormat {
   final String adapterId;
@@ -61,15 +64,17 @@ final class ProjectFormat {
   final Set<String> sourceExtensions;
   final String mainManifestBasename;
 
-  /// Whether strict library URI and part rules apply to this format.
-  final bool supportsStrictLibraries;
+  /// Boolean structure setting compiled into an active acquisition option.
+  final String? structureOption;
 
   /// Ordered section IDs mapped to whether required native names are permitted.
   final Map<String, bool> declarationSections;
   final NativeNameAlphabet nativeNames;
   final String packageNamespace;
   final Set<String> useNamespaces;
+  final SpecifierComparison specifierComparison;
   final RegExp? _policyUseSelector;
+  final RegExp? _policyPackageSelector;
 
   // Capture and validate the bounded vocabulary atomically; partially admitted configuration must never escape.
   // ignore: cyclomatic-complexity
@@ -82,13 +87,18 @@ final class ProjectFormat {
     required this.nativeNames,
     required this.packageNamespace,
     required Iterable<String> additionalUseNamespaces,
+    required this.specifierComparison,
     String? policyUseSelectorPattern,
-    this.supportsStrictLibraries = false,
+    String? policyPackageSelectorPattern,
+    this.structureOption,
   }) : sourceExtensions = Set.unmodifiable(sourceExtensions),
        declarationSections = Map.unmodifiable(declarationSections),
        _policyUseSelector = policyUseSelectorPattern == null
            ? null
            : RegExp(policyUseSelectorPattern, unicode: true),
+       _policyPackageSelector = policyPackageSelectorPattern == null
+           ? null
+           : RegExp(policyPackageSelectorPattern, unicode: true),
        useNamespaces = Set.unmodifiable([
          packageNamespace,
          ...additionalUseNamespaces,
@@ -137,6 +147,7 @@ final class ProjectFormat {
   /// entry rules and leave physical origin to inspection.
   bool admitsUseSpecifier(String selector, Object? value) {
     if (value is! String || value.isEmpty) return false;
+    if (specifierComparison == SpecifierComparison.literal) return true;
     if (!value.contains(':') ||
         !useNamespaces.contains(value.split(':').first.toLowerCase())) {
       return true;
@@ -149,11 +160,10 @@ final class ProjectFormat {
 
   /// An explicit policy dialect binding selects its projected entry grammar.
   /// Without that binding, alternate formats retain their native vocabulary.
-  bool admitsPackageSelector(Object? value, {String? policyPattern}) {
+  bool admitsPackageSelector(Object? value) {
     if (value is! String) return false;
-    if (_policyUseSelector != null && policyPattern != null) {
-      return RegExp(policyPattern, unicode: true).hasMatch(value);
-    }
+    final pattern = _policyPackageSelector;
+    if (pattern != null) return pattern.hasMatch(value);
     final parts = value.split(':');
     return parts.length == 2 &&
         parts.first == packageNamespace &&

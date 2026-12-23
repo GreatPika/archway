@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { ROOT } from '#explorer/model.js';
 import { buildView } from '#explorer/view.js';
 import { layoutView } from '#explorer/layout.js';
-import { graphs } from './helpers.js';
+import { graphs } from './exported_graphs.js';
 
 const ELK = createRequire(import.meta.url)('elkjs/lib/elk.bundled.js');
 const elk = new ELK();

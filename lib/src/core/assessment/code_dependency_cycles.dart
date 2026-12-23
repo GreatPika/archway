@@ -18,9 +18,7 @@ class CodeDependencyCycles {
     DirectDependencyFact fact,
     String project,
   ) {
-    if (source == null ||
-        target == null ||
-        fact.kind == DirectDirectiveKind.partOf) {
+    if (source == null || target == null || !fact.kind.participatesInGraph) {
       return;
     }
     final candidate = (

@@ -4,8 +4,25 @@ import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 // ignore_for_file: number-of-imports, number-of-external-imports
 
 import 'package:archway/src/adapters/dart/dart_adapter.dart';
+import 'package:archway/src/adapters/dart/directives.dart';
+import 'package:archway/src/adapters/dart/project_format.dart';
+import 'package:archway/src/adapters/dart/resources.dart';
+import 'package:archway/src/core/assessment/project_evidence.dart';
+import 'package:archway/src/inspection/ranked_reads.dart';
+import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/dart/analysis/results.dart';
+// Observe original branch getters at the pinned analyzer boundary.
+// ignore: implementation_imports
+import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
+// Observe original branch getters at the pinned analyzer boundary.
+// ignore: implementation_imports
+import 'package:analyzer/src/dart/analysis/file_state.dart' as state;
+// The direct acquisition seam uses the real prepared SDK.
+// ignore: implementation_imports
+import 'package:analyzer/src/dart/sdk/sdk.dart';
 
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
@@ -32,6 +49,110 @@ import 'support/json_values.dart';
 // language and SDK controls forbid unsupported evidence from becoming clean.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  test(
+    'serial conditional imports stop before the next branch on cancellation',
+    () async {
+      final acquired = await _conditionalImportAcquisition();
+      await acquired.directives.collect(
+        acquired.parsed,
+        acquired.context,
+        acquired.recorder,
+        (
+          observe: null,
+          cancelled: () => acquired.evidence.facts.isNotEmpty,
+          scheduleNamespace: null,
+        ),
+      );
+      expect(acquired.directives.complete, false);
+      expect(acquired.reads, [0]);
+      expect(acquired.evidence.facts.map((fact) => fact.branch), [0]);
+      expect(acquired.evidence.facts.single.specifier, 'branch0.dart');
+      expect(acquired.evidence.unknowns, isEmpty);
+      expect(acquired.evidence.toolErrors, isEmpty);
+    },
+  );
+
+  test(
+    'conditional imports honour cancellation after the first branch getter',
+    () async {
+      var cancelled = false;
+      final acquired = await _conditionalImportAcquisition(
+        onRead: (_) => cancelled = true,
+      );
+      await acquired.directives.collect(
+        acquired.parsed,
+        acquired.context,
+        acquired.recorder,
+        (
+          observe: null,
+          cancelled: () => cancelled,
+          scheduleNamespace: (run) => run(),
+        ),
+      );
+      expect(acquired.directives.complete, false);
+      expect(acquired.reads, [0]);
+      expect(acquired.evidence.facts, isEmpty);
+      expect(acquired.evidence.unknowns, isEmpty);
+      expect(acquired.evidence.toolErrors, isEmpty);
+    },
+  );
+
+  for (final cancelAtBarrier in [true, false]) {
+    test(
+      cancelAtBarrier
+          ? 'conditional imports stop reading at the cancelled batch barrier'
+          : 'conditional imports resume in source order after the batch barrier',
+      () async {
+        final acquired = await _conditionalImportAcquisition();
+        final barrier = Completer<void>();
+        final release = Completer<void>();
+        var cancelled = false;
+        final collection = acquired.directives.collect(
+          acquired.parsed,
+          acquired.context,
+          acquired.recorder,
+          (
+            observe: null,
+            cancelled: () => cancelled,
+            scheduleNamespace: (run) async {
+              final complete = await run();
+              if (!barrier.isCompleted) {
+                barrier.complete();
+                await release.future;
+              }
+              return complete;
+            },
+          ),
+        );
+        await barrier.future;
+        try {
+          expect(acquired.reads, List.generate(24, (branch) => branch));
+          expect(
+            acquired.evidence.facts.map((fact) => fact.branch),
+            List.generate(24, (branch) => branch),
+          );
+        } finally {
+          cancelled = cancelAtBarrier;
+          release.complete();
+          await collection;
+        }
+        expect(acquired.directives.complete, !cancelAtBarrier);
+        final expected = List.generate(
+          cancelAtBarrier ? 24 : 25,
+          (branch) => branch,
+        );
+        expect(acquired.evidence.facts.map((fact) => fact.branch), expected);
+        expect(
+          acquired.evidence.facts.map((fact) => fact.specifier),
+          expected.map((branch) => 'branch$branch.dart'),
+        );
+        expect(acquired.reads, expected);
+        expect(acquired.evidence.unknowns, isEmpty);
+        expect(acquired.evidence.toolErrors, isEmpty);
+      },
+    );
+  }
+
   test(
     'wide imports retain distinct sibling targets across a missing branch',
     () async {
@@ -2634,3 +2755,142 @@ class _SdkMetadataFault implements File {
 }
 
 final class _NativeFiles extends IOOverrides {}
+
+// Preserve the real parsed unit, compiler branches and acquisition. Only getter
+// observation is added at the external analyzer boundary. Keep this fixture's
+// parsed unit, compiler branches and native resolver bound to the same context.
+// splitting setup would hide the identity relationship these tests exercise.
+// ignore: halstead-volume, source-lines-of-code, maintainability-index
+Future<
+  ({
+    DartDirectives directives,
+    ParsedUnitResult parsed,
+    DriverBasedAnalysisContext context,
+    CellRecorder recorder,
+    ProjectEvidence evidence,
+    List<int> reads,
+  })
+>
+_conditionalImportAcquisition({void Function(int)? onRead}) async {
+  final root = await dartFixture(
+    main: [
+      "import 'branch0.dart'",
+      for (var branch = 1; branch < 25; branch++)
+        "if (dart.library.branch$branch) 'branch$branch.dart'",
+      ';',
+    ].join(' '),
+  );
+  for (var branch = 0; branch < 25; branch++) {
+    await File('${root.path}/lib/app/branch$branch.dart').create();
+  }
+  final resources = DartResources('app');
+  final sdkPath = File(Platform.resolvedExecutable).parent.parent.path;
+  final collection = AnalysisContextCollection(
+    includedPaths: [root.path],
+    resourceProvider: resources,
+    sdkPath: sdkPath,
+  );
+  addTearDown(collection.dispose);
+  final context = collection.contexts.single as DriverBasedAnalysisContext;
+  final absolute = resources.pathContext.join(
+    root.path,
+    'lib',
+    'app',
+    'main.dart',
+  );
+  final parsed =
+      context.currentSession.getParsedUnit(absolute) as ParsedUnitResult;
+  expect(parsed.diagnostics, isEmpty);
+  final imports = context.driver.fsState
+      .getFileForPath(absolute)
+      .kind
+      .libraryImports;
+  final original = imports.first as state.LibraryImportWithFile;
+  final reads = <int>[];
+  imports[0] = state.LibraryImportWithFile(
+    container: original.container,
+    unlinked: original.unlinked,
+    selectedUri: original.selectedUri,
+    uris: _ObservedDirectiveUris(original.uris, (branch) {
+      reads.add(branch);
+      onRead?.call(branch);
+    }),
+  );
+  final request = ProjectRequest(
+    RepositorySelection(root.path),
+    PlanProject('app', dartProjectFormat, ['./'], 0),
+    CanonicalCorpus.fromAdmitted({'lib/app/main.dart'})
+        .sourceViews([dartProjectFormat])[dartProjectFormat]!,
+    adapterLabel: dartProjectFormat.adapterLabel,
+    repeatedEvidenceCode: dartAdapterBinding.repeatedEvidenceCode,
+    contextDescriptorRecovery: dartAdapterBinding.contextDescriptorRecovery,
+    contextMembershipRecovery: dartAdapterBinding.contextMembershipRecovery,
+  );
+  final evidence = ProjectEvidence(
+    request,
+    [],
+    [],
+    [],
+    discoveryComplete: true,
+  );
+  return (
+    directives: DartDirectives(
+      request,
+      resources,
+      sdkPath,
+      FolderBasedDartSdk(resources, resources.getFolder(sdkPath)),
+      null,
+      collection,
+      scheduleFolderRead: RankedReads<DartResourceAdmission?>().schedule,
+    ),
+    parsed: parsed,
+    context: context,
+    recorder: CellRecorder(
+      evidence,
+      SourceCell('lib/app/main.dart', 'context'),
+    ),
+    evidence: evidence,
+    reads: reads,
+  );
+}
+
+class _ObservedDirectiveUris extends state.DirectiveUris {
+  final void Function(int) _read;
+
+  _ObservedDirectiveUris(state.DirectiveUris original, this._read)
+    : super(
+        primary: original.primary,
+        configurations: _ObservedConfigurations(original.configurations, _read),
+        selected: original.selected,
+      );
+
+  @override
+  state.DirectiveUri get primary {
+    _read(0);
+    return super.primary;
+  }
+}
+
+class _ObservedConfigurations extends ListBase<state.DirectiveUri> {
+  final List<state.DirectiveUri> _branches;
+  final void Function(int) _read;
+
+  _ObservedConfigurations(this._branches, this._read);
+
+  @override
+  int get length => _branches.length;
+
+  @override
+  state.DirectiveUri operator [](int index) {
+    _read(index + 1);
+    return _branches[index];
+  }
+
+  @override
+  set length(int value) =>
+      throw UnsupportedError('Read-only compiler branches');
+
+  @override
+  void operator []=(int index, state.DirectiveUri value) =>
+      throw UnsupportedError('Read-only compiler branches');
+}

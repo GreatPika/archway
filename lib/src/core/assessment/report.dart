@@ -140,7 +140,7 @@ Map<String, Object?> dependencyWire(
   },
   'source_module_id': sourceOwner,
   'target_module_id': targetOwner,
-  'kind': fact.kind.wireName,
+  'kind': fact.kind.label,
   'branch': fact.branch,
 };
 
@@ -237,8 +237,8 @@ int _compareFactRanges(Map<String, Object?> a, Map<String, Object?> b) {
   if (a is! InspectionFactRow || b is! InspectionFactRow) {
     return _compareRanges(a['source_range'], b['source_range']);
   }
-  final left = a.fact.span;
-  final right = b.fact.span;
+  final left = a.span;
+  final right = b.span;
   final startLine = left.startLine.compareTo(right.startLine);
   if (startLine != 0) return startLine;
   final startColumn = left.startColumn.compareTo(right.startColumn);

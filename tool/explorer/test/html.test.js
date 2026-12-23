@@ -8,7 +8,8 @@ import { createTranslator } from '#explorer/translator.js';
 import { ROOT, createModel } from '#explorer/model.js';
 import { createStore } from '#explorer/store.js';
 import { buildView, highlight } from '#explorer/view.js';
-import { archway, graphs, layered, project } from './helpers.js';
+import { layered, project } from './helpers.js';
+import { archway, graphs } from './exported_graphs.js';
 
 test('every item that can be opened or selected has visible markup', () => {
   for (const [, model] of graphs) for (const id of [ROOT, ...model.ids()]) {

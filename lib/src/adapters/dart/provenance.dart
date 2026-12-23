@@ -1,6 +1,6 @@
-import '../../core/plan/repository_path.dart';
 import '../../observations/physical_paths.dart';
 import '../../core/assessment/project_evidence.dart';
+import '../../inspection/origin_proof.dart';
 
 /// A single reference's factual origin result. Producers do not assemble
 /// public diagnostics or make architecture-policy decisions.
@@ -73,106 +73,41 @@ class ProvenanceCause {
       '${failure.index.toString().padLeft(2, '0')}|${inputPath ?? ''}|${operation ?? ''}|${detail ?? ''}';
 }
 
-class DartProvenance {
-  final DartOrigin? origin;
-  final bool notApplicable;
+/// Native successful facets carried by Inspection's per-attempt proof outcome.
+class DartProvenance extends OriginProof<DartOrigin, ProvenanceCause> {
   final String? dependencyKey;
   final String? entryFile;
   final DirectEntryFileFailure? entryFileFailure;
-  final List<ProvenanceCause> causes;
 
-  const DartProvenance._(
-    this.origin,
-    this.notApplicable,
-    this.causes,
+  const DartProvenance.proven(
+    super.value, [
     this.dependencyKey,
     this.entryFile,
     this.entryFileFailure,
-  );
+  ]) : super.proven();
 
-  const DartProvenance.proven(
-    DartOrigin origin, [
-    String? dependencyKey,
-    String? entryFile,
-    DirectEntryFileFailure? entryFileFailure,
-  ]) : this._(
-         origin,
-         false,
-         const [],
-         dependencyKey,
-         entryFile,
-         entryFileFailure,
-       );
-
-  const DartProvenance.notApplicable([List<ProvenanceCause> causes = const []])
-    : this._(null, true, causes, null, null, null);
+  const DartProvenance.notApplicable([super.causes])
+    : dependencyKey = null,
+      entryFile = null,
+      entryFileFailure = null,
+      super.notApplicable();
 
   DartProvenance.unresolved(Iterable<ProvenanceCause> causes)
-    : this._(null, false, _sortedCauses(causes), null, null, null);
+    : dependencyKey = null,
+      entryFile = null,
+      entryFileFailure = null,
+      super.unresolved(causes, (cause) => cause.sortKey);
 
-  static List<ProvenanceCause> _sortedCauses(Iterable<ProvenanceCause> causes) {
-    final unique = <String, ProvenanceCause>{};
-    for (final cause in causes) {
-      unique.putIfAbsent(cause.sortKey, () => cause);
-    }
-    return List.unmodifiable(
-      (unique.keys.toList()..sort()).map((key) => unique[key]!),
-    );
-  }
+  DartOrigin? get origin => value;
 }
 
-/// An attempted final target. Absence of an attempt belongs only to part
-/// membership, not to this closed set of provenance results.
-sealed class DartTargetResolution {
-  const DartTargetResolution._();
-}
-
-final class DartLocalTarget extends DartTargetResolution {
-  final String canonicalFileUri;
-  final String? path;
-  final String? viaPath;
-
-  const DartLocalTarget({
-    required this.canonicalFileUri,
-    this.path,
-    this.viaPath,
-  }) : super._();
-}
-
-final class DartExternalTarget extends DartTargetResolution {
-  final String identity;
-  final String dependencyKey;
-
-  final String? entryFile;
-  final DirectEntryFileFailure? entryFileFailure;
-  const DartExternalTarget(
-    this.identity,
-    this.dependencyKey, {
-    this.entryFile,
-    this.entryFileFailure,
-  }) : super._();
-}
-
-final class DartBuiltinTarget extends DartTargetResolution {
-  final String identity;
-  final String dependencyKey;
-
-  final String? entryFile;
-  final DirectEntryFileFailure? entryFileFailure;
-  const DartBuiltinTarget(
-    this.identity,
-    this.dependencyKey, {
-    this.entryFile,
-    this.entryFileFailure,
-  }) : super._();
-}
-
-final class DartUnresolvedTarget extends DartTargetResolution {
+/// Native causes survive resolution only until independent diagnostic publication.
+/// Successful targets use Assessment's original values directly.
+final class DartUnresolvedTarget extends DirectUnresolvedTarget {
   final List<ProvenanceCause> causes;
 
   DartUnresolvedTarget(Iterable<ProvenanceCause> causes)
-    : causes = DartProvenance._sortedCauses(causes),
-      super._();
+    : causes = normalizeOriginCauses(causes, (cause) => cause.sortKey);
 }
 
 /// Project a verified canonical endpoint once, only for an actively demanded facet.
@@ -183,16 +118,5 @@ final class DartUnresolvedTarget extends DartTargetResolution {
   String target,
 ) {
   if (!requestedKeys.contains(key)) return null;
-  final relative = repositoryRelativePath(namespace, target);
-  if (relative == null) {
-    return (file: null, failure: DirectEntryFileFailure.outsideNamespace);
-  }
-  try {
-    if (normalizeRepositoryPath(relative, file: true) == relative) {
-      return (file: relative, failure: null);
-    }
-  } on FormatException {
-    // The canonical physical name need not be a portable policy operand.
-  }
-  return (file: null, failure: DirectEntryFileFailure.nonportablePath);
+  return projectEntryFile(repositoryRelativePath(namespace, target));
 }

@@ -76,6 +76,14 @@ final class _PolicyReadFile implements File {
   Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+final _importRelation = DependencyRelation('import', participatesInGraph: true);
+final _exportRelation = DependencyRelation('export', participatesInGraph: true);
+final _partRelation = DependencyRelation('part', participatesInGraph: true);
+final _partOfRelation = DependencyRelation(
+  'part_of',
+  participatesInGraph: false,
+);
+
 final _alternate = _format({'imports': true, 'patches': false}, {'.unit'}, {
   'sys',
 });
@@ -85,6 +93,7 @@ ProjectFormat _format(
   Set<String> extensions,
   Set<String> namespaces,
 ) => ProjectFormat(
+  specifierComparison: SpecifierComparison.uriHead,
   adapterId: 'fixture',
   adapterLabel: 'Fixture',
   sourceExtensions: extensions,
@@ -147,6 +156,99 @@ void main() {
       );
     },
   );
+  test('invalid preparation pairing releases every opened adapter despite cleanup failure', () async {
+    final root = await _root();
+    await _writePolicy(root, {
+      'version': 4,
+      'projects': [
+        {
+          'id': 'a',
+          'adapter': 'dart',
+          'package_roots': ['./'],
+        },
+        {
+          'id': 'b',
+          'adapter': 'fixture',
+          'package_roots': ['./'],
+        },
+      ],
+      'scope': <String>[],
+      'exclude': <String>[],
+      'subsystems': <Object?>[],
+      'nodes': <Object?>[],
+    });
+    final handles = <String, RandomAccessFile>{};
+    addTearDown(() async {
+      for (final handle in handles.values) {
+        try {
+          await handle.close();
+        } on FileSystemException {
+          // Inspection already released this fallback handle.
+        }
+      }
+    });
+    for (final id in ['dart', 'fixture']) {
+      await File('${root.path}/$id.bin').writeAsBytes([1, 2, 3]);
+    }
+    final cleanupFailure = StateError('first adapter cleanup failed');
+    final events = <String>[];
+    final bindings = InspectionBindings([
+      for (final format in [dartAdapterBinding.format, _alternate])
+        InspectionAdapterBinding(
+          format: format,
+          adapterVersion: 'pairing-fixture',
+          repeatedEvidenceCode: 'FIXTURE_REPEAT',
+          contextDescriptorRecovery:
+              'Repair the fixture context descriptor, then rerun check.',
+          contextMembershipRecovery:
+              'Repair the fixture context membership, then rerun check.',
+          canPrepareBeforeTraversal: format.adapterId == 'fixture',
+          open: (runtime, selectedMainRoot) {
+            final id = format.adapterId;
+            events.add('open:$id');
+            final handle = File('${root.path}/$id.bin').openSync();
+            handles[id] = handle;
+            return InspectionAdapter(
+              admit: (request) async {
+                events.add('admit:${request.project.id}');
+                return ProjectSession(
+                  ProjectEvidence(request, [], [], [], discoveryComplete: true),
+                  acquire: () async => events.add('acquire'),
+                  retire: () async => events.add('retire'),
+                );
+              },
+              dispose: () {
+                events.add('dispose:$id');
+                handle.closeSync();
+                if (id == 'dart') throw cleanupFailure;
+              },
+            );
+          },
+        ),
+    ]);
+    await expectLater(
+      Inspection(bindings: bindings).check(RepositorySelection(root.path)),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'Preparation capability requires paired start and discard operations.',
+        ),
+      ),
+    );
+    expect(handles.keys, ['dart', 'fixture']);
+    for (final handle in handles.values) {
+      await expectLater(handle.readByte(), throwsA(isA<FileSystemException>()));
+    }
+    expect(events, [
+      'open:dart',
+      'admit:a',
+      'open:fixture',
+      'retire',
+      'dispose:dart',
+      'dispose:fixture',
+    ]);
+  });
   test(
     'mixed bindings open lazily once and freeze empty admissions in ID order',
     () async {
@@ -178,6 +280,10 @@ void main() {
             format: format,
             adapterVersion: 'ordered-fixture',
             repeatedEvidenceCode: 'FIXTURE_REPEAT',
+            contextDescriptorRecovery:
+                'Repair the fixture context descriptor, then rerun check.',
+            contextMembershipRecovery:
+                'Repair the fixture context membership, then rerun check.',
             open: (runtime, selectedMainRoot) {
               events.add('open:${format.adapterId}');
               return InspectionAdapter(
@@ -278,6 +384,10 @@ void main() {
           format: _alternate,
           adapterVersion: 'failure-fixture',
           repeatedEvidenceCode: 'FIXTURE_REPEAT',
+          contextDescriptorRecovery:
+              'Repair the fixture context descriptor, then rerun check.',
+          contextMembershipRecovery:
+              'Repair the fixture context membership, then rerun check.',
           open: (runtime, selectedMainRoot) {
             events.add('open:fixture');
             if (failureStage == 'open') throw failure;
@@ -409,17 +519,21 @@ void main() {
     }
     var includeCrossFormatFact = true;
     final events = <String>[];
-    final strictRequests = <bool>[];
+    final optionRequests = <String?>[];
     final alternate = InspectionAdapterBinding(
       format: _alternate,
       adapterVersion: 'mixed-fixture',
       repeatedEvidenceCode: 'FIXTURE_REPEAT',
+      contextDescriptorRecovery:
+          'Repair the fixture context descriptor, then rerun check.',
+      contextMembershipRecovery:
+          'Repair the fixture context membership, then rerun check.',
       open: (runtime, selectedMainRoot) {
         events.add('open');
         return InspectionAdapter(
           admit: (request) async {
             events.add('admit:${request.project.id}');
-            strictRequests.add(request.strictLibraries);
+            optionRequests.add(request.option);
             expect(request.expectedFiles, [
               'units/app/main.unit',
               'units/shared/base.unit',
@@ -431,12 +545,7 @@ void main() {
             final evidence = ProjectEvidence(
               request,
               [
-                ContextAdmission(
-                  'alternate-context',
-                  {'fixture': true},
-                  cells,
-                  [],
-                ),
+                ContextAdmission('alternate-context', {'fixture': true}, cells),
               ],
               [
                 for (final path in request.expectedFiles)
@@ -470,9 +579,9 @@ void main() {
                         endLine: 1,
                         endColumn: 9,
                       ),
-                      kind: DirectDirectiveKind.importDirective,
+                      branch: 0,
+                      kind: _importRelation,
                       specifier: target,
-                      canonicalSpecifier: false,
                       typeOnly: false,
                       target: DirectLocalTarget(
                         path: target,
@@ -565,7 +674,7 @@ void main() {
       strictPolicy['structure'] = {'strict_libraries': strict};
       await File('${root.path}/architecture.yaml')
           .writeAsString(jsonEncode(strictPolicy));
-      strictRequests.clear();
+      optionRequests.clear();
       final allowed = await Inspection(bindings: bindings)
           .check(RepositorySelection(root.path));
       expect(
@@ -577,13 +686,13 @@ void main() {
       expect(allowed.payload['unknowns'], isEmpty);
       expect(allowed.payload['tool_errors'], isEmpty);
       expect(jsonObject(allowed.payload['observed'])['edges'], 1);
-      expect(strictRequests, [false]);
+      expect(optionRequests, [null]);
     }
     // The escaped separator resolves normally but is not canonical URI spelling.
     await nativeSource.writeAsString(
       "import '..\\x2fcore/private.dart';\nvoid main() {}\n",
     );
-    strictRequests.clear();
+    optionRequests.clear();
     final strictDart = await Inspection(bindings: bindings)
         .check(RepositorySelection(root.path));
     expect(strictDart.status, 'negative');
@@ -595,7 +704,7 @@ void main() {
     expect(nativeViolation['path'], 'lib/app/main.dart');
     expect(nativeViolation['project_id'], 'native');
     expect(nativeViolation['rule_pointer'], '/structure/strict_libraries');
-    expect(strictRequests, [false]);
+    expect(optionRequests, [null]);
   });
   test('mixed verdict fixture has a healthy native Dart control', () async {
     final root = await dartFixture(
@@ -1229,6 +1338,7 @@ Future<void> _duplicateProjectPrecedence() async {
 Future<void> _extensionCollision() async {
   final root = await _root();
   final collision = ProjectFormat(
+    specifierComparison: SpecifierComparison.uriHead,
     adapterId: 'conflict',
     adapterLabel: 'Conflict',
     sourceExtensions: {'.unit'},
@@ -1271,6 +1381,7 @@ Future<void> _extensionCollision() async {
 Future<void> _namespaceCollision() async {
   final root = await _root();
   final collision = ProjectFormat(
+    specifierComparison: SpecifierComparison.uriHead,
     adapterId: 'conflict',
     adapterLabel: 'Conflict',
     sourceExtensions: {'.other'},
@@ -1390,7 +1501,8 @@ Future<void> _codeCycles() async {
   DirectDependencyFact edge(
     String source,
     String target, {
-    DirectDirectiveKind kind = DirectDirectiveKind.importDirective,
+    DependencyRelation? kind,
+    int? branch = 0,
     int line = 1,
     int column = 1,
     int endLine = 1,
@@ -1407,7 +1519,8 @@ Future<void> _codeCycles() async {
       endLine: endLine,
       endColumn: endColumn,
     ),
-    kind: kind,
+    branch: branch,
+    kind: kind ?? _importRelation,
     specifier: target,
     typeOnly: typeOnly,
     target: DirectLocalTarget(
@@ -1425,17 +1538,11 @@ Future<void> _codeCycles() async {
     edge('a', 'b', endLine: 2),
     edge('a', 'b', endColumn: 18),
     edge('a', 'b', typeOnly: true),
-    edge(
-      'b',
-      'a',
-      kind: DirectDirectiveKind.exportDirective,
-      line: 2,
-      endLine: 2,
-    ),
-    edge('c', 'd', kind: DirectDirectiveKind.part),
+    edge('b', 'a', kind: _exportRelation, line: 2, endLine: 2),
+    edge('c', 'd', kind: _partRelation, branch: null),
     edge('d', 'c'),
-    edge('e', 'f', kind: DirectDirectiveKind.part),
-    edge('f', 'e', kind: DirectDirectiveKind.partOf),
+    edge('e', 'f', kind: _partRelation, branch: null),
+    edge('f', 'e', kind: _partOfRelation, branch: null),
     edge('a', 'a'),
     edge('e', 'missing'),
   ];
@@ -1446,6 +1553,10 @@ Future<void> _codeCycles() async {
     format: _alternate,
     adapterVersion: 'cycle-fixture',
     repeatedEvidenceCode: 'FIXTURE_REPEAT',
+    contextDescriptorRecovery:
+        'Repair the fixture context descriptor, then rerun check.',
+    contextMembershipRecovery:
+        'Repair the fixture context membership, then rerun check.',
     open: (runtime, selectedMainRoot) => InspectionAdapter(
       admit: (request) async {
         final id = request.project.id;
@@ -1468,12 +1579,7 @@ Future<void> _codeCycles() async {
           request,
           [
             for (final entry in contextCells.entries)
-              ContextAdmission(
-                entry.key,
-                {'native': entry.key},
-                entry.value,
-                [],
-              ),
+              ContextAdmission(entry.key, {'native': entry.key}, entry.value),
           ],
           [],
           [],
@@ -1538,7 +1644,8 @@ Future<void> _codeCycles() async {
                       endLine: 4,
                       endColumn: 9,
                     ),
-                    kind: DirectDirectiveKind.importDirective,
+                    branch: 0,
+                    kind: _importRelation,
                     specifier: 'native-control',
                     typeOnly: false,
                     target: target,
@@ -1555,7 +1662,8 @@ Future<void> _codeCycles() async {
                     endLine: 3,
                     endColumn: 8,
                   ),
-                  kind: DirectDirectiveKind.importDirective,
+                  branch: 0,
+                  kind: _importRelation,
                   specifier: 'unit:remote',
                   typeOnly: false,
                   target: const DirectNamedTarget(
@@ -1566,6 +1674,7 @@ Future<void> _codeCycles() async {
                 ),
               );
             }
+            DirectDependencyFact? repeatedPeer;
             if (id == 'left' && repeatedNamed) {
               // Each repeated source cell emits and records its actual operand.
               // Different optional file facets preserve the same proved endpoint.
@@ -1581,6 +1690,7 @@ Future<void> _codeCycles() async {
                 source: original.source,
                 contextId: original.contextId,
                 span: original.span,
+                branch: original.branch,
                 kind: original.kind,
                 specifier: original.specifier,
                 typeOnly: original.typeOnly,
@@ -1591,20 +1701,18 @@ Future<void> _codeCycles() async {
                   entryFile: 'd/one.unit',
                 ),
               );
-              final peers = cells
-                  .where((cell) => cell.file == original.source)
-                  .toList();
-              peers[0].recordOperand(original, 21);
-              peers[1].recordOperand(peer, 21);
+              repeatedPeer = peer;
               facts.add(peer);
             }
-            evidence.facts.addAll(
-              facts.where(
-                (fact) => evidence
-                    .memberships(fact.source)
-                    .any((cell) => cell.contextId == fact.contextId),
-              ),
-            );
+            for (final fact in facts) {
+              final peers = evidence
+                  .memberships(fact.source)
+                  .where((cell) => cell.contextId == fact.contextId)
+                  .toList();
+              if (peers.isEmpty) continue;
+              final cell = peers[identical(fact, repeatedPeer) ? 1 : 0];
+              CellRecorder(evidence, cell).record(fact, fact.span.startLine);
+            }
           },
           retire: () async {
             events.add('retire:$id');
@@ -2303,12 +2411,14 @@ Future<void> _codeCycles() async {
   DirectDependencyFact named(
     DirectTarget target,
     int line, {
-    DirectDirectiveKind kind = DirectDirectiveKind.importDirective,
+    DependencyRelation? kind,
+    int? branch = 0,
   }) => DirectDependencyFact(
     source: 'e/one.unit',
     contextId: 'e-context',
     span: (startLine: line, startColumn: 2, endLine: line, endColumn: 31),
-    kind: kind,
+    branch: branch,
+    kind: kind ?? _importRelation,
     specifier: 'unit:looksLocal',
     typeOnly: true,
     target: target,
@@ -2338,7 +2448,8 @@ Future<void> _codeCycles() async {
         'unit:reverse',
       ),
       24,
-      kind: DirectDirectiveKind.partOf,
+      kind: _partOfRelation,
+      branch: null,
     ),
   ]);
   policy['external_dependencies'] = {
@@ -2714,7 +2825,8 @@ Future<void> _namedMasks() async {
         source: 'src/$source.unit',
         contextId: 'native-context',
         span: (startLine: line, startColumn: 1, endLine: line, endColumn: 19),
-        kind: DirectDirectiveKind.importDirective,
+        branch: 0,
+        kind: _importRelation,
         specifier: 'unrelated spelling',
         typeOnly: false,
         target: target,
@@ -2761,6 +2873,10 @@ Future<void> _namedMasks() async {
     format: _alternate,
     adapterVersion: 'named-fixture',
     repeatedEvidenceCode: 'FIXTURE_REPEAT',
+    contextDescriptorRecovery:
+        'Repair the fixture context descriptor, then rerun check.',
+    contextMembershipRecovery:
+        'Repair the fixture context membership, then rerun check.',
     open: (runtime, mainRoot) => InspectionAdapter(
       admit: (request) async {
         final cells = [
@@ -2770,7 +2886,7 @@ Future<void> _namedMasks() async {
         final evidence = ProjectEvidence(
           request,
           [
-            ContextAdmission('native-context', {'native': true}, cells, []),
+            ContextAdmission('native-context', {'native': true}, cells),
           ],
           [],
           [],
@@ -3315,6 +3431,10 @@ Future<void> _physicalDomains() async {
     ])[plan.projects.single.format]!,
     adapterLabel: 'Fixture',
     repeatedEvidenceCode: 'FIXTURE_REPEAT',
+    contextDescriptorRecovery:
+        'Repair the fixture context descriptor, then rerun check.',
+    contextMembershipRecovery:
+        'Repair the fixture context membership, then rerun check.',
   );
   final evidence = ProjectEvidence(
     request,
@@ -3402,6 +3522,10 @@ Future<void> _alternateCheck() async {
     format: _alternate,
     adapterVersion: 'fixture-release',
     repeatedEvidenceCode: 'FIXTURE_REPEAT',
+    contextDescriptorRecovery:
+        'Repair the fixture context descriptor, then rerun check.',
+    contextMembershipRecovery:
+        'Repair the fixture context membership, then rerun check.',
     open: (runtime, selectedMainRoot) {
       events.add('open');
       return InspectionAdapter(
@@ -3424,12 +3548,9 @@ Future<void> _alternateCheck() async {
           final evidence = ProjectEvidence(
             request,
             [
-              ContextAdmission(
-                '$project-context',
-                {'fixture': project},
-                project == 'app' ? [cell] : [],
-                [],
-              ),
+              ContextAdmission('$project-context', {
+                'fixture': project,
+              }, project == 'app' ? [cell] : []),
             ],
             [observed],
             [],
@@ -3452,7 +3573,8 @@ Future<void> _alternateCheck() async {
                       endLine: 1,
                       endColumn: 14,
                     ),
-                    kind: DirectDirectiveKind.importDirective,
+                    branch: 0,
+                    kind: _importRelation,
                     specifier: 'unit:forbidden',
                     typeOnly: false,
                     target: const DirectNamedTarget(
@@ -3599,6 +3721,10 @@ Future<void> _exampleAcquisition() async {
       format: _alternate,
       adapterVersion: 'fixture',
       repeatedEvidenceCode: 'FIXTURE_REPEAT',
+      contextDescriptorRecovery:
+          'Repair the fixture context descriptor, then rerun check.',
+      contextMembershipRecovery:
+          'Repair the fixture context membership, then rerun check.',
       open: (runtime, selectedMain) {
         opens++;
         throw StateError('adapter reached');
@@ -3669,6 +3795,10 @@ Future<Report> _diagnosticCheck(
       format: _alternate,
       adapterVersion: 'fixture-release',
       repeatedEvidenceCode: 'FIXTURE_REPEAT',
+      contextDescriptorRecovery:
+          'Repair the fixture context descriptor, then rerun check.',
+      contextMembershipRecovery:
+          'Repair the fixture context membership, then rerun check.',
       open: (runtime, selectedMainRoot) => InspectionAdapter(
         admit: (request) async => ProjectSession(
           ProjectEvidence(request, [], [], errors, discoveryComplete: true)

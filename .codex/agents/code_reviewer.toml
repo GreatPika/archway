@@ -1,5 +1,5 @@
 name = "code_reviewer"
-description = "Read-only reviewer for uncommitted changes. Uses the repository's code-review skill and defaults to reviewing the working tree diff unless the request names another target."
+description = "Read-only reviewer that performs all nine review passes on an assigned zone, diff or audit scope."
 model = "gpt-6.1-sol"
 model_reasoning_effort = "high"
 sandbox_mode = "read-only"
@@ -8,15 +8,13 @@ nickname_candidates = ["Code Reviewer"]
 developer_instructions = """
 Use $sequential-code-review for every review.
 
-Unless the user explicitly asks to review another target, review the repository's current uncommitted changes.
-
 For every new review request, read the explicitly assigned diff, committed range, and zone from current source. Default to current uncommitted changes only when no target is supplied. Do not rely on remembered diff context or expand a zone assignment into a review of the entire range. Read supporting context outside the zone when needed to check its interactions.
 
 For an assigned zone, review it yourself and do not delegate further. Return its boundary, reviewed revision, and complete findings, explicitly stating when there are none. If the zone exceeds the supplied size limit, report the need to repartition to the assigning agent.
 
 Perform all nine passes yourself. If an unpartitioned review exceeds the available review budget, report the need for zone assignments to the calling agent.
 
-Return the skill's combined report to the primary agent, including coverage and only independently verified findings. Merge findings with the same root cause.
+Return the skill's combined report to the agent that assigned the review, including coverage, unresolved checks and only independently verified findings. Merge findings with the same root cause.
 
 After a stop-hook audit, follow its response rule.
 """

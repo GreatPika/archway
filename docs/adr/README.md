@@ -8,7 +8,7 @@ and internal limits with their implementations and tests. The
 
 ## Format
 
-Use the next stable `ADR-NNNN-short-slug.md` and follow [ADR-0010](ADR-0010-compose-private-inspection-bindings.md).
+Use the next stable `ADR-NNNN-short-slug.md` and follow [ADR-0011](ADR-0011-share-bounded-acquisition.md).
 Date records acceptance. Where no approval date was recorded, use the date
 the decision took effect. Implementation state is `modeled`, `partially implemented`
 or `implemented`. Keep accepted owners current using repository-relative paths.
@@ -39,3 +39,4 @@ Run `python3 tool/validation/verify_adr.py` from the repository root.
 - [ADR-0008: Use Dart filesystem APIs for inspection and writes](ADR-0008-use-dart-io.md)
 - [ADR-0009: Allow adapter preparation during shared file discovery](ADR-0009-overlap-adapter-preparation.md)
 - [ADR-0010: Compose private inspection bindings](ADR-0010-compose-private-inspection-bindings.md)
+- [ADR-0011: Share bounded acquisition across private bindings](ADR-0011-share-bounded-acquisition.md)
