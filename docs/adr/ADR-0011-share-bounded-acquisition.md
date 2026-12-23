@@ -226,9 +226,13 @@ Dart selects fact-bound finding templates for generic application by Assessment.
 The shared [file window](../../lib/src/inspection/ordered_file_window.dart)
 publishes in admission order; Dart retains eligibility and capacity.
 Inspection shares immediate and pending [continuations](../../lib/src/inspection/continuation.dart).
+The shared [include trace](../../lib/src/inspection/include_trace.dart) owns
+entry-local graph storage and queries; Dart binds native options and anchors.
+[URI projection](../../lib/src/observations/diagnostic_uri.dart) filters diagnostics
+using Dart's scheme and fallback choices.
 Ranked dispatch remains in the [Dart adapter](../../lib/src/adapters/dart/dart_adapter.dart);
-operand batches, pending reads, proof reduction, configuration traces,
-preparation and derivation state remain under [Dart](../../lib/src/adapters/dart/).
+operand batches, pending reads, proof reduction, preparation and derivation state
+remain under [Dart](../../lib/src/adapters/dart/).
 Their current limits remain with those implementations and owning tests.
 
 Maintainers changing these boundaries must keep this record's paths and implementation

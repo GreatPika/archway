@@ -36,7 +36,7 @@ import '../../observations/observations.dart';
 import 'project_format.dart';
 import 'package_config_shape.dart';
 import 'resources.dart';
-import 'include_trace.dart';
+import '../../inspection/include_trace.dart';
 import 'compatibility.dart';
 import 'diagnostic_uri.dart';
 import 'diagnostic_yaml.dart';
@@ -191,7 +191,7 @@ Map<_GlobIdentity, Set<_ExcludeOrigin>> _excludeOrigins(
 
 class _IncludeSourceFactory implements SourceFactory {
   SourceFactory? _delegate;
-  final DartIncludeTrace trace;
+  final IncludeTrace trace;
   final Map<String, afs.File> files;
   _IncludeSourceFactory(SourceFactory delegate, this.trace, this.files)
     : _delegate = delegate;
@@ -243,7 +243,7 @@ class _OptionsEntry {
   final DartResources resources;
   final String repositoryRoot;
   final afs.Folder root;
-  final trace = DartIncludeTrace();
+  final trace = IncludeTrace();
   // Native results and resolved handles remain entry-local for warning
   // classification. Coordinate projection uses retained content or captured
   // text without another native parse; all entry state is released together.
@@ -334,10 +334,7 @@ class _OptionsEntry {
     return failures;
   }
 
-  DartOperationalFailure _readFailure(
-    List<DartIncludeEdge> chain,
-    Object error,
-  ) {
+  DartOperationalFailure _readFailure(List<IncludeEdge> chain, Object error) {
     final edge = chain.last;
     final anchor = edge.anchor;
     final lines = lineInfo(edge.caller);
@@ -383,7 +380,7 @@ class _OptionsEntry {
     }
   }
 
-  DartIncludeEdge? starting(Diagnostic diagnostic) {
+  IncludeEdge? starting(Diagnostic diagnostic) {
     bind(diagnostic.source.fullName);
     return trace.starting(
       diagnostic.source.fullName,
@@ -392,7 +389,7 @@ class _OptionsEntry {
     );
   }
 
-  List<DartIncludeEdge>? chain(Diagnostic diagnostic, Diagnostic blocking) {
+  List<IncludeEdge>? chain(Diagnostic diagnostic, Diagnostic blocking) {
     final start = starting(diagnostic);
     if (start == null) return null;
     final path = trace.shortest(
@@ -407,7 +404,7 @@ class _OptionsEntry {
     return path;
   }
 
-  List<DartIncludeEdge>? cycle(Diagnostic diagnostic) {
+  List<IncludeEdge>? cycle(Diagnostic diagnostic) {
     for (final path in trace.edges.map((edge) => edge.caller).toSet()) {
       bind(path);
     }
@@ -485,7 +482,7 @@ List<yaml.YamlNode> _includeNodes(yaml.YamlMap document) {
   return nodes.where((node) => node.value is String).toList();
 }
 
-bool _cycleMatches(Diagnostic diagnostic, DartIncludeEdge edge) {
+bool _cycleMatches(Diagnostic diagnostic, IncludeEdge edge) {
   final anchor = edge.anchor;
   if (anchor == null) return false;
   final recursive =
@@ -508,15 +505,15 @@ bool _cycleMatches(Diagnostic diagnostic, DartIncludeEdge edge) {
   return expected.message == diagnostic.message;
 }
 
-List<DartIncludeEdge>? _nestedCycleChain(
-  DartIncludeTrace trace,
+List<IncludeEdge>? _nestedCycleChain(
+  IncludeTrace trace,
   Diagnostic diagnostic,
-  DartIncludeEdge start,
+  IncludeEdge start,
 ) {
   // YAML aliases reuse the same scalar node and span. Keep the first native
   // event for each exact closure query, without collapsing distinct evidence.
-  final traversed = <(String, String, String?, DartIncludeAnchor?)>{};
-  List<DartIncludeEdge>? best;
+  final traversed = <(String, String, String?, IncludeAnchor?)>{};
+  List<IncludeEdge>? best;
   for (final edge in trace.edges) {
     if (!_cycleMatches(diagnostic, edge)) continue;
     if (!traversed.add((edge.caller, edge.uri, edge.target, edge.anchor))) {
@@ -530,12 +527,12 @@ List<DartIncludeEdge>? _nestedCycleChain(
   return _anchoredIncludeChain(best);
 }
 
-List<DartIncludeEdge>? _anchoredIncludeChain(List<DartIncludeEdge>? path) =>
+List<IncludeEdge>? _anchoredIncludeChain(List<IncludeEdge>? path) =>
     path != null && path.every((edge) => edge.anchor != null) ? path : null;
 
 bool _missingIncludeMatches(
   Diagnostic diagnostic,
-  DartIncludeEdge edge,
+  IncludeEdge edge,
   String root,
 ) =>
     Diagnostic.tmp(
@@ -549,7 +546,7 @@ bool _missingIncludeMatches(
 
 DartOperationalFailure? _unresolvedIncludeFailure(
   _OptionsEntry entry,
-  List<DartIncludeEdge> chain,
+  List<IncludeEdge> chain,
 ) {
   final edge = chain.last;
   final anchor = edge.anchor;
@@ -755,7 +752,7 @@ String _fallbackIncludeDetail(_OptionsEntry entry, Diagnostic diagnostic) {
   return (lines: lines, offset: diagnostic.offset, length: diagnostic.length);
 }
 
-String _includeChain(List<DartIncludeEdge> chain) {
+String _includeChain(List<IncludeEdge> chain) {
   final result = StringBuffer();
   for (final edge in chain) {
     final anchor = edge.anchor;
