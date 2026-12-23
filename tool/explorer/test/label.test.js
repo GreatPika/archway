@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { edgeLabel } from '#explorer/blocks.js';
 import { buildView } from '#explorer/view.js';
-import { graphs } from './helpers.js';
+import { graphs } from './exported_graphs.js';
 import { ROOT } from '#explorer/model.js';
 import { createTranslator } from '#explorer/translator.js';
 

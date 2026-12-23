@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ROOT } from '#explorer/model.js';
 import { buildView, highlight } from '#explorer/view.js';
-import { graphs, layered as model, project } from './helpers.js';
+import { layered as model, project } from './helpers.js';
+import { graphs } from './exported_graphs.js';
 
 const edge = (view, key) => view.edges.find(e => e.key === key);
 
