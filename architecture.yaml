@@ -68,7 +68,7 @@ nodes:
       - contracts/json/public-result.schema.json
     owns: [lib/src/inspection/]
     allows: [plan, policy_loading, assessment, observations, runtime, io]
-    public: [lib/src/inspection/inspection.dart, lib/src/inspection/inspection_adapter_binding.dart, lib/src/inspection/ordered_file_window.dart, lib/src/inspection/continuation.dart, lib/src/inspection/include_trace.dart, lib/src/inspection/ordered_operand_batch.dart]
+    public: [lib/src/inspection/inspection.dart, lib/src/inspection/inspection_adapter_binding.dart, lib/src/inspection/ordered_file_window.dart, lib/src/inspection/continuation.dart, lib/src/inspection/include_trace.dart, lib/src/inspection/ordered_operand_batch.dart, lib/src/inspection/pending_reads.dart, lib/src/inspection/ranked_reads.dart]
   - id: observations
     responsibility: Record input evidence and verify original filesystem routes
     contracts:
@@ -199,6 +199,7 @@ forbidden_dependencies:
       - {path: lib/src/bootstrap/bootstrap.dart}
       - {path: lib/src/adapters/dart/dart_adapter.dart}
       - {path: lib/src/inspection/inspection.dart}
+      - {path: lib/src/inspection/ranked_reads.dart}
       - {path: lib/src/observations/observations.dart}
       - {path: lib/src/runtime/runtime_process.dart}
       - {path: lib/src/policy_loading/policy_loader.dart}

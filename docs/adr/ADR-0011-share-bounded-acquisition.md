@@ -232,9 +232,9 @@ The shared [include trace](../../lib/src/inspection/include_trace.dart) owns
 entry-local graph storage and queries; Dart binds native options and anchors.
 [URI projection](../../lib/src/observations/diagnostic_uri.dart) filters diagnostics
 using Dart's scheme and fallback choices.
-Ranked dispatch remains in the [Dart adapter](../../lib/src/adapters/dart/dart_adapter.dart);
-pending reads, proof reduction, preparation and derivation state
-remain under [Dart](../../lib/src/adapters/dart/).
+Inspection shares [ranked reads](../../lib/src/inspection/ranked_reads.dart)
+and [pending reads](../../lib/src/inspection/pending_reads.dart). Proof reduction,
+preparation and derivation state remain under [Dart](../../lib/src/adapters/dart/).
 Their current limits remain with those implementations and owning tests.
 
 Maintainers changing these boundaries must keep this record's paths and implementation

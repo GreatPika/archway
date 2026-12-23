@@ -20,6 +20,7 @@ import 'flutter.dart';
 import 'packages.dart';
 import 'provenance_inputs.dart';
 import '../../inspection/continuation.dart';
+import '../../inspection/pending_reads.dart';
 import '../../io/physical_paths.dart';
 import 'provenance.dart';
 import 'resources.dart';
@@ -60,7 +61,7 @@ class DartTargetResolver {
     yaml: _pubDecodes.yaml,
   );
   late final _targets = _TargetReads(_resources);
-  final _pendingRoots = _PendingOperations<String, String>();
+  final _pendingRoots = PendingReads<String, String>(onCancelled: _cancelRead);
   final _PackageReads _packageReads;
 
   DartTargetResolver(
@@ -429,7 +430,9 @@ ProvenanceCause? _validateTarget(state.FileState target, bool libraryTarget) {
 
 class _TargetReads {
   final DartResources _resources;
-  final _pending = _PendingOperations<(String, Uri), _TargetEvidence>();
+  final _pending = PendingReads<(String, Uri), _TargetEvidence>(
+    onCancelled: _cancelRead,
+  );
 
   _TargetReads(this._resources);
 
@@ -498,14 +501,18 @@ class _TargetReads {
 }
 
 class _PackageReads {
-  final _pendingManifests = _PendingOperations<(String, bool), bool>();
-  final _pendingMetadata = _PendingOperations<(String, bool), String?>();
-  final _pendingTexts = _PendingOperations<String, String>();
+  final _pendingManifests = PendingReads<(String, bool), bool>(
+    onCancelled: _cancelRead,
+  );
+  final _pendingMetadata = PendingReads<(String, bool), String?>(
+    onCancelled: _cancelRead,
+  );
+  final _pendingTexts = PendingReads<String, String>(onCancelled: _cancelRead);
   final DartResources _resources;
-  final _PendingOperations<String, DartResourceAdmission?> _pending;
+  final PendingReads<String, DartResourceAdmission?> _pending;
 
   _PackageReads(this._resources, DartFolderReadSchedule schedule)
-    : _pending = _PendingOperations(schedule: schedule);
+    : _pending = PendingReads(onCancelled: _cancelRead, schedule: schedule);
 
   InspectionStep<bool> manifestExists(
     DriverBasedAnalysisContext context,
@@ -594,40 +601,4 @@ class _PackageReads {
   }
 }
 
-/// Each typed instance is a distinct operation namespace, never a result cache.
-class _PendingOperations<K, T> {
-  _PendingOperations({this.schedule});
-  final Future<T> Function(T Function(), int)? schedule;
-  final _contexts =
-      Map<
-        DriverBasedAnalysisContext,
-        Map<(K, ProvenanceOwner), Future<T>>
-      >.identity();
-
-  InspectionStep<T> acquire(
-    ({DriverBasedAnalysisContext context, K path, ProvenanceOwner owner})
-    request,
-    T Function() acquire,
-    bool Function() cancelled, {
-    int position = 0,
-  }) {
-    final (:context, :path, :owner) = request;
-    final entries = _contexts.putIfAbsent(context, () => {});
-    final key = (path, owner);
-    final existing = entries[key];
-    if (existing != null) return InspectionStep.pending(existing);
-    // Membership precedes suspension and is removed before native entry/callback.
-    T sealed() {
-      if (entries.remove(key) == null) {
-        throw StateError('Physical request was already sealed.');
-      }
-      if (entries.isEmpty) _contexts.remove(context);
-      if (cancelled()) throw const DartProvenanceCancelled();
-      return acquire();
-    }
-
-    final pending = schedule?.call(sealed, position) ?? Future<T>(sealed);
-    entries[key] = pending;
-    return InspectionStep.pending(pending);
-  }
-}
+Never _cancelRead() => throw const DartProvenanceCancelled();

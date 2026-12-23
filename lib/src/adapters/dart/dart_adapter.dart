@@ -21,6 +21,7 @@ import '../../core/plan/policy_definition.dart';
 import 'project_format.dart';
 import '../../inspection/inspection_adapter_binding.dart';
 import '../../inspection/ordered_file_window.dart';
+import '../../inspection/ranked_reads.dart';
 import 'resources.dart';
 import 'declarations.dart';
 import 'runtime.dart';
@@ -276,60 +277,10 @@ class DartAdapter {
       ),
       _dartRuntime.flutterSdk,
       collection,
-      scheduleFolderRead: _RankedFolderReads().schedule,
+      scheduleFolderRead: RankedReads<DartResourceAdmission?>().schedule,
       projectAdmissionComplete: result.discoveryComplete,
       partCandidateLimitOverride: _partCandidateLimitOverride,
     );
-  }
-}
-
-/// Dispatches already-issued package folder reads while the project drains.
-class _RankedFolderReads {
-  static const _maxPriorityWait = 64;
-  final _ready = <({int position, int enqueuedAt, void Function() run})>[];
-  int _turn = 0;
-  bool _active = false;
-
-  Future<DartResourceAdmission?> schedule(
-    DartResourceAdmission? Function() read,
-    int position,
-  ) {
-    final zone = Zone.current;
-    final result = Completer<DartResourceAdmission?>();
-    _ready.add((
-      position: position,
-      enqueuedAt: _turn,
-      run: () {
-        zone.run(() {
-          try {
-            result.complete(read());
-          } on Object catch (error, stack) {
-            result.completeError(error, stack);
-          }
-        });
-      },
-    ));
-    if (!_active) {
-      _active = true;
-      Timer.run(_dispatch);
-    }
-    return result.future;
-  }
-
-  void _dispatch() {
-    var next = 0;
-    if (_turn - _ready.first.enqueuedAt < _maxPriorityWait) {
-      for (var i = 1; i < _ready.length; i++) {
-        if (_ready[i].position < _ready[next].position) next = i;
-      }
-    }
-    _turn++;
-    _ready.removeAt(next).run();
-    if (_ready.isEmpty) {
-      _active = false;
-    } else {
-      Timer.run(_dispatch);
-    }
   }
 }
 
