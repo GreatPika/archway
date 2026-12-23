@@ -34,20 +34,22 @@ evidence, attempted paths, the exact blocker and the decision needed.
 
 - Lead enforces the accepted architecture, sets write scopes and coordinates
   units. The `worker` chooses local implementations and fixes independently.
+- Delegate by repository-local role name. Each agent receives its own role
+  instructions at launch and loads its own skills as needed. Send assignments
+  and handoffs directly in the agent message. Keep them out of the lead chat
+  and out of files, including temporary files.
 - Spawn every `worker` (including recovery), `code_reviewer` and
-  `lead_code_reviewer` with `fork_turns="none"`. Send assignments and handoffs
-  directly to the agent without printing them in the lead chat.
+  `lead_code_reviewer` with `fork_turns="none"`.
 - Retain one `worker` and its id per unit through final repairs.
 - Schedule units from their `Depends On` DAG. Run ready units in parallel only
   when every dependency is committed and their write scopes, generated or
   shared artifacts, changed owners and public surfaces, verification inputs,
-  results and side effects, and required decisions are independent. If
-  independence is not established, run them sequentially.
+  results and side effects, and required decisions are independent. Even in
+  separate checkouts, wait for a unit's commit before using or overlapping
+  its pending changes. If independence is uncertain, run sequentially.
 - Never overlap writes or change review inputs during a pass. Only Lead stages
   and commits, serially by explicit owned paths. After each fix or commit,
   recompute ready independent units from the DAG and current tree.
-- Use `.codex/agents/worker.toml`; its model and reasoning effort are
-  authoritative and must not be overridden at spawn time.
 - Resolve cross-unit issues and scope questions within the contract. Verify
   the evidence and explain the decision before affected work resumes.
 
@@ -103,13 +105,17 @@ the entire committed range for final review. Use Serena LSP under the
 relationships within and across zones.
 
 - Measure the initial diff and each new or reopened zone by added plus deleted
-  lines. Target 800 per zone, allowing up to 900 for logical boundaries.
-  Split larger diffs.
+  lines. For 1–800 lines, use one zone and one reviewer for the entire diff,
+  even across unrelated files, commits or units. Above 800, target 800 per
+  zone, allowing up to 900 for logical boundaries. Split larger files as needed.
   Cover every changed line once and explicitly assign each cross-zone interaction.
 - Spawn a fresh `code_reviewer` per zone requiring review. Supply the absolute
-  plan path, stage, unit diff or committed range, zone boundary, interactions
-  and size limit. Include relevant evidence or accessible references, new
-  decisions and prior findings with dispositions.
+  plan path, stage, unit diff or committed range, zone boundary and interactions.
+  Give both size and limit in diff lines (additions + deletions). Include
+  relevant evidence or accessible references, new decisions and prior findings
+  with dispositions.
+- Wait for reviewer completion before accepting coverage or staging changes.
+  Apply any corrections from the stop-hook audit.
 - Record each zone's boundary, revision or working-tree state, result, full or
   partial coverage, unresolved checks and verified findings, including empty
   results. Consolidate duplicates with all impacts and zone references.
@@ -162,13 +168,10 @@ Workers resolve local failures autonomously. For review blockers and failures
 reaching Lead, serialize affected units before edits. Send each owning `worker`
 only its part, with current `PLAN_FILE`, confirmed defect, owning boundary,
 constraints and checks. Never forward raw feedback or silently expand scope.
-Lead implements only unavoidable integration fixes without a unit owner.
-Explain why. Apply the implementation and evidence requirements from
-`.codex/agents/worker.toml` and the [contract test order](WORKER.md#contract-test-order).
 
 After each repair, invalidate dependent results and repeat intake for affected
-obligations. During the Unit Loop, apply steps 4–6 separately to ownerless
-integration fixes and repairs to committed units. Include both in final review.
+obligations. During the Unit Loop, apply steps 4–6 separately to repairs
+to committed units. Include those repairs in final review.
 
 ## Unit Loop
 
@@ -178,8 +181,8 @@ stay unchanged until final closure.
 
 1. Select ready units that are neither assigned nor committed. Confirm each
    write scope.
-2. Spawn one repository-local `worker` per unit. Add constraints only when
-   needed beyond the contract.
+2. Spawn one `worker` per unit. The entire initial message is this single line.
+   Substitute only the unit number, absolute contract path and writable paths.
 
    ```text
    Implement unit N from PLAN_FILE within WRITE_SCOPE. Do not commit.

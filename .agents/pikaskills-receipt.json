@@ -60,8 +60,8 @@
     ".agents/skills/grilling/NOTICE.md": "7a71f232cff12cbf75fe6140d3cb93394d1c5145fc7ca4a178f34cd216fe6f3f",
     ".agents/skills/grilling/SKILL.md": "10ff989e7498b23b5acb49d5048f11dcd906757d2f79c5cdf8a00001381296f2",
     ".agents/skills/grilling/agents/openai.yaml": "1411d7df7d99b7e621a1ff8283c8133cc2464be63d064e52d8ce169c6800ee9b",
-    ".agents/skills/lead-unit-by-unit/SKILL.md": "23b46542b6339234c2379a9c2f8c2d03fccdbf9f554d87200b00e82a0ff5c920",
-    ".agents/skills/lead-unit-by-unit/WORKER.md": "685416ae26c36ad201fa71a374f0882c2a8fc91fe2d71d61e8a2c55c4459f633",
+    ".agents/skills/lead-unit-by-unit/SKILL.md": "32632da59668931a90c359fa6a160cfd834ef4e972a7bf69a85a1f302d9627e5",
+    ".agents/skills/lead-unit-by-unit/WORKER.md": "f13acacc1cb4233298a1171fdc77e1ca3124526983a4ee620ed9a859bc67f713",
     ".agents/skills/lead-unit-by-unit/agents/openai.yaml": "b8ded9adf5b9aac9c179f4dc0925be5821f40668364940c3ad4261686d8b4fa0",
     ".agents/skills/maintainability-review/NOTICE.md": "c251f3a7c549e1c35c1afa282773b754cfcde890426824e85f54f8cf18067519",
     ".agents/skills/maintainability-review/SKILL.md": "52c616fded51c378d7ee716c2e8c4642e762583b892cbd80ae67e04c5c32eb31",
@@ -99,7 +99,7 @@
     ".agents/skills/test-review/LICENSE": "9efd316ecf1c4c60f6fd5d26433142fff2b6794d7d328e9bc6179b29bf9c82a4",
     ".agents/skills/test-review/NOTICE.md": "f60ae4409fda1ce24badb91789cdb0145d148e0392d430d95f5050cc440e61e5",
     ".agents/skills/test-review/SKILL.md": "dc035932b54f59672c2f4c9f67b4abc0a12024c8a604bd3ff2ac5e90e1e50a8a",
-    ".codex/agents/code_reviewer.toml": "101fa23c5adb6c09ccc825d16064f224638df5c49c90a03cd01b5417677e810e",
+    ".codex/agents/code_reviewer.toml": "cf4fb94cb808f7c012938a8157d28fddda578d408d2bdc6a0d002453b6ea6d91",
     ".codex/agents/codebase_researcher.toml": "a1936c8cb117fdc833de38e86a7942c83d8669015bcc69d31bbe899fe678fd3e",
     ".codex/agents/contract_reviewer.toml": "2c50fa3b031b2a9433df2ba237d93598a809b4bf7eb5e97193d9b44d84e94da4",
     ".codex/agents/design_reviewer.toml": "80a9a7e50c7814d37003bc57a780c877c4d4e5abe6e42091b187cc74c051ddeb",
@@ -185,6 +185,6 @@
   "hooks_file_created": true,
   "schema": 2,
   "scope": "project",
-  "selected_sha": "0a6d25976702220d014fb3ec391611466dfbcef3",
+  "selected_sha": "2f72fba70f447d7ce02ea92c2bad4ebd85ade2b0",
   "version": "0.12.0"
 }

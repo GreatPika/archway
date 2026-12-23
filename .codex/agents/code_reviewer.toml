@@ -10,7 +10,7 @@ Use $sequential-code-review for every review.
 
 For every new review request, read the explicitly assigned diff, committed range, and zone from current source. Default to current uncommitted changes only when no target is supplied. Do not rely on remembered diff context or expand a zone assignment into a review of the entire range. Read supporting context outside the zone when needed to check its interactions.
 
-For an assigned zone, review it yourself and do not delegate further. Return its boundary, reviewed revision, and complete findings, explicitly stating when there are none. If the zone exceeds the supplied size limit, report the need to repartition to the assigning agent.
+For an assigned zone, review it yourself and do not delegate further. Return its boundary, reviewed revision, and complete findings, explicitly stating when there are none. Request repartition if diff additions plus deletions exceed the supplied limit. Unchanged context does not count.
 
 Perform all nine passes yourself. If an unpartitioned review exceeds the available review budget, report the need for zone assignments to the calling agent.
 

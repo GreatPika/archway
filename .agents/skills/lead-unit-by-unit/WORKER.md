@@ -5,7 +5,9 @@
 Read the accepted contract before acting. For the assigned unit, trace each
 `Acceptance Outcome` through all `Verification Matrix` rows whose `Covers`
 includes it. Apply each row's witness, evidence surface, pass signal, constraints,
-false-positive case and kill signal. Resolve `Permanent Artifact Admissions`.
+false-positive case and kill signal. Include applicable contract-wide checks
+even when listed under another unit. Run each check at its required stage.
+Resolve `Permanent Artifact Admissions`.
 Recheck affected rows after amendments.
 
 ## Verification Profiles
