@@ -26,10 +26,6 @@ For CLI help, use `dart run bin/archway.dart --help`.
 
 ## Workflows by task
 
-Delegate repository research to `codebase_researcher` and external research to `web_researcher`.
-Delegate the entire independent check to `reviewer` with the matching skill or criterion.
-For full code review, spawn `lead_code_reviewer` with its exact assignment template.
-
 - Follow [repository inspection](.agents/rules/repository-inspection.md) for navigation
   and [naming](.agents/rules/naming.md) when writing or reviewing code.
 - Use [Archway](.agents/skills/archway/SKILL.md) for policy edits, file placement, imports,
@@ -49,3 +45,14 @@ For full code review, spawn `lead_code_reviewer` with its exact assignment templ
 - Before declaring repository changes complete, apply
   [change verification](.agents/skills/change-verification/SKILL.md).
   Close implementation work only after acceptance and integration.
+<!-- pikaskills:start -->
+## Workflow defaults
+
+Main agent: explicit solo or delegation requests apply only to that task. Otherwise:
+- For repository questions, from simple lookups to root causes, first spawn `codebase_researcher`. Only it inspects the repository. For external research spawn `web_researcher`.
+- For a focused assessment of code or documentation, first spawn `reviewer`. The reviewer selects the matching skill. Wait for its report before requested fixes.
+- Change code or documentation → investigate, edit and verify yourself. Run requested tests and builds directly.
+- For full code review outside contracts first measure the requested diff with `git diff --numstat` (additions + deletions, include untracked when in scope). Spawn `lead_code_reviewer` above 800 lines or when size is unknown. Otherwise spawn one `reviewer` for full review.
+
+Before changing behavior, open `tdd`. Reuse adequate tests. Run the failing case before the fix and the same case afterwards. Open `change-verification` before completing changes.
+<!-- pikaskills:end -->

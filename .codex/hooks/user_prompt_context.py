@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Provide project context for user prompts and lifecycle starts."""
+"""Provide project context at session and subagent startup."""
 
 import json
 import sys
@@ -7,11 +7,15 @@ from pathlib import Path
 
 
 POLICY = (
-    "Before answering a repository question, delegate fact-finding to "
-    "`codebase_researcher` and external research to `web_researcher` as needed. "
-    "Run independent inquiries in parallel. For review requests, the reviewer "
-    "owns verification. Assign the requested check to `reviewer` or full code "
-    "review to `lead_code_reviewer` and use their report. State the supported conclusion, "
+    "If asked to work personally, stop delegation and continue alone for that task. "
+    "Otherwise, choose by the requested result:\n"
+    "For a focused check of code or documentation, first call spawn_agent(agent_type='reviewer'). "
+    "For full review follow AGENTS.md sizing and delegation. Wait for the report before requested fixes.\n"
+    "For changes, investigate, edit and verify yourself unless asked to delegate. Run requested commands directly.\n"
+    "For questions about project files or code without edits or review, your first tool call must be "
+    "spawn_agent(agent_type='codebase_researcher'). The researcher alone investigates.\n"
+    "Delegate external research to web_researcher. Use wait_agent(timeout_ms=600000) and summarize delegated work. "
+    "State the supported conclusion, "
     "then only evidence that determines it. Add a limitation only for a "
     "specific failed requirement, contradiction, or missing fact necessary to "
     "that conclusion. Investigate it within scope; if blocked, state its "
@@ -21,7 +25,8 @@ POLICY = (
     "truthfully. When challenged, retain a supported conclusion; revise it "
     "for new evidence, changed requirements, or a specific reasoning error, "
     "explaining the correction. Ask the user only for decisions or "
-    "information you cannot obtain; read `.agents/skills/grilling/SKILL.md` directly "
+    "information you cannot obtain. For missing product requirements, read "
+    "`.agents/skills/grilling/SKILL.md` directly "
     "and ask all currently answerable decision questions together."
 )
 # Keep the checkout path when .codex/hooks points at the packaged sources.
@@ -45,9 +50,9 @@ def main() -> None:
         print("{}")
         return
     event_name = event.get("hook_event_name") if isinstance(event, dict) else None
-    if event_name == "UserPromptSubmit":
-        context = POLICY
-    elif event_name in ("SessionStart", "SubagentStart"):
+    if event_name == "SessionStart":
+        context = "\n\n".join(filter(None, (navigation_context(), POLICY)))
+    elif event_name == "SubagentStart":
         context = navigation_context()
     else:
         context = ""

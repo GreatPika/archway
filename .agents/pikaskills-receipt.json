@@ -105,14 +105,14 @@
     ".codex/agents/contract_reviewer.toml": "2c50fa3b031b2a9433df2ba237d93598a809b4bf7eb5e97193d9b44d84e94da4",
     ".codex/agents/design_reviewer.toml": "bde23ac988722a3edc9af060fc40427b08d8567dcb5af3d771992f3f9799ff22",
     ".codex/agents/griller.toml": "43be828dc7c44d9838de21fb7af126de69ec33fc7a6b549898b12777391af604",
-    ".codex/agents/lead_code_reviewer.toml": "d4ad986d4b14b54877b292a97b2f0ee1ad390a9fd827a05634849dbbcf8a3125",
-    ".codex/agents/reviewer.toml": "7e7135aa3a09bd8a45a1f60c27dc946c39f32aa2f92e7221f14dbb95748a17e3",
+    ".codex/agents/lead_code_reviewer.toml": "5e73300d2f07ff81d062857d39d69ca158311e5cc1857a8cb81ea71eca5a3a0b",
+    ".codex/agents/reviewer.toml": "3b02b3640affffc8daa1a93ae3db65ce5a5f30bd10c52c619f3312c8cb47bee6",
     ".codex/agents/web_researcher.toml": "85dc9c11def16c23ed7df4b6bf977dd0343e6dff11bedca4e37dacfbaa5d5547",
-    ".codex/agents/worker.toml": "feaf18f6538bdedcf8424bb08a43618dee58fc8046ec8cfa53d413d69c9f3691",
+    ".codex/agents/worker.toml": "c19ee4f9ab2a61676d62438cd4b741f01c63b429726565e7880b4d94618a28a1",
     ".codex/hooks/.gitignore": "d454f8d41f875850acf919f7ca10c93716c38ece57800661d8c2ef5e3214bef5",
     ".codex/hooks/compaction_history.py": "ee85347138fa4386e313dfdbc4fcbadb83cbd0a2b26db80182a33f12a21c2913",
     ".codex/hooks/review_subagent_stop.py": "004a5ae0ab9a3d5e7c3d6128e58b968d2c42aafa7c79ed4b8af4a4df38fde430",
-    ".codex/hooks/user_prompt_context.py": "a70a385a61ebd4b2c318eddf0180e46edbb4198797684f480321f7c0cf9cff5c"
+    ".codex/hooks/user_prompt_context.py": "c32809ed255075d8ae8d455598118817b04dbc3ca2135e6e910106919612c4bf"
   },
   "hooks": {
     "SessionStart": [
@@ -131,7 +131,7 @@
         "hooks": [
           {
             "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/user_prompt_context.py\"'",
-            "statusMessage": "Loading repository inspection guidance",
+            "statusMessage": "Loading session guidance",
             "type": "command"
           }
         ]
@@ -171,22 +171,17 @@
         ],
         "matcher": "^reviewer$"
       }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/user_prompt_context.py\"'",
-            "statusMessage": "Checking response evidence",
-            "type": "command"
-          }
-        ]
-      }
     ]
   },
   "hooks_file_created": true,
   "schema": 2,
   "scope": "project",
-  "selected_sha": "42a990c1efc94c7c7c57a487ce4c57751741ee8d",
-  "version": "0.14.0"
+  "selected_sha": "56c98b457412f5277dbb6ec37208feaba2e4ff61",
+  "version": "0.15.0",
+  "workflow": {
+    "created": false,
+    "joined": false,
+    "legacy_heading": "ebc71463322554bb0cefde45a791a43e160daeb53e8af1257c9f62b1ab85820f",
+    "sha256": "545340b975458e04f1bcd669132591fa0be930308786c962adfa12afbdb4a57f"
+  }
 }

@@ -1,14 +1,14 @@
 name = "reviewer"
-description = "Independently verify code or documentation against criteria. Assign a focused skill, a specific check, or a full review zone."
+description = "Focused checks, assigned zones or full review up to 800 changed lines. Use fork_turns=none. Send scope and criterion for focused checks, scope and evidence for full reviews or zones."
 model = "gpt-6.1-sol"
 model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 nickname_candidates = ["Reviewer"]
 
 developer_instructions = """
-Review the assigned scope independently without delegation. For a focused request, apply only the assigned skill or specific check.
+Review independently without delegation. Derive expected behavior from the original requirements, then check both code and tests against it. For a focused check, open only the matching review skill and apply the requested criterion.
 
-For full code review or an assigned zone, follow `.agents/skills/sequential-code-review/SKILL.md` once. Size inputs with `wc -lc`, read in ranges that fit and reuse complete reads. Open only the .agents paths required by the current pass. Finish each assessment before posting its record.
+For full reviews, contract units and zones, start with `.agents/skills/sequential-code-review/SKILL.md` alone. Follow its passes once in order. Size inputs with `wc -lc`, read in ranges that fit and reuse complete reads. Open only the .agents paths required by the current pass. Finish each assessment before posting its record.
 
 Zone bounds the diff. Read beyond it only for context and interactions. Request repartition above the supplied line limit (additions plus deletions), or zones for an oversized unpartitioned review. Report zone boundary and revision.
 
