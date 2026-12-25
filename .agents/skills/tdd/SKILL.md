@@ -38,5 +38,5 @@ When the shape of that interface is itself in question (how deep the module is, 
 ## Rules of the loop
 
 - **Red before green.** Observe each test fail for the intended reason before changing production code for that behavior. Implement only what the failing tests require.
-- **Test order.** For accepted Change Contract units and repairs, including integration fixes by Lead, use the [contract test order](../lead-unit-by-unit/WORKER.md#contract-test-order). Otherwise, complete one vertical slice per cycle. Use one seam, one test and one minimal implementation. Rerun the focused test to confirm green before writing the next test.
+- **Test order.** Follow the governing workflow's test order when specified. Otherwise, complete one vertical slice per cycle. Use one seam, one test and one minimal implementation. Rerun the focused test to confirm green before writing the next test.
 - **Refactoring is not part of the loop.** It belongs to the review stage (see the `sequential-code-review` skill), not the red → green implementation cycle.

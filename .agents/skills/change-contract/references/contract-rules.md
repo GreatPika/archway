@@ -134,7 +134,7 @@ If a source decision exceeds its direct acceptance/evidence surface, split indep
 ## 7. Profile Rules
 
 - `BUG_FIX`: require a concrete pre-fix failing witness and direct before/after evidence of the repaired owner-boundary result and side conditions, using the same reproducible trigger, input, and setup. Select permanent impact under section 8.
-- `BEHAVIOR_CHANGE`: admitted evidence detects the changed outcome and fails before implementation; an unchanged always-green suite is insufficient.
+- `BEHAVIOR_CHANGE`: admitted evidence detects the changed outcome and fails before implementation. A missed RED requires independent verification of the same failure on the original code and success on current code. Record the test-order deviation separately.
 - `REFACTOR`: run existing owning verification before and after. Default to `NONE` or `UPDATE_EXISTING`; expansion requires a concrete pre-existing gap and complete admission.
 - `TEST_REFACTOR`: preserve each failure-detection guarantee, transfer it, or officially retire it through `REDUCE_OR_REMOVE`.
 - `ANALYZER_RULE`: use a stable central owner with accepted, rejected, and false-positive fixtures; feature-local general scanners are forbidden.
@@ -218,7 +218,7 @@ Tests may consume but never own or mirror product, model, schema, architecture, 
 
 `Verification Gate` contains only changed-owner, cross-unit, repository, finding-disposition, diff-hygiene, canonical-route, and lifecycle closure not already owned by a Matrix row. It includes every known changed-owner check selected by [$change-verification](../../change-verification/SKILL.md), and `git diff --check`; it also includes canonical-route integrity when routes change and active contract/source lifecycle closure when applicable. Never mechanically duplicate focused unit evidence. For `WORK_BUDGET_CLOSURE`, it closes only residual cross-unit coordination, never owner-level phase evidence.
 
-Name each exact established command once in the Matrix or Gate, with working directory when material. New-coverage commands remain implementation-owned unless fixed upstream. Every Gate check names scope, admissible future evidence, and pass signal; vague/prose-only checks are not closure. There is no fixed command count.
+Name each exact established command once in the Matrix or Gate, with working directory when material. New-coverage commands remain implementation-owned unless fixed upstream. Every Gate check states its target and required execution stage(s) in `Scope`, admissible future evidence and pass signal; vague/prose-only checks are not closure. There is no fixed command count.
 
 ## 12. Contract Blocker And Final Consistency
 

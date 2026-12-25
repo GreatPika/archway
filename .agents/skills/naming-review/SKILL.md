@@ -5,8 +5,8 @@ description: Review code naming in changes or audit all names in a specified sco
 
 # Naming Review
 
-Review code names read-only. Read [Code naming](../../rules/naming.md) before
-starting; it defines C1–C8 and the applicable naming authorities.
+Review code names read-only. First read `.agents/rules/naming.md` directly
+from the target repository root for C1–C8 and the applicable naming authorities.
 
 ## Scope
 

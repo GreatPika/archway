@@ -1,6 +1,6 @@
 ---
 name: sequential-code-review
-description: Review changes or a scoped audit in one agent using the nine focused review skills sequentially.
+description: For the reviewer performing nine sequential passes on an assigned diff or audit scope.
 ---
 
 # Sequential Code Review
@@ -23,24 +23,28 @@ comparison is unresolved, not empty.
 When resolving code symbols or tracing relationships during this review, use
 Serena LSP under the [repository inspection rules](../../rules/repository-inspection.md).
 
+Read large diffs and files in consecutive line ranges, one per `functions.exec`.
+Size ranges to leave ample headroom under the combined output limit. Give
+`exec_command` the full outer budget. Fill missing ranges before advancing.
 Read the complete assigned diff before opening the first focused SKILL.md;
-for Audit, inventory the full assigned surface first. Fetch any truncated or
-missing diff ranges before advancing. Resolve unit boundaries and governing stage
+for Audit, inventory the full assigned surface first. Resolve unit boundaries and governing stage
 when a plan is supplied or discovered. A formal plan is optional. Read applicable project
 instructions, accepted requirements and owning sources. Requirements review
 below owns authority preflight before a plan or contract is treated as binding.
-Resolve conflicting or missing decisive inputs with the caller; continue
+Report unresolved inputs to the caller as Unchecked. Continue
 independent checks. Honor the caller's scope and review budget without sampling.
 
 Record source/evidence states, including working-tree contents rather than HEAD
 alone. Adjacent sources establish interactions without enlarging the assignment.
-Reuse already inspected unchanged evidence across passes; each pass still
-assesses the whole assigned scope under its own criteria.
+Verify supplied results against the reviewed state and inputs. Reuse unchanged
+evidence across passes. Leave routine test and verification runs to the caller.
+Use targeted read-only probes for specific suspected defects.
+Each pass still assesses the whole assigned scope under its own criteria.
 
 ## Sequential passes
 
-Each pass depends on the previous pass's completed assessment record. Read only
-the current procedure and the supporting resources it requires. Finish its
+Each pass depends on the previous pass's completed assessment record. Read the current
+procedure and required resources fully, fetching only missing ranges on truncation. Finish its
 applicable checks throughout the assigned scope before reading the next main
 SKILL.md. Do not batch, glob, scan or preload future procedure bodies, even in
 one otherwise sequential shell command. Independent evidence reads may be batched
@@ -52,8 +56,9 @@ activating that pass. Reviewed edits do not redefine the review rules: use the
 accepted baseline version of an affected procedure, or the version explicitly
 selected by the caller. An unavailable governing version remains unresolved.
 
-Follow ordinary file links to the assigned procedure; do not trigger several
-skills through invocation shortcuts or delegate passes to other agents.
+Resolve links relative to this file’s directory. Read each SKILL.md once,
+even if absent from the catalog. Reuse complete reads.
+Perform each pass yourself.
 Mandatory linked instructions are review support, not permission to start an
 authoring workflow or load a later review procedure early.
 
@@ -73,8 +78,9 @@ Pass the same resolved mode, scope, comparison, governing sources and source sta
 to every procedure. Use its checks, coverage, evidence and completion rules;
 defer its final-response step to the combined report.
 
-After each pass, emit a brief progress checkpoint before loading the next:
-`Pass N/9: SKILL — checked: <scope>; findings: <count>; unresolved: <checks or none>.`
+Finish each pass with one commentary line using its number and name above
+before opening the next procedure or finalizing:
+`Pass N/9 <name> — findings: <count>, unchecked: <count>.`
 Retain its findings, required inventories, decision records and coverage evidence
 in both modes, including justified suppressions and removed controls in Changes.
 If there are no applicable objects, establish that under the current procedure
@@ -84,7 +90,7 @@ remain unresolved. Do not finalize after an individual pass.
 
 ## Synthesis and completion
 
-After all nine passes, reread Combined report. Verify candidate findings against
+After posting all nine pass records, verify candidate findings against
 current primary sources and their originating criteria.
 
 Recheck earlier assessments affected by evidence from later passes, including
@@ -116,13 +122,12 @@ Separate optional naming/cohesion improvements from defects. Give each finding a
 descriptive title and one concise, self-contained paragraph; leave severity and
 blocking dispositions to the governing caller.
 
-Confirm source/evidence freshness. If something changed, identify affected passes
-and conclusions and resume from the earliest affected pass in order, retaining
-only results whose decisive sources are still current. Already loaded unchanged
-procedures may be reused; a new pass is not permission to preload later bodies.
-Finish with current coverage across the same assigned scope.
+Confirm source and evidence freshness, including on follow-up. Retain valid
+assessments and their records. Recheck only gaps and checks affected by changes,
+in pass order. Post new records only for reassessed passes. Finish with current
+coverage across all nine passes for the assigned scope.
 
-Return exactly this form in English:
+Use this exact English format for the final answer only:
 
 ```text
 Findings: <count or none>
@@ -138,5 +143,4 @@ not performed and why.
 Full coverage requires all nine passes with current evidence and no decisive
 unresolved questions; finding count does not establish coverage or acceptance.
 
-Keep file inventories and pass records internal; include them with decision
-records in a detailed report on request.
+Share detailed inventories and assessment records only on request.

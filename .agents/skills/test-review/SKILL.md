@@ -31,16 +31,17 @@ inputs to the caller while continuing independent checks.
 ## Review
 
 1. **Establish obligations.** Read root and scoped project instructions, accepted
-   requirements and verification policy, plus the shared
-   [testing rules](../../rules/testing.md). When TDD governs the work, also read
-   [TDD](../tdd/SKILL.md) and its linked guidance for required seams and observations.
+   requirements and verification policy. Read `.agents/rules/testing.md`
+   directly from the target repository root.
+   For TDD, check [public seams](../tdd/SKILL.md#seams-where-tests-go),
+   [observations](../tdd/tests.md) and [mocking](../tdd/mocking.md).
    A governing Change Contract owns its
    outcomes, Matrix evidence, durable impact and admissions; a review cannot
    silently expand or retire them.
 2. **Establish coverage.** Inspect the full assigned diff in Changes, including
    production-only changes, and identify affected outcomes, tests and overlapping
    protection. In Audit, inventory the complete assigned surface. Read scoped
-   tests and containing files in full, including parameter tables, then relevant
+   tests, including parameter tables, then relevant
    production owners, entrypoints, callers, callees and sibling implementations.
    Inspect dependency sources/types for dependency-backed claims, relevant CI
    routing and history that explains disputed protection or support. Trace code
@@ -84,6 +85,19 @@ inputs to the caller while continuing independent checks.
   required negative, lifecycle or integration guarantees. A neighboring green
   suite or source-presence check does not establish an unrelated result. A gap
   alone does not authorize a new permanent artifact.
+- **Behavioral RED (BUG_FIX, BEHAVIOR_CHANGE):** Match each required public
+  observation to the reported pre-implementation failure (expected vs actual).
+  The tested intermediate state can differ from the base commit.
+  If only a missing API error (`AttributeError`) preceded implementation,
+  report RED as Unchecked even if a later stub replay fails the assertion.
+  A behavioral failure on a stub preserving old behavior counts only when
+  observed before implementation. Accept Matrix-approved manual or temporary
+  proof without an assertion.
+  Verify GREEN with identical trigger, inputs and setup. For a missed RED,
+  independently verify the same check failed as intended on an isolated copy
+  of the actual pre-change code. Accept this evidence for behavioral coverage
+  and retain the TDD deviation. Without proof report
+  `Unchecked: <evidence key> — missing behavioral RED` and partial coverage.
 - **Coupling and support:** distinguish independent API, source, byte or data
   contracts from private implementation choices. Check duplicate protection and
   unnecessary test-only exports, wrappers, globals, fixtures or production paths.

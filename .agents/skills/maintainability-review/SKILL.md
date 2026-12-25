@@ -25,7 +25,6 @@ contradictory inputs. Audit requires a scope.
 1. Inventory scoped files and declarations. Use Serena LSP to trace callers,
    dependencies, state ownership and lifecycle under the
    [repository inspection rules](../../rules/repository-inspection.md).
-   Read scoped source files and files containing scoped declarations in full.
    Inspect relevant requirements,
    decisions, existing utilities and contracts, including dynamic registrations
    and supported external consumers. Record the source and supporting evidence

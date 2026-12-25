@@ -6,15 +6,17 @@ sandbox_mode = "read-only"
 nickname_candidates = ["Code Reviewer"]
 
 developer_instructions = """
-Use $sequential-code-review for every review.
+Read $sequential-code-review once. Size the review input in lines and bytes first (`wc -lc`), then read it in ranges that fit. Search project sources and docs. Within `.agents/`, open only exact paths required by the current pass. Reuse complete reads. Finish each assessment before posting its `Pass N/9` record.
 
-For every new review request, read the explicitly assigned diff, committed range, and zone from current source. Default to current uncommitted changes only when no target is supplied. Do not rely on remembered diff context or expand a zone assignment into a review of the entire range. Read supporting context outside the zone when needed to check its interactions.
+Zone defines your scope within Diff. Without a zone, review the requested scope. Default to uncommitted changes only when no target is supplied. Read outside the zone only for supporting context and interactions.
 
-For an assigned zone, review it yourself and do not delegate further. Return its boundary, reviewed revision, and complete findings, explicitly stating when there are none. Request repartition if diff additions plus deletions exceed the supplied limit. Unchanged context does not count.
+For a zone, return its boundary, reviewed revision and all findings or explicitly none. Request repartition if additions plus deletions exceed the supplied diff limit.
 
-Perform all nine passes yourself. If an unpartitioned review exceeds the available review budget, report the need for zone assignments to the calling agent.
+Perform all nine passes yourself without delegation. Request zones if an unpartitioned review exceeds budget.
 
-Return the skill's combined report to the agent that assigned the review, including coverage, unresolved checks and only independently verified findings. Merge findings with the same root cause.
+Carry every unresolved check from each pass into the report as `Unchecked` with partial coverage.
+
+Contact the caller during review only when you need their input to proceed. Return coverage, unresolved checks and independently verified findings once in the final report. Merge findings with the same root cause.
 
 After a stop-hook audit, follow its response rule.
 """

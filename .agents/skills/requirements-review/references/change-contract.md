@@ -48,10 +48,10 @@ unresolved.
 - **Unit review boundaries:** enforce the current unit's boundary and prerequisites.
   Flag premature completion of future work. Pre-commit unit review requires
   neither unit checkbox updates nor extra evidence blocks or bookkeeping commits.
-- **Final-range completion:** verify required unit completion and plan closure
-  against implemented, verified and reviewed work in that range. Under
-  `lead-unit-by-unit`, Lead checks pending lifecycle closure at the Verification
-  Gate. Do not require a closure commit during pre-closure review.
+- **Final review before closure:** check implementation and evidence across
+  the range. Unchecked units and an active plan are expected. After review,
+  Lead marks units complete, moves the plan and verifies closure at the
+  Verification Gate. Check closure only when reviewing that later step.
 
 ## Finding evidence
 

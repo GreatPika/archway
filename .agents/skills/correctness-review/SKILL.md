@@ -36,9 +36,8 @@ inputs to the caller while continuing independent checks.
    the actual runtime/dependency execution model. Decisive conflicts or missing
    product decisions remain unresolved rather than becoming invented requirements.
 2. **Establish coverage.** Inspect the full assigned diff in Changes; inventory
-   every scoped unit in Audit. Read scoped source and files containing scoped
-   declarations in full. Use Serena LSP to trace callers, dependencies and
-   state/resource owners under the
+   every scoped unit in Audit. Use Serena LSP to trace callers, dependencies
+   and state/resource owners under the
    [repository inspection rules](../../rules/repository-inspection.md).
    Check registrations and supported external consumers. Inspect relevant
    project decisions, tests and dependency/runtime documentation to settle

@@ -60,8 +60,7 @@ contradictory inputs; continue checks whose inputs are settled.
    including untracked files, for work outside that inventory. Use Serena LSP
    to trace references and dependencies under the
    [repository inspection rules](../../rules/repository-inspection.md) when
-   identifying affected owners, consumers and interactions. Read scoped source
-   files and files containing scoped declarations in full, plus governing
+   identifying affected owners, consumers and interactions. Read governing
    material and relevant implementation or verification evidence. Record their
    revisions or working-tree states. Adjacent work supplies evidence without
    expanding the assignment; future units are not missing current-unit work.

@@ -73,6 +73,6 @@ Depends On: None
 
 | Check | Scope | Future command or evidence | Pass signal |
 | --- | --- | --- | --- |
-| Finding disposition | {{finding_scope}} | {{finding_evidence}} | {{finding_pass_signal}} |
-| Diff hygiene | Whole change | `git diff --check` | Exit 0 |
-| Lifecycle closure | Active contract and source design | {{lifecycle_evidence}} | {{lifecycle_pass_signal}} |
+| Finding disposition | {{finding_scope}} before acceptance | {{finding_evidence}} | {{finding_pass_signal}} |
+| Diff hygiene | Whole change before handoff | `git diff --check` | Exit 0 |
+| Lifecycle closure | Active contract and source design at closure | {{lifecycle_evidence}} | {{lifecycle_pass_signal}} |

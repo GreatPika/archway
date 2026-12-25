@@ -25,9 +25,8 @@ ask the caller about missing or contradictory inputs. Audit requires a scope.
 ## Review
 
 1. Inventory scoped units. Use Serena to locate declarations and trace references,
-   callers and dependencies. Read scoped source files and files containing scoped
-   functions/classes in full. Inspect relevant project decisions to establish
-   responsibilities and interactions.
+   callers and dependencies. Inspect relevant project decisions to
+   establish responsibilities and interactions.
    Record the revision or working-tree state of source files and supporting
    material as you read them.
    Adjacent code supplies evidence without expanding the assigned scope.

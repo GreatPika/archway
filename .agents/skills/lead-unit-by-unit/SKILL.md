@@ -1,6 +1,6 @@
 ---
 name: lead-unit-by-unit
-description: Use when the user asks to implement an accepted Change Contract. An ordinary accepted plan does not trigger this workflow.
+description: For Lead when the user asks to implement an accepted Change Contract. An ordinary accepted plan does not trigger this workflow.
 ---
 
 # Lead Unit By Unit
@@ -8,9 +8,15 @@ description: Use when the user asks to implement an accepted Change Contract. An
 Lead sets `PLAN_FILE` to the absolute path of the accepted formal Change
 Contract. An ordinary plan or to-do list is insufficient.
 
+Use this skill directly from context until compaction. Limit searches to project sources and documentation.
+Within `.agents/`, open only the paths specified by the current Lead step.
+Delegated agents load their own instructions.
+
 ## Start With A Goal
 
-Before any implementation action, ensure this thread has an active `/goal` for
+For review or status only, return the requested assessment without starting a Goal or advancing the plan.
+
+Before implementation, ensure this thread has an active `/goal` for
 the accepted `PLAN_FILE`. If no Goal exists, create it from this objective. If a
 different unfinished Goal exists, stop and ask the user to resolve it; do not
 replace or reinterpret it. Do not set a token budget unless the user supplied
@@ -33,14 +39,16 @@ evidence, attempted paths, the exact blocker and the decision needed.
 ## Invariants
 
 - Lead enforces the accepted architecture, sets write scopes and coordinates
-  units. The `worker` chooses local implementations and fixes independently.
-- Delegate by repository-local role name. Each agent receives its own role
-  instructions at launch and loads its own skills as needed. Send assignments
-  and handoffs directly in the agent message. Keep them out of the lead chat
+  units and commits. Each `worker` owns local implementation, fixes and unit review.
+- Delegate by repository-local role name. Send assignments and handoffs
+  directly in the agent message. Keep them out of the lead chat
   and out of files, including temporary files.
 - Spawn every `worker` (including recovery), `code_reviewer` and
   `lead_code_reviewer` with `fork_turns="none"`.
-- Retain one `worker` and its id per unit through final repairs.
+- While idle with agents pending, use `wait_agent(timeout_ms=600000)`.
+  Reserve interim agent messages for blockers, decisions and task changes.
+- Retain each unit's `worker` through final repairs. Resume completed agents
+  with `followup_task`. Use `send_message` only while they run.
 - Schedule units from their `Depends On` DAG. Run ready units in parallel only
   when every dependency is committed and their write scopes, generated or
   shared artifacts, changed owners and public surfaces, verification inputs,
@@ -56,8 +64,10 @@ evidence, attempted paths, the exact blocker and the decision needed.
 Handle worker recovery without asking the user for an operational decision. If
 a unit worker is unavailable, resume it when possible. If it is deleted or
 unrecoverable, spawn one replacement `worker` with the current Unit Loop
-assignment, tree state, changed files, verification state, findings, dispositions and
-remaining task. Preserve the approved write scope and architectural decisions.
+assignment, tree state, changed files and remaining task. Pass available
+verification evidence, zones, reviewer IDs, findings and dispositions.
+Preserve the approved write scope and architectural decisions. The replacement
+rechecks only unconfirmed or invalidated results.
 
 ## Evidence And Contract Boundary
 
@@ -66,7 +76,7 @@ to establish code relationships for implementation.
 
 Read the accepted plan and linked design or research before dispatch.
 The `worker` derives verification obligations directly from the contract.
-Lead checks coverage at intake.
+Unit reviewers check evidence completeness and correctness against those obligations.
 
 If evidence invalidates a binding contract assumption, stop affected work
 and identify the conflict by file. An accepted behavior change is not itself
@@ -97,81 +107,17 @@ compatibility, source of truth, implementation scope, or verification beyond the
 affected failure family. If any must change, stop and report the contradiction or
 missing decision.
 
-## Review Zones
-
-Lead applies these rules to unit diffs. `lead_code_reviewer` applies them to
-the entire committed range for final review. Use Serena LSP under the
-[repository inspection rules](../../rules/repository-inspection.md) to trace
-relationships within and across zones.
-
-- Measure the initial diff and each new or reopened zone by added plus deleted
-  lines. For 1–800 lines, use one zone and one reviewer for the entire diff,
-  even across unrelated files, commits or units. Above 800, target 800 per
-  zone, allowing up to 900 for logical boundaries. Split larger files as needed.
-  Cover every changed line once and explicitly assign each cross-zone interaction.
-- Spawn a fresh `code_reviewer` per zone requiring review. Supply the absolute
-  plan path, stage, unit diff or committed range, zone boundary and interactions.
-  Give both size and limit in diff lines (additions + deletions). Include
-  relevant evidence or accessible references, new decisions and prior findings
-  with dispositions.
-- Wait for reviewer completion before accepting coverage or staging changes.
-  Apply any corrections from the stop-hook audit.
-- Record each zone's boundary, revision or working-tree state, result, full or
-  partial coverage, unresolved checks and verified findings, including empty
-  results. Consolidate duplicates with all impacts and zone references.
-  Lead adds dispositions after evaluating findings.
-- Retain unaffected full results and dispositions across reviewer changes.
-  Reopen only incomplete zones, zones with blocking findings and zones
-  affected by changed code, dependencies, decisions or evidence.
-  Advisory or rejected findings alone need no rerun.
-
-## Incomplete Review
-
-Unresolved checks receive no finding disposition. Lead supplies or obtains
-missing evidence or decisions from their owners, then reopens the zone.
-If blocked, report why and withhold the unit commit or contract closure.
-
-## Review Finding Protocol
-
-Lead applies **REQUIRED SUB-SKILL:** receiving-code-review to each new or
-changed finding before deciding or assigning work. Verify shared facts once
-per current state. Reassess decisions when their basis changes. Stop if unavailable.
-
-Lead assigns exactly one disposition to every finding received from unit
-reviewers or the consolidated final report. Link rejected duplicates to the
-original finding.
-
-- `ACCEPTED_BLOCKING`: a confirmed contract, correctness, security,
-  compatibility, reliability, diff-introduced maintainability,
-  required-evidence, or stable-invariant defect;
-- `ACCEPTED_ADVISORY`: a concrete improvement not required for safe completion;
-- `REJECTED`: an unverified report, equivalent valid implementation, style or
-  private-shape preference, speculative hardening, duplicate, unsupported debt,
-  or permanent-artifact request without its required admission evidence.
-
-Never derive blocking status from priority. A permanent-artifact request needs
-a concrete failure mode and the exact admission key or specific missing or
-incorrect admission. Require no admission basis otherwise.
-
-For each `ACCEPTED_BLOCKING` finding, record the requirement, evidence checked,
-technical verdict, owning boundary, rejected local patch when relevant and
-verification to rerun.
-
-Do not implement `ACCEPTED_ADVISORY` or `REJECTED` findings merely to close the
-review. Do not reject a concrete, evidence-backed, durable report solely for
-being outside the contract. Route it through `$change-verification`, deduplicate it, or record it in
-`docs/planning/FOLLOW_UPS.md` without interrupting the unit.
-
 ## Fix Ownership
 
-Workers resolve local failures autonomously. For review blockers and failures
-reaching Lead, serialize affected units before edits. Send each owning `worker`
+Workers resolve local failures autonomously. For issues reaching Lead,
+Lead serializes affected units before edits and sends each owning `worker`
 only its part, with current `PLAN_FILE`, confirmed defect, owning boundary,
 constraints and checks. Never forward raw feedback or silently expand scope.
 
-After each repair, invalidate dependent results and repeat intake for affected
-obligations. During the Unit Loop, apply steps 4–6 separately to repairs
-to committed units. Include those repairs in final review.
+After each repair, invalidate dependent results. During the Unit Loop, workers
+run unit review on repairs to committed units. Lead repeats steps 3–4 for each.
+From final review through closure, Lead labels assignments as final repairs.
+Workers verify these fixes and return them for final review only.
 
 ## Unit Loop
 
@@ -188,45 +134,48 @@ stay unchanged until final closure.
    Implement unit N from PLAN_FILE within WRITE_SCOPE. Do not commit.
    ```
 
-3. At intake, check changed files against scope and reported evidence against
-   the unit's current profile, outcomes, covering Matrix rows and admissions.
-   Return omissions to the same `worker`. For out-of-scope edits, pause
-   affected writers. Lead may authorize that `worker` to remove only its own
-   unintended edits after confirming authorship and preserving others' work.
-   Resolve blockers under `Fix Ownership` or `Bounded Contract Amendment`.
-   Withhold review until intake passes.
-   Leave code review to independent reviewers. Rerun checks yourself only
-   when needed to establish a trustworthy tree.
-4. Freeze the unit's files. Apply `Review Zones` to review the unit's changes
-   against `PLAN_FILE`. Independent units may undergo review in parallel.
-5. Apply `Incomplete Review`, `Review Finding Protocol` and `Fix Ownership`.
-   Repeat steps 4–5 only for incomplete or affected zones.
-6. Commit each unit under repository rules only after verification passes on
-   the latest code, all zones have current full coverage and no blocker remains.
-   Record the unit's first and latest commits. Continue until all units are committed.
+3. The worker coordinates unit reviewers through full coverage. Lead uses
+   the worker's report for acceptance, leaving review procedures to reviewers.
+   Compare changed paths to scope by name. Confirm all
+   reviewers finished, all zones have current full coverage, required checks
+   passed on the current diff, every finding has a disposition and no dispute
+   or blocker remains. Do not repeat unit checks at intake unless repository
+   rules explicitly require a separate run by Lead.
+   Any unresolved check overrides a full coverage claim. Return stale results
+   and gaps to the same `worker`. For out-of-scope edits, pause affected
+   writers. Lead may authorize that worker to remove only its own unintended
+   edits after confirming authorship and preserving others' work.
+   For escalated findings, apply [Review Findings](REVIEW-FINDINGS.md).
+   Resolve escalations under `Fix Ownership` or `Bounded Contract Amendment`.
+4. Once step 3 passes, commit the unit under repository rules. Record its first
+   and latest commits and recompute ready units. Repeat until all are committed.
 
 ## Final Review And Closure
 
-After all units are committed, fix `START_COMMIT` at the first implementation
-commit. Set `END_COMMIT` to the latest unit or repair commit and advance it
-through each subsequent fix commit.
+After all units are committed, resolve the supplied range once to commit hashes
+`BASE` and `END`. If omitted, use the parent of the first implementation commit
+and the latest unit or repair commit. Keep `BASE` fixed. Advance `END` after
+each repair commit.
 
-1. Spawn a fresh `lead_code_reviewer` for each pass. Cover the entire range
-   on the first pass. Supply the current stage and relevant evidence or
-   accessible references. On repeat passes include prior zone results, dispositions,
-   fix commits and new evidence or decisions. Keep these records in the task
-   without a permanent review ledger.
+Zone planning belongs to `lead_code_reviewer`. Lead assesses its report here.
 
-   ```text
-   Review START_COMMIT^..END_COMMIT against PLAN_FILE.
-   Apply Review Zones in .agents/skills/lead-unit-by-unit/SKILL.md.
-   Return verified findings and coverage for every zone.
-   ```
-
-2. Apply `Incomplete Review`, `Review Finding Protocol` and `Fix Ownership`.
-   Commit each verified fix separately.
-3. Repeat steps 1–2 for incomplete or affected zones until all zones have
-   current full coverage, all evidence due at this stage passes and no blocker remains.
+1. If a final report exists, go to step 2. Otherwise call `lead_code_reviewer`
+   using its specified task name, wait timeout and exact template with
+   `BASE..END` (both hashes), absolute `PLAN_FILE`, stage `final` and unit results
+   including required RED (expected vs actual) or direct evidence references.
+   Await the report. Request missing child reports via
+   `followup_task` on the same agent.
+2. Reuse current dispositions in the task. Count only current coverage by
+   child `code_reviewer` agents. Self-review leaves the zone uncovered.
+   For findings needing a decision, apply
+   [Review Findings](REVIEW-FINDINGS.md), including
+   in partial reports. Apply `Fix Ownership` to blockers and commit each
+   verified fix separately. Obtain missing inputs for unresolved checks.
+   If still missing, report the blocker and withhold closure.
+3. Repeat only for missing reports or zones affected by changed code,
+   dependencies, decisions or evidence. Send prior zone results, dispositions,
+   fix commits and new inputs. Proceed only with current full coverage, due
+   checks passed, all findings decided and no disputes or blockers.
 4. Mark the units complete and move the plan from `docs/planning/plans/`
    to `docs/history/plans/` under the same filename. Immediately update
    `PLAN_FILE` to its absolute history path and use it in all further assignments,
@@ -237,7 +186,7 @@ through each subsequent fix commit.
    for the `Verification Gate` and check remaining obligations. Apply
    `Fix Ownership` to failures. Commit verified repairs separately from
    pending closure. Repeat steps 1–3 for zones affected by repairs or new
-   evidence. Redo step 4 only if reopened. Repeat terminal verification after
-   failures or changes. Lead owns lifecycle checks. Bookkeeping alone needs no zone review.
+   evidence. Redo step 4 only if reopened. Rerun only failed checks or checks whose inputs
+   changed. Lead owns lifecycle checks. Bookkeeping alone needs no zone review.
 6. Commit lifecycle closure only with current full review coverage and passing
    terminal verification. Prove each completion clause and mark the Goal complete.

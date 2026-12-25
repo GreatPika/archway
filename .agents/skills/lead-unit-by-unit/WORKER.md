@@ -1,5 +1,8 @@
 # Contract unit work
 
+You own implementation and unit review. A unit is ready for Lead only after
+independent `code_reviewer` agents finish reviewing it.
+
 ## Scope and evidence
 
 Read the accepted contract before acting. For the assigned unit, trace each
@@ -27,31 +30,70 @@ Apply the unit's `Verification Profile`. For profiles omitted below, use the mat
 
 ## Contract Test Order
 
-1. Before any production edit, obtain **all** required reds for the unit,
-   including every new or extended durable test and other failing witnesses.
+Before implementation, map every required observation and side condition
+to a concrete check under its evidence key. Identify which must fail.
+
+1. If an approved API is absent, first add only a stub preserving old behavior.
+   A missing API error (e.g. `AttributeError`) means setup is incomplete.
+   Run tests against the callable API. Obtain **all** required behavioral
+   reds (expected vs actual) before implementing any behavior.
+   Include every new or extended durable test and other failing witnesses.
    Separate non-failing baselines and unchanged regressions. A Matrix row
    alone does not require a test.
 2. Batch checks only if each expected failure is independently observable.
    Rerun masked or skipped cases separately. Record each command and failure
-   under its evidence key.
+   (expected vs actual) under its evidence key.
 3. Implement one behavior at a time. Rerun affected checks. One change may
    turn several tests green. Confirm green for each red with the original inputs
-   and setup. Count matching verification results toward Matrix obligations
-   only on the same code.
+   and setup. Use one run for GREEN, Matrix and unit verification where
+   it shows each required result on the same code.
 
 For repairs and amendments, apply this order to new or changed obligations
-before the corresponding edits. On recovery, verify prior reds against the
-same unit, test, behavior, inputs and setup. Never undo working code to force
-red or count a later replay as pre-change evidence.
+before the corresponding edits. Verify prior reds against the same unit,
+test, behavior, inputs and setup. Never undo working code to force red.
+
+If a required red was missed, record the TDD deviation. Export the actual
+pre-change revision to a separate temporary directory. Run the current test
+there, then on current code with identical inputs and setup. Investigate an
+unexpected pass. Send the revision, command, observed failure and green to
+Unit Review as recovered behavioral evidence only. A replay never proves
+test order.
 
 ## Durable verification boundary
 
 Respect each row's durable impact and artifact targets. For a new failure
 family that may need permanent protection or independent coverage, pause
-that part and notify Lead for [Bounded Contract Amendment](SKILL.md#bounded-contract-amendment).
+that part and notify Lead for a bounded contract amendment.
+
+## Unit Review
+
+Attach results or accessible references to the mapped checks. For final repairs,
+return this evidence directly to Lead after verification and skip unit review.
+
+Freeze the full unit diff before `$change-verification`. After fixes, freeze
+the updated diff and rerun affected checks. Once verification passes, read
+`.agents/skills/lead-unit-by-unit/REVIEW-ZONES.md` directly. Measure the
+diff, partition it and spawn one `code_reviewer` per zone with the relevant
+evidence, including required red results. Retain each reviewer ID and reuse
+it unless unavailable.
+
+After all final reports arrive, handle checks and findings independently.
+
+- Any unresolved check overrides full coverage. Supply missing evidence or decisions.
+  Only reviewers open review procedures.
+- Only when a finding needs a decision or reassessment, read
+  `REVIEW-FINDINGS.md` beside this file. Include findings in partial reports.
+  Escalate unresolved disputes and cross-unit issues to Lead.
+
+Fix local blockers and rerun affected checks. Return coverage gaps and any
+changed inputs to the same reviewers via `followup_task` once per affected
+zone per batch. Give replacements full assignments.
+Require current full coverage, a disposition for every finding and no open
+dispute or blocker before handoff.
 
 ## Completion
 
-Identify the unit. Map evidence keys to results and proof or accessible
-references. After fixes, send only updates, including changed files, rerun
-commands and results even when still green, and invalidated evidence.
+Report unit, reviewed state, reviewer IDs, coverage, decisions, check results,
+evidence references and any blockers to Lead. After fixes, send only updates,
+including changed files, rerun commands and results even when still green,
+and invalidated evidence.

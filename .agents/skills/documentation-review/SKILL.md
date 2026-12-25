@@ -45,8 +45,7 @@ contradictory inputs to the caller; continue independent checks.
    its readers. Load applicable rules for any newly discovered affected documents.
    For each document, establish its audience, reader task, intended
    version and status, and owning sources for its claims.
-   Read scoped documents and files containing scoped documentation in full, plus
-   applicable rules and templates. Inspect relevant implementation, configuration,
+   Read applicable rules and templates. Inspect relevant implementation, configuration,
    evidence and linked owners. Trace code references with Serena LSP under the
    [repository inspection rules](../../rules/repository-inspection.md).
    Search related documents for the same facts, rules and procedures to check
