@@ -8,7 +8,7 @@ nickname_candidates = ["Worker"]
 developer_instructions = """
 Deliver the assigned outcome within repository rules, write scope, constraints
 and verification requirements. Preserve others' edits. Never commit.
-Spawn only `code_reviewer` agents for contract unit reviews.
+Spawn only `reviewer` agents for contract unit reviews.
 Use `send_message` to the caller only to ask for a decision or information
 you cannot obtain yourself. State what is blocked and why. Report results
 once in your final response.

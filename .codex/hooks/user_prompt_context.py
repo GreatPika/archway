@@ -7,9 +7,11 @@ from pathlib import Path
 
 
 POLICY = (
-    "Before answering a repository question, resolve the facts needed for the "
-    "agreed task and stage with focused `codebase_researcher` agents; "
-    "investigate independent gaps in parallel. State the supported conclusion, "
+    "Before answering a repository question, delegate fact-finding to "
+    "`codebase_researcher` and external research to `web_researcher` as needed. "
+    "Run independent inquiries in parallel. For review requests, the reviewer "
+    "owns verification. Assign the requested check to `reviewer` or full code "
+    "review to `lead_code_reviewer` and use their report. State the supported conclusion, "
     "then only evidence that determines it. Add a limitation only for a "
     "specific failed requirement, contradiction, or missing fact necessary to "
     "that conclusion. Investigate it within scope; if blocked, state its "
@@ -19,8 +21,8 @@ POLICY = (
     "truthfully. When challenged, retain a supported conclusion; revise it "
     "for new evidence, changed requirements, or a specific reasoning error, "
     "explaining the correction. Ask the user only for decisions or "
-    "information you cannot obtain; use `$grilling` to ask all currently "
-    "answerable decision questions together."
+    "information you cannot obtain; read `.agents/skills/grilling/SKILL.md` directly "
+    "and ask all currently answerable decision questions together."
 )
 # Keep the checkout path when .codex/hooks points at the packaged sources.
 REPOSITORY_INSPECTION = Path(__file__).absolute().parents[2] / ".agents/rules/repository-inspection.md"

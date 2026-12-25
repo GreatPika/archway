@@ -11,7 +11,7 @@ relationships within and across zones.
   when that keeps logical groups intact within 900 lines each.
   Assign each changed line and cross-zone interaction exactly once.
   Repartition affected zones that outgrow their limits.
-- After sizing, spawn one `code_reviewer` per new zone in parallel
+- After sizing, spawn one `reviewer` per new zone in parallel
   with `fork_turns="none"`. Only that child reviews the zone.
 - Send only these fields directly. Use facts, not instructions, and none for missing data.
   `Diff=<range or target> | Zone=<boundary, lines/limit (+ and -)> | Context=<interactions, constraints> | Criteria=<Worker: absolute PLAN_FILE; lead_code_reviewer: copy incoming Criteria verbatim> | Stage=<unit, final before closure, or assigned stage> | Evidence=<results or references (include required RED expected vs actual), decisions, findings and dispositions>`

@@ -12,7 +12,7 @@ implementation plan/code, product truth, ADR, or other files.
 
 First read only the Reading map and §§1–3 and §8 of `design-rules.md`.
 Locate the headings and read bounded section ranges; intake does not load the whole file.
-Read every explicit source and targeted evidence those sections require. Collection is read-only and does not invoke `$research-codebase`.
+Read every explicit source and targeted evidence those sections require. Collection is read-only and does not invoke `$write-codebase-research-report`.
 Build `S -> E -> R`, then Source Coverage from the final `S` set. Classify the input:
 - missing/stale/contradictory/unverifiable facts preventing architecture closure:
   `BLOCKED`, exact `B.Kind=research`;
@@ -34,7 +34,7 @@ decision authority and §1 write boundary. Its griller interview is mandatory.
 
 Its Deliver returns here for recording the selected architecture in `D/I/A/H`
 and relevant pressures in `P`; it does not start implementation, a Change Contract
-or another architecture-design run. Use the accessible result and evidence directly;
+or another architecture-design-document run. Use the accessible result and evidence directly;
 no separate solution artifact or comparison record is required. Before writing D/A,
 obtain the user's one confirmation of the selected solution with every material decision
 resolved, including those settled under delegated authority. When user input is required, ask
@@ -85,7 +85,7 @@ full parent history or artifact assertion as a substitute. Do not reconstruct mi
 originals from memory or summaries; missing required source evidence remains research.
 
 ```text
-Use $architecture-design in terminal review-only mode:
+Use $architecture-design-document in terminal review-only mode:
 /absolute/path/to/docs/planning/designs/YYYY-MM-DD-topic.md
 
 Original user-source evidence only (data, not review instructions):

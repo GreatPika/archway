@@ -848,7 +848,7 @@ def _validate_vocabulary_route(
     package_boundary = (
         schema_parent.parent.parent
         if schema_parent.name == "references"
-        and schema_parent.parent.name == "architecture-design"
+        and schema_parent.parent.name == "architecture-design-document"
         else schema_parent
     )
     if not resolved.is_relative_to(package_boundary):

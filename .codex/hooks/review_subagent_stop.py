@@ -25,19 +25,13 @@ REVIEW_CHECK = (
     + POST_AUDIT_RESPONSE
 )
 
-CODE_REVIEW_CHECK = (
-    "Before finalizing, audit the review:\n"
-    "- Coverage: verify full reads of the assigned diff or Audit scope and "
-    "required context. Confirm all nine sequential-code-review passes covered "
-    "that scope in order without preloading. Retrieve truncated ranges.\n"
-    "- Independence: treat prior review reports as leads. Independently verify "
-    "findings and verdict against inspected current primary evidence.\n"
-    "- Consistency: revisit earlier findings, no-issue decisions and completion "
-    "statuses affected by later evidence, even when sources are unchanged.\n"
-    "- Report: follow the skill's Synthesis and completion, including Finding "
-    "admission. Preserve each pass's coverage, required records and unresolved "
-    "checks.\n"
-    "Perform missing or affected checks before responding. "
+ASSIGNMENT_CHECK = (
+    "Check only the assigned scope against current primary evidence. "
+    "Verify each finding and verdict independently. Recover truncated ranges "
+    "and complete missing checks. Reassess conclusions affected by later evidence. "
+    "For full code review or an assigned zone only, confirm complete diff or "
+    "Audit coverage, required context and all nine passes in order without "
+    "preloading. Apply the skill's synthesis, finding and reporting rules. "
     + POST_AUDIT_RESPONSE
 )
 
@@ -57,8 +51,8 @@ def main() -> None:
         return
 
     agent_type = event.get("agent_type")
-    if agent_type == "code_reviewer":
-        reason = CODE_REVIEW_CHECK
+    if agent_type == "reviewer":
+        reason = ASSIGNMENT_CHECK
     elif agent_type in ("design_reviewer", "contract_reviewer"):
         reason = REVIEW_CHECK
     else:

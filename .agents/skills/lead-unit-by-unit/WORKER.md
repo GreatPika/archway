@@ -1,7 +1,7 @@
 # Contract unit work
 
 You own implementation and unit review. A unit is ready for Lead only after
-independent `code_reviewer` agents finish reviewing it.
+independent `reviewer` agents finish reviewing it.
 
 ## Scope and evidence
 
@@ -73,7 +73,7 @@ return this evidence directly to Lead after verification and skip unit review.
 Freeze the full unit diff before `$change-verification`. After fixes, freeze
 the updated diff and rerun affected checks. Once verification passes, read
 `.agents/skills/lead-unit-by-unit/REVIEW-ZONES.md` directly. Measure the
-diff, partition it and spawn one `code_reviewer` per zone with the relevant
+diff, partition it and spawn one `reviewer` per zone with the relevant
 evidence, including required red results. Retain each reviewer ID and reuse
 it unless unavailable.
 

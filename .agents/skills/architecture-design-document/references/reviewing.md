@@ -13,7 +13,7 @@ Before lint, require the target to be a direct child of `docs/planning/designs/`
 membership registers it as active. Invalid placement: return only
 INVALID_DESIGN_ARTIFACT findings in the §4 report and stop before semantic audit.
 
-Then run full `python3 .agents/skills/architecture-design/scripts/design_lint.py <artifact>`,
+Then run full `python3 .agents/skills/architecture-design-document/scripts/design_lint.py <artifact>`,
 never --checkpoint. Exit 1: report remaining INVALID_DESIGN_ARTIFACT findings. Exit 2:
 report BLOCKED/NEEDS_RESEARCH with the CLI error; artifact validity is unverified.
 Either failure stops semantics. Never duplicate lint with prose parser. Success: read all of

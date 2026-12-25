@@ -82,7 +82,7 @@ A disposition, overall approval, selected form, broad intent, or decision ID is 
 
 Block unsupported strengthening and extra implementation/verification work when removing it preserves every accepted decision and mandatory constraint. Precedent, convenience, ease of testing, speculative flexibility, and richer specification are insufficient alone.
 
-Do not choose another architecture through this backstop. A current `BLOCKED` architecture-design validation makes the dependent contract non-implementable; otherwise audit only contract-added or strengthened obligations. If repair changes a material architecture axis, return `BLOCKED` and require separate `architecture-design` review rather than inventing replacement decisions.
+Do not choose another architecture through this backstop. A current `BLOCKED` architecture-design validation makes the dependent contract non-implementable; otherwise audit only contract-added or strengthened obligations. If repair changes a material architecture axis, return `BLOCKED` and require separate `architecture-design-document` review rather than inventing replacement decisions.
 
 ## 5. Boundary Closure And Ordering
 

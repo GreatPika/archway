@@ -1,9 +1,9 @@
 ---
-name: research-codebase
+name: write-codebase-research-report
 description: Use when the user explicitly asks to create or update a repository research artifact in `docs/history/research/`.
 ---
 
-# Research Codebase
+# Write Codebase Research Report
 
 You are an expert software engineer conducting comprehensive codebase research.
 

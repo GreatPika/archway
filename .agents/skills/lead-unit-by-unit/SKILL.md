@@ -43,7 +43,7 @@ evidence, attempted paths, the exact blocker and the decision needed.
 - Delegate by repository-local role name. Send assignments and handoffs
   directly in the agent message. Keep them out of the lead chat
   and out of files, including temporary files.
-- Spawn every `worker` (including recovery), `code_reviewer` and
+- Spawn every `worker` (including recovery), `reviewer` and
   `lead_code_reviewer` with `fork_turns="none"`.
 - While idle with agents pending, use `wait_agent(timeout_ms=600000)`.
   Reserve interim agent messages for blockers, decisions and task changes.
@@ -166,7 +166,7 @@ Zone planning belongs to `lead_code_reviewer`. Lead assesses its report here.
    Await the report. Request missing child reports via
    `followup_task` on the same agent.
 2. Reuse current dispositions in the task. Count only current coverage by
-   child `code_reviewer` agents. Self-review leaves the zone uncovered.
+   child `reviewer` agents. Self-review leaves the zone uncovered.
    For findings needing a decision, apply
    [Review Findings](REVIEW-FINDINGS.md), including
    in partial reports. Apply `Fix Ownership` to blockers and commit each

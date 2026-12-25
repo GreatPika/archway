@@ -1,5 +1,5 @@
 name = "codebase_researcher"
-description = "Read-only codebase research specialist that traces existing code paths and reports only factual findings with exact file and line references."
+description = "Explain existing code paths with file and line evidence. Independent checks against requirements belong to reviewer."
 model = "gpt-6-luna"
 model_reasoning_effort = "high"
 sandbox_mode = "read-only"

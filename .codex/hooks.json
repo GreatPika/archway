@@ -57,13 +57,13 @@
         ]
       },
       {
-        "matcher": "^code_reviewer$",
+        "matcher": "^reviewer$",
         "hooks": [
           {
             "type": "command",
             "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/review_subagent_stop.py\"'",
             "timeout": 10,
-            "statusMessage": "Checking code review completeness"
+            "statusMessage": "Checking review completeness"
           }
         ]
       }

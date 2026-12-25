@@ -1,5 +1,5 @@
 ---
-name: architecture-design
+name: architecture-design-document
 description: "Use when the requested outcome requires creating or editing an architecture design artifact. For read-only work, use only when the user's own message contains 'review' or 'ревью' and names the architecture design artifact as the review target."
 ---
 
