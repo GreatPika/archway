@@ -176,12 +176,12 @@
   "hooks_file_created": true,
   "schema": 2,
   "scope": "project",
-  "selected_sha": "56c98b457412f5277dbb6ec37208feaba2e4ff61",
+  "selected_sha": "32277d4ca9ca02c7593883b6bdc4dfcafad3ad93",
   "version": "0.15.0",
   "workflow": {
     "created": false,
     "joined": false,
     "legacy_heading": "ebc71463322554bb0cefde45a791a43e160daeb53e8af1257c9f62b1ab85820f",
-    "sha256": "545340b975458e04f1bcd669132591fa0be930308786c962adfa12afbdb4a57f"
+    "sha256": "c24b5a7995ceb213e80c5461bfd11af7f835e654de6dd407d5d88732ef9e36b2"
   }
 }

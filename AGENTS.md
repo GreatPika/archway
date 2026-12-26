@@ -30,23 +30,19 @@ For CLI help, use `dart run bin/archway.dart --help`.
   and [naming](.agents/rules/naming.md) when writing or reviewing code.
 - Use [Archway](.agents/skills/archway/SKILL.md) for policy edits, file placement, imports,
   dependency changes, refactoring and architecture violations.
-- Use [TDD](.agents/skills/tdd/SKILL.md) when implementing behavior changes.
-  Test decisions, ordering and incomplete evidence.
+- For behavior changes, test decisions, ordering and incomplete evidence.
   Update schemas for shape changes, then [regenerate and verify contracts](contracts/README.md).
 - Apply [testing rules](.agents/rules/testing.md) to tests and support.
-  Use [test review](.agents/skills/test-review/SKILL.md) for test reviews and audits.
 - For diagnostics and suppressions, follow [static analysis](.agents/rules/static-analysis.md).
-- Before reviewing or auditing documentation, including README files, read
-  [documentation review](.agents/skills/documentation-review/SKILL.md).
 - Apply [README rules](.agents/rules/readme.md) to README edits and reviews.
 - After [Explorer](tool/explorer/) edits, run `npm ci --ignore-scripts`, `npm run build` and `npm test` there.
 - See [CI](tool/ci/README.md) for fixtures and installed checks.
 - Follow [GitHub release notes](.agents/rules/releases.md) for drafts, reviews and change links.
-- Before declaring repository changes complete, apply
-  [change verification](.agents/skills/change-verification/SKILL.md).
-  Close implementation work only after acceptance and integration.
+- Close implementation work only after acceptance and integration.
 <!-- pikaskills:start -->
 ## Workflow defaults
+
+Always pass `fork_turns="none"` to `spawn_agent`.
 
 Main agent: explicit solo or delegation requests apply only to that task. Otherwise:
 - For repository questions, from simple lookups to root causes, first spawn `codebase_researcher`. Only it inspects the repository. For external research spawn `web_researcher`.
