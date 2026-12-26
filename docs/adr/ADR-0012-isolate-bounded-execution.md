@@ -1,6 +1,6 @@
 # ADR-0012: Isolate bounded execution
 
-- Status: accepted
+- Status: superseded
 - Date: 2026-12-23
 - Implementation state: implemented
 - Current owners:
@@ -8,7 +8,7 @@
   - lib/src/inspection
   - lib/src/adapters/dart
 - Supersedes: ADR-0011
-- Superseded by: none
+- Superseded by: ADR-0013
 - Retired on: none
 
 ## Context
