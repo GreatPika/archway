@@ -33,7 +33,9 @@ class CompilerChannel {
     final traffic = CompilerTraffic();
     return processes.exchange(
       executable,
-      const {},
+      // Dart's Windows launcher gives an empty block only one terminator.
+      // A fixed locale supplies a valid block without ambient settings.
+      const {'LANG': 'C'},
       const [],
       (channel) async {
         final wire = CompilerWire(
