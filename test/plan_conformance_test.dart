@@ -169,14 +169,36 @@ void main() {
         mainManifestBasename: 'manifest.yaml',
         declarationSections: {'dependencies': true},
         nativeNames: NativeNameAlphabet(
+          allowsScopes: true,
           starters: ['a', 'A'],
-          continuations: ['a', 'A', '0'],
+          continuations: ['a', 'A', '0', '-'],
         ),
         packageNamespace: namespace,
         additionalUseNamespaces: ['sys'],
       );
+      final selector = '$namespace:@a/a';
+      expect(format.admitsUseSpecifier(selector, '$selector/file.src'), isTrue);
+      expect(format.admitsUseSpecifier(selector, selector), isTrue);
+      expect(
+        format.admitsUseSpecifier(selector, '$namespace:@a/aa/file.src'),
+        isFalse,
+      );
+      expect(
+        format.admitsUseSpecifier(selector, '$namespace:@aa/a/file.src'),
+        isFalse,
+      );
       for (final (name, exact, accepted) in [
         ('a', false, true),
+        ('a-a', false, true),
+        ('-a', false, false),
+        ('@a/a-a', true, true),
+        ('@a/a', false, true),
+        ('@/a', false, false),
+        ('@a/', false, false),
+        ('@a/a/a', false, false),
+        ('a/a', false, false),
+        ('@a/..', false, false),
+        ('@a/b', false, false),
         ('b', false, false),
         ('a', true, true),
         ('b', true, false),

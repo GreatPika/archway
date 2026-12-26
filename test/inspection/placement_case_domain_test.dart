@@ -19,6 +19,99 @@ void main() {
     inverseClasses = _runtimeInverseClasses();
   });
 
+  test('scoped placement binds both components across repeated names', () {
+    final alphabet = _scopedAlphabet();
+    final placement = _placementContext(
+      format: _placementFormat(alphabet),
+      template: 'pre{package.name}/copy/{package.name}post',
+    );
+    const path = 'lib/pre@org/my-lib/copy/@org/my-libpost/file.dart';
+    final pending = _pending(placement, alphabet);
+    expect(pending.possible(path, null).single.name, '@org/my-lib');
+    expect(
+      placement.query.possible(const Ownership(path, 'owned', 'a'), 'lib/'),
+      [placement.selected],
+    );
+    for (final other in ['@alt/my-lib', '@org/lib', 'my-lib']) {
+      final conflict = path.replaceFirst('copy/@org/my-lib', 'copy/$other');
+      expect(pending.possible(conflict, null), isEmpty);
+    }
+  });
+
+  test('folded paths distinguish a literal suffix from a scope', () {
+    final alphabet = _scopedAlphabet();
+    final format = _placementFormat(alphabet);
+    final index = PendingFilePlacementIndex(format);
+    final plain = _placementContext(
+      format: format,
+      template: 'pre{package.name}@Org/leaf',
+    );
+    final scoped = _placementContext(
+      format: format,
+      template: 'preUI{package.name}',
+    );
+    index.add(plain.declarations.single);
+    index.add(scoped.declarations.single);
+    final predicate = ForbiddenPathPredicate(
+      exact: 'lib/preui@org/leaf/file.dart',
+    );
+    final matches = index.possible('lib/', predicate, lowercase: true);
+    expect(matches.map((match) => match.row).toSet(), {
+      plain.selected,
+      scoped.selected,
+    });
+  });
+
+  test('partial scope constrains the same package in a special path', () {
+    final alphabet = _scopedAlphabet();
+    final context = _placementContext(
+      format: _placementFormat(alphabet),
+      template: '{package.name}',
+      special: 'pre{package.name}.dart',
+    );
+    final index = _pending(context, alphabet);
+    const path = 'lib/@org/ui/pre@org/ui.dart';
+    final target = ForbiddenPathPredicate(exact: path);
+    expect(
+      index.possible('lib/@org/', null, name: '@org/ui').single.address,
+      path,
+    );
+    expect(index.possible('lib/@alt/', null, name: '@org/ui'), isEmpty);
+    expect(
+      index.possible('lib/@org/', ForbiddenPathPredicate(filenamePrefix: 'ui')),
+      isNotEmpty,
+    );
+    expect(
+      index
+          .possible('lib/', target, lowercase: true)
+          .map((p) => p.address.toLowerCase())
+          .toSet(),
+      {path},
+    );
+    expect(
+      index
+          .possible('lib/@Org/', target, lowercase: true)
+          .map((p) => p.address)
+          .toSet(),
+      {'lib/@Org/uI/pre@Org/uI.dart', 'lib/@Org/ui/pre@Org/ui.dart'},
+    );
+    expect(
+      index.possible(
+        'lib/',
+        ForbiddenPathPredicate(exact: 'lib/@org/ui/pre@bad/ui.dart'),
+        lowercase: true,
+      ),
+      isEmpty,
+    );
+    expect(
+      index.possible(
+        'lib/',
+        ForbiddenPathPredicate(prefix: 'lib/', immediatePrefix: '@org-'),
+      ),
+      isNotEmpty,
+    );
+  });
+
   test('alternate alphabet rules out excluded exact original names', () {
     // This fixture admits only b/B starters and continuations. The lexical
     // endpoint requires a, so unavailable native evidence cannot make it real.
@@ -377,3 +470,12 @@ ProjectFormat _placementFormat(NativeNameAlphabet alphabet) => ProjectFormat(
   packageNamespace: 'unit',
   additionalUseNamespaces: const {},
 );
+
+NativeNameAlphabet _scopedAlphabet() {
+  const letters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  return NativeNameAlphabet(
+    allowsScopes: true,
+    starters: letters.split(''),
+    continuations: '$letters-'.split(''),
+  );
+}

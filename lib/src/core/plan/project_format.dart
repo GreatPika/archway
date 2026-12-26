@@ -8,9 +8,13 @@ final class NativeNameAlphabet {
   final Set<String> starters;
   final Set<String> continuations;
 
+  /// A scoped name has two independently admitted components, @scope/name.
+  final bool allowsScopes;
+
   NativeNameAlphabet({
     required Iterable<String> starters,
     required Iterable<String> continuations,
+    this.allowsScopes = false,
   }) : starters = Set.unmodifiable(starters),
        continuations = Set.unmodifiable(continuations) {
     if (this.starters.isEmpty ||
@@ -27,7 +31,9 @@ final class NativeNameAlphabet {
   }
 
   bool admits(Object? value) =>
-      value is String &&
+      value is String && (admitsComponent(value) || _admitsScopedName(value));
+
+  bool admitsComponent(String value) =>
       value.isNotEmpty &&
       starters.contains(value[0]) &&
       value.split('').skip(1).every(continuations.contains);
@@ -42,6 +48,7 @@ final class NativeNameAlphabet {
   }
 
   static bool _isContinuation(String value) =>
+      value == '-' ||
       _isStarter(value) ||
       value.length == 1 &&
           value.codeUnitAt(0) >= 48 &&
@@ -52,6 +59,53 @@ final class NativeNameAlphabet {
         values.contains(value.toLowerCase()) &&
         values.contains(value.toUpperCase()),
   );
+}
+
+/// A scope ends at a component boundary. Its returned spelling includes
+/// the separator so consumers can apply it directly to a local name.
+extension NativeNamePaths on NativeNameAlphabet {
+  static const _marker = '@';
+
+  bool _admitsScopedName(String value) {
+    if (!allowsScopes || !value.startsWith(_marker)) return false;
+    final parts = value.split('/');
+    return parts.length == 2 &&
+        _isScope(parts.first) &&
+        admitsComponent(parts.last);
+  }
+
+  bool _isScope(String value) => scopeAfter(value, '') != null;
+
+  String? scopeAfter(String segment, String prefix) {
+    final part = trailingScope(segment);
+    return part != null && part.prefix == prefix ? part.scope : null;
+  }
+
+  String uriHead(String path) {
+    final segments = path.split('/');
+    return _isScope(segments.first)
+        ? segments.take(2).join('/')
+        : segments.first;
+  }
+
+  /// A literal template prefix may itself contain the marker.
+  ({String prefix, String scope})? trailingScope(String segment) {
+    if (!allowsScopes || !segment.contains(_marker)) return null;
+    final parts = segment.split(_marker);
+    final component = parts.removeLast();
+    if (!admitsComponent(component)) return null;
+    return (prefix: parts.join(_marker), scope: '$_marker$component/');
+  }
+
+  String? scopeExample(String before, String? wanted) {
+    if (!allowsScopes) return null;
+    final prefix = '$before$_marker';
+    final start = wanted != null && wanted.startsWith(prefix)
+        ? wanted.replaceFirst(prefix, '')
+        : '';
+    final value = start.isEmpty ? starters.first : start;
+    return admitsComponent(value) ? '$_marker$value/' : null;
+  }
 }
 
 /// Selects whether an explicit named URI head constrains a specifier.
@@ -155,7 +209,7 @@ final class ProjectFormat {
     final uri = Uri.tryParse(value);
     return uri != null &&
         !uri.hasAuthority &&
-        '${uri.scheme}:${uri.path.split('/').first}' == selector;
+        '${uri.scheme}:${nativeNames.uriHead(uri.path)}' == selector;
   }
 
   /// An explicit policy dialect binding selects its projected entry grammar.
