@@ -96,6 +96,12 @@ nodes:
     owns: [lib/src/adapters/dart/]
     allows: [execution, inspection, assessment, plan, observations, runtime, io]
     public: [lib/src/adapters/dart/dart_adapter.dart]
+  - id: typescript_adapter
+    parent: adapters
+    responsibility: Authenticate and exchange private TypeScript compiler evidence
+    owns: [lib/src/adapters/typescript/]
+    allows: [runtime]
+    public: [lib/src/adapters/typescript/compiler_channel.dart]
   - id: bootstrap
     responsibility: Create starter files and report conflicts
     contracts:
@@ -150,6 +156,11 @@ external_dependencies:
         package:crypto: {specifiers: {allow: [package:crypto/crypto.dart]}}
         package:path: {specifiers: {allow: [package:path/path.dart]}}
         package:unorm_dart: {specifiers: {allow: [package:unorm_dart/unorm_dart.dart]}}
+    typescript_adapter:
+      allow: [dart:async, dart:convert, dart:io, dart:typed_data, package:crypto, package:path]
+      entrypoints:
+        package:crypto: {specifiers: {allow: [package:crypto/crypto.dart]}}
+        package:path: {specifiers: {allow: [package:path/path.dart]}}
     dart_adapter:
       allow: [dart:async, dart:convert, dart:io, dart:typed_data, package:analyzer, package:crypto, package:package_config, package:path, package:pub_semver, package:unorm_dart, package:yaml]
       entrypoints:
@@ -202,6 +213,8 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:async}]
     except_from:
+      - {path: lib/src/adapters/typescript/compiler_channel.dart}
+      - {path: lib/src/adapters/typescript/compiler_wire.dart}
       - {path: bin/archway.dart}
       - {path: lib/src/bootstrap/bootstrap.dart}
       - {path: lib/src/adapters/dart/dart_adapter.dart}
@@ -226,6 +239,7 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:convert}]
     except_from:
+      - {path: lib/src/adapters/typescript/compiler_wire.dart}
       - {path: lib/src/bootstrap/skill_file.dart}
       - {path: lib/src/cli/cli_output.dart}
       - {path: lib/src/cli/explorer_dictionary.dart}
@@ -248,6 +262,7 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:io}]
     except_from:
+      - {path: lib/src/adapters/typescript/compiler_build.dart}
       - {path: lib/src/bootstrap/skill_file.dart}
       - {path: lib/src/cli/skill.dart}
       - {path: bin/archway.dart}
@@ -278,6 +293,7 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:typed_data}]
     except_from:
+      - {path: lib/src/adapters/typescript/compiler_wire.dart}
       - {path: lib/src/adapters/dart/resources.dart}
       - {path: lib/src/observations/extraction_derivations.dart}
       - {path: lib/src/runtime/runtime_process.dart}
@@ -298,6 +314,7 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:crypto}]
     except_from:
+      - {path: lib/src/adapters/typescript/compiler_build.dart}
       - {path: lib/src/bootstrap/skill_file.dart}
       - {path: lib/src/adapters/dart/dart_adapter.dart}
       - {path: lib/src/adapters/dart/resources.dart}
@@ -312,6 +329,7 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:path}]
     except_from:
+      - {path: lib/src/adapters/typescript/compiler_build.dart}
       - {path: lib/src/bootstrap/bootstrap.dart}
       - {path: lib/src/cli/export_file.dart}
       - {path: lib/src/inspection/corpus.dart}

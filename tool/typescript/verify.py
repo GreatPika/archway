@@ -16,27 +16,50 @@ TARGET = sys.argv.pop(1)
 
 
 def request(value, rejected=False):
-    data = json.dumps(value).encode()
+    identity = {"protocol": PINS["protocol"], "compiler": PINS["revision"],
+                "target": TARGET, "invocation": "build-verification", "project": "none",
+                "phase": "probe", "context": None, "source": None}
+    operation = {"operation": value["kind"]}
+    if "name" in value:
+        operation["name"] = value["name"]
+    data = bytearray()
+    for sequence, (kind, payload) in enumerate((("hello", {}), ("request", operation))):
+        frame = json.dumps(dict(identity, kind=kind, sequence=sequence, payload=payload)).encode()
+        data.extend(struct.pack(">I", len(frame)))
+        data.extend(frame)
     with tempfile.TemporaryDirectory() as directory:
-        # A matching-name decoy must never supply the embedded library.
         Path(directory, "lib.es5.d.ts").write_text("forged project library")
         result = subprocess.run(
-            [str(HELPER)], input=struct.pack(">I", len(data)) + data,
-            capture_output=True, cwd=directory, timeout=15,
+            [str(HELPER)], input=data, capture_output=True, cwd=directory, timeout=15,
             env={"PATH": directory, "SystemRoot": os.environ.get("SystemRoot", "")},
         )
+    frames = []
+    output = result.stdout
+    while output:
+        if len(output) < 4:
+            raise AssertionError("truncated length")
+        size, = struct.unpack(">I", output[:4])
+        if size > 8388608 or len(output) < size + 4:
+            raise AssertionError("invalid frame length")
+        frame = json.loads(output[4:4 + size])
+        for key, expected in identity.items():
+            if frame.get(key) != expected:
+                raise AssertionError("foreign response identity: " + key)
+        if frame.get("sequence") != len(frames):
+            raise AssertionError("response order")
+        frames.append(frame)
+        output = output[size + 4:]
     if rejected:
-        if result.returncode == 0 or result.stdout:
+        if result.returncode == 0 or any(f["kind"] != "ready" for f in frames):
             raise AssertionError("invalid library request was accepted")
         return None
     if result.returncode:
         raise AssertionError(result.stderr.decode())
-    if len(result.stdout) < 4:
-        raise AssertionError("missing response frame")
-    size, = struct.unpack(">I", result.stdout[:4])
-    if size != len(result.stdout) - 4:
-        raise AssertionError("truncated or extra response")
-    return json.loads(result.stdout[4:])
+    if [f["kind"] for f in frames] != ["ready", "result", "terminal"]:
+        raise AssertionError("missing terminal coverage")
+    if frames[-1]["payload"] != {"host_requests": 0, "results": 1, "positions": 0}:
+        raise AssertionError("terminal accounting mismatch")
+    return frames[1]["payload"]
 
 
 class CompilerBuildTest(unittest.TestCase):

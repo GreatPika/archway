@@ -2,13 +2,9 @@
 package main
 
 import (
-	"bytes"
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"runtime"
 	"slices"
@@ -29,38 +25,20 @@ func libraryContent(name string) (string, error) {
 	return content, nil
 }
 
-func exchange(input io.Reader, output io.Writer) error {
-	var size uint32
-	if err := binary.Read(input, binary.BigEndian, &size); err != nil {
-		return err
-	}
-	if size == 0 || size > 8*1024*1024 {
-		return fmt.Errorf("invalid frame length")
-	}
-	data := make([]byte, size)
-	if _, err := io.ReadFull(input, data); err != nil {
-		return err
-	}
-	var request struct {
-		Kind string `json:"kind"`
-		Name string `json:"name"`
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&request); err != nil {
-		return err
-	}
+func compilerVersion() string { return core.Version() }
+
+func compilerResult(operation string, name string) (any, error) {
 	var result any
-	switch request.Kind {
+	switch operation {
 	case "identity":
-		if request.Name != "" {
-			return fmt.Errorf("unexpected library name")
+		if name != "" {
+			return nil, fmt.Errorf("unexpected library name")
 		}
 		libraries := make(map[string]string, len(bundled.LibNames))
 		for _, name := range bundled.LibNames {
 			content, err := libraryContent(name)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			hash := sha256.Sum256([]byte(content))
 			libraries[name] = hex.EncodeToString(hash[:])
@@ -70,26 +48,18 @@ func exchange(input io.Reader, output io.Writer) error {
 			"target":     runtime.GOOS + "-" + runtime.GOARCH,
 			"go_version": runtime.Version(), "libraries": libraries}
 	case "library":
-		if !slices.Contains(bundled.LibNames, request.Name) {
-			return fmt.Errorf("unknown embedded library")
+		if !slices.Contains(bundled.LibNames, name) {
+			return nil, fmt.Errorf("unknown embedded library")
 		}
-		content, err := libraryContent(request.Name)
+		content, err := libraryContent(name)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		result = map[string]string{"content": content}
 	default:
-		return fmt.Errorf("unknown request kind")
+		return nil, fmt.Errorf("unknown request kind")
 	}
-	response, err := json.Marshal(result)
-	if err != nil {
-		return err
-	}
-	if err := binary.Write(output, binary.BigEndian, uint32(len(response))); err != nil {
-		return err
-	}
-	_, err = output.Write(response)
-	return err
+	return result, nil
 }
 
 func main() {
