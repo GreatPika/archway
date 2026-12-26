@@ -34,6 +34,7 @@ type session struct {
 	identity                    envelope
 	readSequence, writeSequence int
 	inputBytes, outputBytes     int
+	hostRequests                int
 }
 
 func decode(data []byte, value any) error {
@@ -135,18 +136,24 @@ func exchange(input io.Reader, output io.Writer) error {
 	var operation struct {
 		Operation string `json:"operation"`
 		Name      string `json:"name,omitempty"`
+		Config    string `json:"config,omitempty"`
 	}
 	if err := decode(request.Payload, &operation); err != nil {
 		return err
 	}
-	result, err := compilerResult(operation.Operation, operation.Name)
+	var result any
+	if operation.Operation == "program" {
+		result, err = compilerProgram(&s, operation.Config)
+	} else {
+		result, err = compilerResult(operation.Operation, operation.Name)
+	}
 	if err != nil {
 		return err
 	}
 	if err := s.write("result", result); err != nil {
 		return err
 	}
-	if err := s.write("terminal", map[string]int{"host_requests": 0, "results": 1, "positions": 0}); err != nil {
+	if err := s.write("terminal", map[string]int{"host_requests": s.hostRequests, "results": 1, "positions": 0}); err != nil {
 		return err
 	}
 	var extra [1]byte

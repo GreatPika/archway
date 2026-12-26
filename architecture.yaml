@@ -100,7 +100,7 @@ nodes:
     parent: adapters
     responsibility: Authenticate and exchange private TypeScript compiler evidence
     owns: [lib/src/adapters/typescript/]
-    allows: [runtime]
+    allows: [runtime, observations, assessment]
     public: [lib/src/adapters/typescript/compiler_channel.dart]
   - id: bootstrap
     responsibility: Create starter files and report conflicts
@@ -239,6 +239,8 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:convert}]
     except_from:
+      - {path: lib/src/adapters/typescript/compiler_host.dart}
+      - {path: lib/src/observations/observed_access.dart}
       - {path: lib/src/adapters/typescript/compiler_wire.dart}
       - {path: lib/src/bootstrap/skill_file.dart}
       - {path: lib/src/cli/cli_output.dart}
@@ -262,6 +264,7 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:io}]
     except_from:
+      - {path: lib/src/observations/observed_access.dart}
       - {path: lib/src/adapters/typescript/compiler_build.dart}
       - {path: lib/src/bootstrap/skill_file.dart}
       - {path: lib/src/cli/skill.dart}
@@ -314,6 +317,7 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:crypto}]
     except_from:
+      - {path: lib/src/observations/observed_access.dart}
       - {path: lib/src/adapters/typescript/compiler_build.dart}
       - {path: lib/src/bootstrap/skill_file.dart}
       - {path: lib/src/adapters/dart/dart_adapter.dart}
@@ -329,6 +333,8 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:path}]
     except_from:
+      - {path: lib/src/adapters/typescript/compiler_host.dart}
+      - {path: lib/src/observations/observed_access.dart}
       - {path: lib/src/adapters/typescript/compiler_build.dart}
       - {path: lib/src/bootstrap/bootstrap.dart}
       - {path: lib/src/cli/export_file.dart}

@@ -5,6 +5,17 @@ import 'dart:typed_data';
 import '../../runtime/runtime_process.dart';
 import 'compiler_identity.dart';
 
+const compilerHostOperations = {
+  'read_file',
+  'file_exists',
+  'directory_exists',
+  'read_directory',
+  'realpath',
+  'kind',
+  'read_link',
+  'case_sensitive',
+};
+
 class CompilerExchange {
   final String invocation, project, phase;
   final String? context, source;
