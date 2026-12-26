@@ -53,7 +53,7 @@ contradictory inputs; continue checks whose inputs are settled.
    pre-existing mirror when the reviewed work consumes, preserves, modifies or
    claims to remove it.
 
-   For a governing PikaSkills Change Contract, read the
+   For a governing pikaskills Change Contract, read the
    [implementation compliance adapter](references/change-contract.md).
 2. **Establish coverage.** Inventory every applicable obligation and verification
    claim within the assigned scope. In Changes, inspect the full assigned diff,

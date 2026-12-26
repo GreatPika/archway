@@ -1,21 +1,21 @@
 {
   "files": {
+    ".agents/rules/architecture-decisions.md": "05dda95036277a5606e25391745c91c3219ea5cf2016dc901985088c43eedb23",
     ".agents/rules/naming.md": "6e9417808858eaa26e5a7e795d9c1d4f408cad732b0d90610388756353534fd3",
-    ".agents/rules/readme.md": "31a2f7397e5ccfc00d994fd35ff66ef25b02722fbdca03d8f4ab203d5cb86170",
     ".agents/rules/repository-inspection.md": "19e825a41e27190de8741370db322dea5cf18acf52a819789b9e85a0a955c3b8",
     ".agents/rules/static-analysis.md": "50f7377b948d1a3549dff0598b0453eeb8767f04ef6c20f0ec14c482a40819dc",
     ".agents/rules/testing.md": "05c5aea6cbf808691cb60389dc50d674250dd965a0a6bae29fbd15be3b8217bb",
     ".agents/scripts/verify_artifacts.py": "17e3f63b64ab9de121b6762161d37b53c466ce097c756a4c2272aada6a1a0286",
-    ".agents/skills/analyzer-suppression-review/NOTICE.md": "3683985ee846c21daf98e1410221f63661a76e1b7eb7ecc9a3fa0f3fbcc1fc02",
+    ".agents/skills/analyzer-suppression-review/NOTICE.md": "4eefb85e7dbb1a669c2c48f3670938dced6927826d6380ac81191fb605009e34",
     ".agents/skills/analyzer-suppression-review/SKILL.md": "2343fe850b5ad0ff4e0ba6d57ff14c197751f6d6d0c0e476fe48e0cb6b203611",
     ".agents/skills/architecture-design-document/SKILL.md": "0efeee371f67e2a88334a6b87b96d2bb5e9c4a49a918f5050f3c2a4c9138b2dd",
     ".agents/skills/architecture-design-document/agents/openai.yaml": "d53e5a934c36764f45470d6a92a67760de88220f70c96a1d03489df8d7a10373",
     ".agents/skills/architecture-design-document/assets/design-artifact-template.md": "0a102ee0dc7277f99c03eade1507802acc7ab101742e8ca2df2de71fe4bfd8d4",
-    ".agents/skills/architecture-design-document/references/authoring.md": "78fe05f8f2dfed7e0598aa2fd9c327cdb7eecf93d4231c7f2bafd933af0ebf7b",
+    ".agents/skills/architecture-design-document/references/authoring.md": "c9106eda24f5c22d704a5a4a7efc1e9caeba9dba5b1a9350817a2adebf0ff5c1",
     ".agents/skills/architecture-design-document/references/design-artifact-schema.json": "ae92d87297dd497cc2e11dc287f8fb262246fb061a6aa0e19205736690b78be9",
-    ".agents/skills/architecture-design-document/references/design-rules.md": "a3a7b2f97a08a2154385bc6b3f8c7db49546d839f4331a78ad535037e7a561aa",
+    ".agents/skills/architecture-design-document/references/design-rules.md": "2ad920f8ed9ed7242a32e91a03e158fcebe34bfa9d797ce894595e5ea3b6f998",
     ".agents/skills/architecture-design-document/references/maintenance.md": "775714fbc9754609a4a86b7c930b1de3d0d45ffae3678f5ce9799ca00c5f4b26",
-    ".agents/skills/architecture-design-document/references/reviewing.md": "2b0a0380ada4641032e85ae3254752b3cea6177c4f9868c4c85dddcaa6c14195",
+    ".agents/skills/architecture-design-document/references/reviewing.md": "336cfe62256e8e03400aa6f6506aa5041166bc2564535ba848be09ba789c501f",
     ".agents/skills/architecture-design-document/scripts/design_lint.py": "774c5fceda85e95eb515dfe4b17690f81af910dd6d4a637ce45ab64aec2a9998",
     ".agents/skills/architecture-design-document/scripts/design_lint_model.py": "066792497c1611a3a2e91effbcf4c12f692723883fc5ae34e10065f2707a1db8",
     ".agents/skills/architecture-design-document/scripts/design_lint_parser.py": "efe5caa4bf48c00a51c2fdc94b8568b59e42dbf9d67bdad66385b2a9c576c17a",
@@ -47,15 +47,15 @@
     ".agents/skills/change-contract/scripts/contract_lint.py": "5ebaafbe1f1ec297508505fa056c850a263d4af8c164c065d54fcedb0c49e672",
     ".agents/skills/change-verification/SKILL.md": "67ec8ed397f5f83e3baddb44f5b89f71831a48f3e511175c3b696c6332797892",
     ".agents/skills/change-verification/agents/openai.yaml": "db0bab8a963d11ad82ab27ec74ccf839e09f41fd7f0cfbc8ae9cc8323b2c5535",
-    ".agents/skills/cohesion-review/NOTICE.md": "2e1a0c3195f443672bd7f01915d041233fdf9aa92a1b92a45c7d305535dd3c9f",
+    ".agents/skills/cohesion-review/NOTICE.md": "3c2f365e74bda40107d8b25cb08d2bc747bd648202136ad5edfa60d4988f81b7",
     ".agents/skills/cohesion-review/SKILL.md": "06687933ac8bc46b94d7241a08334ac4ba660ff1314d3691250a85acd3cdfa90",
-    ".agents/skills/correctness-review/NOTICE.md": "f67f54ba2e500798afab8102d142c80613988e3d657ab061f447f6b52c82f5d2",
+    ".agents/skills/correctness-review/NOTICE.md": "a350282eb0d03b4acd41860235481cc3f501126eb5d1bb4ad667ee6e92c0a215",
     ".agents/skills/correctness-review/SKILL.md": "2d4b2d74d68d03f384f179466c17dc2e148ad530bc9a9dd3650485c784d270cc",
     ".agents/skills/develop-solution/SKILL.md": "323979bd649f7f1394db6da09d68708b76ff4a8a05e8ef1a5056f2b43b5fcbe1",
     ".agents/skills/develop-solution/agents/openai.yaml": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
     ".agents/skills/develop-solution/handoff.md": "ad3ba30354a9068f748deff7910a10ae150bef9506d891593c056f70346dcca3",
-    ".agents/skills/documentation-review/NOTICE.md": "5d9207b2c34f9db56b5c5baaaec063c4c6238dfd73e9026bb2fa25315c611c7d",
-    ".agents/skills/documentation-review/SKILL.md": "05dc7661310c678016355b0d766cc5db194b8614e298f6339d0dd5bec7d1da6a",
+    ".agents/skills/documentation-review/NOTICE.md": "94b66f174251977147e6bb8dcbf386418c5862e06d5a5a0583e79d78a46e6f80",
+    ".agents/skills/documentation-review/SKILL.md": "c83e073cbf014aba5c441832886575de41b9be247dbffd152fc11ff3d83dbe33",
     ".agents/skills/grilling/LICENSE": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
     ".agents/skills/grilling/NOTICE.md": "7a71f232cff12cbf75fe6140d3cb93394d1c5145fc7ca4a178f34cd216fe6f3f",
     ".agents/skills/grilling/SKILL.md": "10ff989e7498b23b5acb49d5048f11dcd906757d2f79c5cdf8a00001381296f2",
@@ -65,19 +65,19 @@
     ".agents/skills/lead-unit-by-unit/SKILL.md": "1a4cc60c8fbd44a28eb82f9adcd3caad0f5f9c483992ce9ac0f9a8d6e66bcdea",
     ".agents/skills/lead-unit-by-unit/WORKER.md": "5b92f18a232a8f08baed063a88da67e59d25e72adfd81b284da3efb602d7d41f",
     ".agents/skills/lead-unit-by-unit/agents/openai.yaml": "4db69993f3aae25dbe2be92a8b93021a2fba19198f82a287fa741d1372976d2a",
-    ".agents/skills/maintainability-review/NOTICE.md": "c251f3a7c549e1c35c1afa282773b754cfcde890426824e85f54f8cf18067519",
+    ".agents/skills/maintainability-review/NOTICE.md": "088102e428aa9cbd2326da03009a2dd199407fa08f07d5ccc518a8bf93f2b34c",
     ".agents/skills/maintainability-review/SKILL.md": "41233be9d88b53faa6a35c5e861806e29f331934eac6678f7f758d1121484f6b",
     ".agents/skills/naming-review/SKILL.md": "394795dc5ae81b48055df8186feeef7ae967ce807648d24f8ed104861f65cb28",
     ".agents/skills/naming-review/agents/openai.yaml": "8619a54e8c098122a7f3881394f84ca89b684366e848233a29ad18b6ec363935",
-    ".agents/skills/performance-review/NOTICE.md": "57e18dde700375314fc3e01b14085f00bbe7055ae1bee428ac319e20fbf70e8c",
+    ".agents/skills/performance-review/NOTICE.md": "4d4c6f42f9c0bb0e0dfec03943c7ea49ede0049bd8ef848db7789cc70af89f78",
     ".agents/skills/performance-review/SKILL.md": "323a2f562e3bb6c0de74d33d5ce41bded7f1b2d3ddc58160cc1930a995275694",
     ".agents/skills/receiving-code-review/LICENSE": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400",
     ".agents/skills/receiving-code-review/NOTICE.md": "b6b1267e2735ba35ada5c02879999b8114f6411e8c3d4837dc919e55e89097ec",
-    ".agents/skills/receiving-code-review/SKILL.md": "fa9fa9648524615dad98237959bdf75efb80bc2e95da407cb7a65aed116bef98",
+    ".agents/skills/receiving-code-review/SKILL.md": "7a2d7fa86373de1b8705ce9297e387d5e36fc1433dee3aea2cc1586011d1050a",
     ".agents/skills/receiving-code-review/agents/openai.yaml": "f5515fdf668d22fffc4fd367f990318b2c1ba1a73d9b3ba5661c40e02deedfbc",
-    ".agents/skills/requirements-review/NOTICE.md": "68314ef3cab3c84bbc73980c43fc46bab4778a5022e3cf59c470dd84fe643cb8",
-    ".agents/skills/requirements-review/SKILL.md": "a7479dc7624a8c843d0d274bce66a469767ea106152214b5a039ef611cad435c",
-    ".agents/skills/requirements-review/references/change-contract.md": "c924c1abca6745ed80727036c162f2b79680df7751412064d0e95ee6631d1a06",
+    ".agents/skills/requirements-review/NOTICE.md": "51514e97e2614b2b63694e5040630276516a238567cd95ebfebc9ccceecd93a1",
+    ".agents/skills/requirements-review/SKILL.md": "310b54df1a549902de11303d43da454fe1e26e9f716ee6e90fce6c76b68e1308",
+    ".agents/skills/requirements-review/references/change-contract.md": "b2068685f7f087693aab04ca120e762528f0e60a43e8d6dc43310b107ee309bf",
     ".agents/skills/sequential-code-review/SKILL.md": "e305aace891c8e991b9cbac9e4c54357dcaf8c59c6465d50f84bfbbcb6eb17f6",
     ".agents/skills/sequential-code-review/agents/openai.yaml": "d61c5200d949f656d8513341258bdc1935ae6e75df3f10828a0f99c1d661c596",
     ".agents/skills/systematic-debugging/LICENSE": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400",
@@ -97,7 +97,7 @@
     ".agents/skills/tdd/tests.md": "518a08faeecc0d048a00bb4d5ebc6c52d69bc9e248144c24c3cc18048bc507e9",
     ".agents/skills/test-review/CAMPAIGN.md": "a7ef0dd02a2c72e03890a94c7f086f99314f2d7c9f7429a34b10fc2c23ea9291",
     ".agents/skills/test-review/LICENSE": "9efd316ecf1c4c60f6fd5d26433142fff2b6794d7d328e9bc6179b29bf9c82a4",
-    ".agents/skills/test-review/NOTICE.md": "f60ae4409fda1ce24badb91789cdb0145d148e0392d430d95f5050cc440e61e5",
+    ".agents/skills/test-review/NOTICE.md": "9c63a1804ed24dc2e59c860570e1cb050d2d1ebf09d79e820051bd99dd92a5fd",
     ".agents/skills/test-review/SKILL.md": "113819fd0d49be487f4c119509133e012439562f3546dc0410d089bdab2ba6f0",
     ".agents/skills/write-codebase-research-report/SKILL.md": "b1f5b2fe3974048127ed5aefb1a7bea77aae2b388ca3dafe5f77d3fe8e615cb0",
     ".agents/skills/write-codebase-research-report/agents/openai.yaml": "9fd6b5ec8d58141662e3838366b96625470423cb534844c4b451c3f54baa6992",
@@ -106,13 +106,13 @@
     ".codex/agents/design_reviewer.toml": "bde23ac988722a3edc9af060fc40427b08d8567dcb5af3d771992f3f9799ff22",
     ".codex/agents/griller.toml": "43be828dc7c44d9838de21fb7af126de69ec33fc7a6b549898b12777391af604",
     ".codex/agents/lead_code_reviewer.toml": "5e73300d2f07ff81d062857d39d69ca158311e5cc1857a8cb81ea71eca5a3a0b",
-    ".codex/agents/reviewer.toml": "3b02b3640affffc8daa1a93ae3db65ce5a5f30bd10c52c619f3312c8cb47bee6",
+    ".codex/agents/reviewer.toml": "324f45d085af0eb993e8740eb41e7edff73b933bc8ab5a449a06db49d8aab64e",
     ".codex/agents/web_researcher.toml": "85dc9c11def16c23ed7df4b6bf977dd0343e6dff11bedca4e37dacfbaa5d5547",
-    ".codex/agents/worker.toml": "c19ee4f9ab2a61676d62438cd4b741f01c63b429726565e7880b4d94618a28a1",
+    ".codex/agents/worker.toml": "0535867ac82f50fca155f4b2418e2187ba2e05b015341029a8ae0a90d0171c99",
     ".codex/hooks/.gitignore": "d454f8d41f875850acf919f7ca10c93716c38ece57800661d8c2ef5e3214bef5",
     ".codex/hooks/compaction_history.py": "ee85347138fa4386e313dfdbc4fcbadb83cbd0a2b26db80182a33f12a21c2913",
     ".codex/hooks/review_subagent_stop.py": "004a5ae0ab9a3d5e7c3d6128e58b968d2c42aafa7c79ed4b8af4a4df38fde430",
-    ".codex/hooks/user_prompt_context.py": "c32809ed255075d8ae8d455598118817b04dbc3ca2135e6e910106919612c4bf"
+    ".codex/hooks/startup_context.py": "2e3ab9cb1a75483ed85a669b8ef4104d8ac6faf5f47e531ef5e8df6ae2ad2189"
   },
   "hooks": {
     "SessionStart": [
@@ -130,7 +130,7 @@
       {
         "hooks": [
           {
-            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/user_prompt_context.py\"'",
+            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/startup_context.py\"'",
             "statusMessage": "Loading session guidance",
             "type": "command"
           }
@@ -141,7 +141,7 @@
       {
         "hooks": [
           {
-            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/user_prompt_context.py\"'",
+            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/startup_context.py\"'",
             "statusMessage": "Loading repository inspection guidance",
             "type": "command"
           }
@@ -176,12 +176,12 @@
   "hooks_file_created": true,
   "schema": 2,
   "scope": "project",
-  "selected_sha": "32277d4ca9ca02c7593883b6bdc4dfcafad3ad93",
-  "version": "0.15.0",
+  "selected_sha": "3877f6cf139a83228e017e9c6782db2fb77abc72",
+  "version": "0.16.0",
   "workflow": {
     "created": false,
     "joined": false,
     "legacy_heading": "ebc71463322554bb0cefde45a791a43e160daeb53e8af1257c9f62b1ab85820f",
-    "sha256": "c24b5a7995ceb213e80c5461bfd11af7f835e654de6dd407d5d88732ef9e36b2"
+    "sha256": "15821eb573314898647eee1197bec287ea5a1ae7860d762f8ae3c33c8e311d5c"
   }
 }

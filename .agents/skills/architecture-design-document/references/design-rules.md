@@ -95,14 +95,19 @@ implementation evidence.
 ## 3. Sources, evidence, requirements, authority
 
 Read every available request/artifact-named source and each surface needed for current
-authority. S records each input identity/locator once; E.Source refers to S, E.Locator
+authority. Record only the smallest set of sources and facts needed to justify or
+verify the design, including exclusions and blockers. Keep jointly necessary sources.
+In S.Use name what would lose support without that source. Reading a file or
+following a procedure alone never warrants a citation.
+
+Record each source once; E.Source refers to S, E.Locator
 only to its internal location, never repeating S.Locator. For stable text, E.Locator is `line N` or `lines N-M` in a code span;
 use separate E rows for disjoint ranges. Path-only evidence is only for schema-listed
 exceptions (new path, generated output, command/configuration surface); S still owns
 the path. Raw search output, long quotations, research logs and private reasoning
 transcripts are not evidence.
 
-Source Coverage preserves every input losslessly by kind, with each schema kind once
+Source Coverage indexes the selected S records by kind, with each schema kind once
 and its exact S set. `other` retains supplied/external inputs outside plan, research,
 prior design, repository source or current request. `none` means unused kind, not evidence.
 
@@ -119,8 +124,8 @@ unless redesign is authorized.
 
 Historical/resolved/deferred/genuinely out-of-scope mentions are not blockers. Each
 intentional exclusion is R.Kind=exclusion carried by selected D.Concerns=out_of_scope,
-with repository evidence or explicit user authority. Never silently omit/narrow a
-named source or accepted decision.
+with repository evidence or explicit user authority. Preserve every explicit
+requirement, accepted decision and required attribution.
 
 Start authority selection at each affected durable value's current owner and direct
 consumers. Copied inventories, exact-parity validators, tests, generated views and other
@@ -256,7 +261,8 @@ Contract requirement carries the future-work prose.
 Every ready selected D targeting durable_impact appears in at least one I.Required by,
 and every D named there targets durable_impact. R-only impacts create no D correspondence.
 ADR transitions agree with I on target/action/durable surface/resulting authority/future
-requirement. Consult current ADR owner; create/supersede/retire only after closing the
+requirement. Apply the [ADR rules](../../../rules/architecture-decisions.md)
+and consult the current ADR owner. Plan creation, replacement or retirement only after closing the
 durable decision. Never infer lifecycle transitions, replace retired rationale silently,
 or conflict with accepted ADR without explicit supersession. Every observable durable
 transition has exact A.Verifies=I-NNN.
@@ -326,7 +332,7 @@ against every S/E/R/P/D/A/I/H/DG/B, derived view, current fact and interface pro
 Confirm all:
 - exactly one evidenced disposition/canonical outcome owner; frontmatter outcome points
   to that R.Kind=outcome under every disposition;
-- every named source, user/accepted upstream decision and exclusion preserved once
+- every required attribution, user/accepted upstream decision and exclusion preserved once
   through typed canonical edges;
 - Impacts equals complete top-level I and Stops complete top-level H; neither owns/
   repeats bodies;

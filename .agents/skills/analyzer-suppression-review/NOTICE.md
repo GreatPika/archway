@@ -21,6 +21,6 @@
 - [SciTools Deviation Register](https://documentation.scitools.com/reports/Deviation_Register.html):
   suppression inventory, justification records and documentation gaps.
 
-The shared [exception policy](../../rules/static-analysis.md) generalizes PikaSkills consumer
+The shared [exception policy](../../rules/static-analysis.md) generalizes pikaskills consumer
 workflows. Evidence-backed justification, review modes, inventory and decision statuses
-are PikaSkills policy; native tools define suppression effects and metric semantics.
+are pikaskills policy; native tools define suppression effects and metric semantics.

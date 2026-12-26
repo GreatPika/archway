@@ -1,6 +1,6 @@
 # Design sources
 
-These original PikaSkills instructions synthesize the following guidance;
+These original pikaskills instructions synthesize the following guidance;
 upstream prompts and formal compliance procedures are not reproduced.
 
 - **Task compliance:** [Superpowers, Task Reviewer Prompt](https://github.com/obra/superpowers/blob/main/skills/subagent-driven-development/task-reviewer-prompt.md),
@@ -17,5 +17,5 @@ upstream prompts and formal compliance procedures are not reproduced.
   gates and mandatory traceability artifacts are not imposed on other projects.
 
 Changes/Audit routing, source authority, completeness statuses and the conditional
-Change Contract adapter are PikaSkills workflow choices. The existing contract
+Change Contract adapter are pikaskills workflow choices. The existing contract
 rulebook retains ownership of its semantics.

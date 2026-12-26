@@ -14,6 +14,6 @@ as stated in the upstream LICENSE: OpenClaw Foundation.
 The local workflow is named `test-review` and separates read-only Changes/Audit
 from explicitly assigned caller-owned pruning. Shared
 [testing rules](../../rules/testing.md) combine its proof-quality guidance with
-PikaSkills' marginal-value policy; admission, retention and retirement use that
+pikaskills' marginal-value policy; admission, retention and retirement use that
 single owner. The campaign retains baseline, keeper and preservation checks
 without imposing a repository-specific branch or landing workflow.

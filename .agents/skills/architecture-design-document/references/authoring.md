@@ -13,7 +13,8 @@ implementation plan/code, product truth, ADR, or other files.
 First read only the Reading map and §§1–3 and §8 of `design-rules.md`.
 Locate the headings and read bounded section ranges; intake does not load the whole file.
 Read every explicit source and targeted evidence those sections require. Collection is read-only and does not invoke `$write-codebase-research-report`.
-Build `S -> E -> R`, then Source Coverage from the final `S` set. Classify the input:
+Select sources under §3 of `design-rules.md` before building `S -> E -> R`.
+Derive Source Coverage from the final `S` set. Classify the input:
 - missing/stale/contradictory/unverifiable facts preventing architecture closure:
   `BLOCKED`, exact `B.Kind=research`;
 - current architecture appears to close the outcome without a new architecture choice:
@@ -133,9 +134,11 @@ canonical owner; reference, never copy, text into other records; reconcile the r
 and the entire `design-rules.md` §10 check, then dispatch a fresh `consistency-only`
 `design_reviewer` with the absolute artifact path, batch diff and admitted findings:
 each finding closed, no new contradiction, duplicate or unmade choice. Repair its
-findings likewise; after its PASS run a full terminal review under §5. After three full
-reviews without fresh PASS, stop editing and report remaining findings and repair
-history; the user decides to continue, restructure or split.
+findings likewise; after its PASS run a full terminal review under §5. Continue
+while admitted findings have a viable repair, regardless of review count.
+If repairs cycle without progress and no distinct authorized repair remains,
+report the unresolved findings and attempted repairs. A stall alone warrants
+neither PASS nor a stored BLOCKED disposition.
 
 Fresh PASS confirms stored `READY_FOR_CONTRACT` or `DESIGN_NOT_REQUIRED`.
 After repairing every ADMIT and discarding every REJECT, if unresolved findings remain

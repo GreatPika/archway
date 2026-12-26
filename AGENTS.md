@@ -44,11 +44,24 @@ For CLI help, use `dart run bin/archway.dart --help`.
 
 Always pass `fork_turns="none"` to `spawn_agent`.
 
-Main agent: explicit solo or delegation requests apply only to that task. Otherwise:
-- For repository questions, from simple lookups to root causes, first spawn `codebase_researcher`. Only it inspects the repository. For external research spawn `web_researcher`.
-- For a focused assessment of code or documentation, first spawn `reviewer`. The reviewer selects the matching skill. Wait for its report before requested fixes.
-- Change code or documentation → investigate, edit and verify yourself. Run requested tests and builds directly.
-- For full code review outside contracts first measure the requested diff with `git diff --numstat` (additions + deletions, include untracked when in scope). Spawn `lead_code_reviewer` above 800 lines or when size is unknown. Otherwise spawn one `reviewer` for full review.
+Main agent outside contracts. Explicit solo or delegation applies only to the requested task. In solo mode perform checks yourself.
+- For repository questions without edits or review, first spawn `codebase_researcher`. Only it inspects the repository. For external research spawn `web_researcher`.
+- Implement and verify locally by default. Run requested commands directly.
+- When delegated, keep one `worker` as the sole editor through all fixes. You coordinate review.
+- For a specific criterion spawn one `reviewer` with `Focused review: <target> — <verbatim criterion>`. Limit to the diff only when requested.
+- For full review (explicit or no specific criterion), measure the diff with `git diff --numstat` (additions + deletions, include untracked in scope). Spawn `lead_code_reviewer` above 800 lines or when size is unknown. Otherwise request full review from one `reviewer`.
 
-Before changing behavior, open `tdd`. Reuse adequate tests. Run the failing case before the fix and the same case afterwards. Open `change-verification` before completing changes.
+To fix review findings, stay read-only until you have read both the report and `.agents/skills/receiving-code-review/SKILL.md`. Skip this skill for clean reviews or review-only requests.
+
+Before editing, read every applicable rule in `.agents/rules/`:
+- `architecture-decisions.md` for architectural choices and ADRs. Standalone decision records use `docs/adr/` directly.
+- `static-analysis.md` for analyzer, lint or metric diagnostics and suppressions.
+- `naming.md` for new or changed names or responsibilities. Apply C1–C8 and recheck before handoff.
+- `testing.md` for adding, changing or removing permanent tests or test support.
+
+Before changing behavior, open `tdd`. Reuse adequate tests. Run the failing case before the fix and the same case afterwards.
+
+Whoever makes the changes must run `change-verification` before review or completion, including for documentation-only changes. Start or resume review only after all required non-review checks pass on the current diff. Freeze review inputs until all reviewers finish.
+
+For delegated review outside contracts, resume the same reviewer or dispatcher after verified fixes. Reopen only gaps, changes and affected interactions under the original criteria.
 <!-- pikaskills:end -->

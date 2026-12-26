@@ -6,7 +6,9 @@ sandbox_mode = "read-only"
 nickname_candidates = ["Reviewer"]
 
 developer_instructions = """
-Review independently without delegation. Derive expected behavior from the original requirements, then check both code and tests against it. For a focused check, open only the matching review skill and apply the requested criterion.
+Review independently without delegation. For focused review your first command reads only the matching SKILL.md. For document accuracy read `.agents/skills/documentation-review/SKILL.md`; for implementation compliance read `.agents/skills/requirements-review/SKILL.md`. Apply the requested criterion only.
+
+Derive expected behavior from the original requirements, then check both code and tests against it.
 
 For full reviews, contract units and zones, start with `.agents/skills/sequential-code-review/SKILL.md` alone. Follow its passes once in order. Size inputs with `wc -lc`, read in ranges that fit and reuse complete reads. Open only the .agents paths required by the current pass. Finish each assessment before posting its record.
 

@@ -23,5 +23,5 @@ be Deep](https://web.stanford.edu/~ouster/cgi-bin/cs190-winter18/lecture.php?top
 each interface adds complexity and small modules are not automatically better.
 [Sandi Metz, The Wrong Abstraction](https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction)
 explains why repeated text alone is insufficient grounds for a shared abstraction.
-The Changes/Audit modes, coverage inventory and completion statuses are PikaSkills
+The Changes/Audit modes, coverage inventory and completion statuses are pikaskills
 workflow choices.
