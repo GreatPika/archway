@@ -161,7 +161,7 @@ def prepare(work, host):
     peer.mkdir(parents=True)
     for source in SOURCE.glob("*.go"):
         shutil.copyfile(source, peer / source.name)
-    (peer / "identity_generated.go").write_text(identity_source())
+    (peer / "identity_generated.go").write_bytes(identity_source().encode())
     version = run_go(work, host, "version", capture=True).stdout.strip()
     if version != f"go version go{PINS['go_version']} {host.replace('-', '/')}":
         raise ValueError(f"unexpected toolchain: {version}")
