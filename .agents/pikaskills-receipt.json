@@ -111,7 +111,7 @@
     ".codex/agents/worker.toml": "0535867ac82f50fca155f4b2418e2187ba2e05b015341029a8ae0a90d0171c99",
     ".codex/hooks/.gitignore": "d454f8d41f875850acf919f7ca10c93716c38ece57800661d8c2ef5e3214bef5",
     ".codex/hooks/compaction_history.py": "ee85347138fa4386e313dfdbc4fcbadb83cbd0a2b26db80182a33f12a21c2913",
-    ".codex/hooks/review_subagent_stop.py": "004a5ae0ab9a3d5e7c3d6128e58b968d2c42aafa7c79ed4b8af4a4df38fde430",
+    ".codex/hooks/review_subagent_stop.py": "189b81a91a357b90e58b6f109f4cfe65ccb4fe0392b1f14589bee119e4dba2e9",
     ".codex/hooks/startup_context.py": "2e3ab9cb1a75483ed85a669b8ef4104d8ac6faf5f47e531ef5e8df6ae2ad2189"
   },
   "hooks": {
@@ -176,8 +176,8 @@
   "hooks_file_created": true,
   "schema": 2,
   "scope": "project",
-  "selected_sha": "3877f6cf139a83228e017e9c6782db2fb77abc72",
-  "version": "0.16.0",
+  "selected_sha": "eca5b84deb6e53692a7f2b2201843ebccf579270",
+  "version": "0.16.1",
   "workflow": {
     "created": false,
     "joined": false,
