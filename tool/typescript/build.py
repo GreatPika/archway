@@ -102,6 +102,14 @@ def identity_source():
             f"const protocolVersion = {PINS['protocol']}\n")
 
 
+def dart_identity_source():
+    return ("// Generated from tool/typescript/pins.json; DO NOT EDIT.\n" +
+            "// Regenerate: python3 tool/typescript/generate_identity.py\n" +
+            f"const compilerRevision = '{PINS['revision']}';\n" +
+            f"const compilerProtocol = {PINS['protocol']};\n" +
+            f"const compilerVersion = '{PINS['compiler_version']}';\n")
+
+
 def authenticate_peer(work):
     expected = {p.name: p.read_bytes() for p in SOURCE.glob("*.go")}
     expected["identity_generated.go"] = identity_source().encode()
@@ -174,6 +182,9 @@ def main():
     parser.add_argument("--target", choices=PINS["toolchains"])
     args = parser.parse_args()
     work = args.work.resolve()
+    binding = ROOT / "lib/src/adapters/typescript/compiler_identity.dart"
+    if binding.read_text() != dart_identity_source():
+        raise ValueError("stale Dart compiler identity; run generate_identity.py")
     if not args.work.is_absolute() or work == ROOT or ROOT in work.parents:
         parser.error("--work must be absolute and outside the repository")
     host = {"Darwin": "darwin", "Linux": "linux", "Windows": "windows"}[platform.system()]

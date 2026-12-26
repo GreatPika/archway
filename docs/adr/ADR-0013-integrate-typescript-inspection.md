@@ -13,6 +13,7 @@
   - lib/src/observations
   - lib/src/runtime
   - lib/src/adapters/dart
+  - lib/src/adapters/typescript
   - tool/typescript
 - Supersedes: ADR-0012
 - Superseded by: none

@@ -6,9 +6,9 @@ import sys
 
 
 POST_AUDIT_RESPONSE = (
-    "If the recipient has the previous report, reply in one line when it is "
-    "unchanged or give only corrections. Otherwise, or on request, return the "
-    "full report."
+    "The caller needs a self-contained final answer in the assigned format. "
+    "Include each finding with evidence and any unchecked items, even if unchanged. "
+    "For a clean review, give only the required verdict and coverage."
 )
 
 REVIEW_CHECK = (

@@ -23,6 +23,287 @@ import 'support/dart_fixture.dart' show dartFixture, dartPolicy, layeredPolicy;
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   test(
+    'duplex exchange flushes replies while both output pipes drain',
+    () async {
+      final temporary = Directory.systemTemp.createTempSync('archway-duplex-');
+      addTearDown(() => temporary.deleteSync(recursive: true));
+      final marker = File('${temporary.path}/child');
+      final runtime = RuntimeProcesses(null, null);
+      final seen = <int>[];
+      final result = await runtime.exchange(
+        Platform.resolvedExecutable,
+        runtime.environment,
+        [
+          File('test/support/runtime/duplex_child.dart').absolute.path,
+          'exchange',
+          marker.path,
+        ],
+        (channel) async {
+          // Both pipes fill before the child reads stdin. Runtime must drain
+          // stdout independently while this flushed write is still pending.
+          await channel.write(List.filled(262144, 9));
+          while (seen.length < 262146) {
+            final bytes = await channel.read();
+            if (bytes == null) throw StateError('Missing flushed reply');
+            seen.addAll(bytes);
+          }
+          return 'communicated';
+        },
+        timeout: const Duration(seconds: 5),
+        stdinLimit: 262144,
+        stdoutLimit: 262147,
+        stderrLimit: 32768,
+      );
+      expect(result, 'communicated');
+      expect(seen.take(262144), everyElement(11));
+      expect(seen.skip(262144), [12, 13]);
+      expect(marker.readAsLinesSync().last, 'closed:262144');
+    },
+  );
+  test(
+    'duplex cancellation retires pending callbacks and reaps the real child',
+    () async {
+      final temporary = Directory.systemTemp.createTempSync(
+        'archway-duplex-cancel-',
+      );
+      addTearDown(() => temporary.deleteSync(recursive: true));
+      final marker = File('${temporary.path}/child');
+      final cancelled = Completer<void>();
+      final release = Completer<void>();
+      final late = Completer<Object>();
+      final runtime = RuntimeProcesses(null, cancelled.future);
+      await expectLater(
+        runtime.exchange(
+          Platform.resolvedExecutable,
+          runtime.environment,
+          [
+            File('test/support/runtime/duplex_child.dart').absolute.path,
+            'wait',
+            marker.path,
+          ],
+          (channel) async {
+            expect(await channel.read(), [21]);
+            cancelled.complete();
+            Timer(const Duration(milliseconds: 50), release.complete);
+            await release.future;
+            try {
+              await channel.write([99]);
+              late.complete('late write accepted');
+            } on Object catch (error) {
+              late.complete(error);
+            }
+          },
+          timeout: const Duration(seconds: 5),
+          stdinLimit: 100,
+          stdoutLimit: 100,
+          stderrLimit: 100,
+        ),
+        throwsA(
+          isA<RuntimeFailure>().having(
+            (e) => e.safeMessage,
+            'cancellation',
+            contains('cancelled'),
+          ),
+        ),
+      );
+      expect(
+        await late.future,
+        isA<StateError>().having(
+          (e) => e.message,
+          'retired channel',
+          'Runtime channel is retired.',
+        ),
+      );
+      expect(marker.readAsLinesSync(), hasLength(1));
+      final childPid = int.parse(marker.readAsLinesSync().first);
+      expect(Process.killPid(childPid, ProcessSignal.sigterm), false);
+    },
+  );
+  test(
+    'duplex input overflow is refused before bytes reach the child',
+    () async {
+      final temporary = Directory.systemTemp.createTempSync(
+        'archway-duplex-limit-',
+      );
+      addTearDown(() => temporary.deleteSync(recursive: true));
+      final marker = File('${temporary.path}/child');
+      final runtime = RuntimeProcesses(null, null);
+      await expectLater(
+        runtime.exchange(
+          Platform.resolvedExecutable,
+          runtime.environment,
+          [
+            File('test/support/runtime/duplex_child.dart').absolute.path,
+            'wait',
+            marker.path,
+          ],
+          (channel) async {
+            expect(await channel.read(), [21]);
+            await channel.write([1, 2]);
+          },
+          timeout: const Duration(seconds: 5),
+          stdinLimit: 1,
+          stdoutLimit: 100,
+          stderrLimit: 100,
+        ),
+        throwsA(
+          isA<RuntimeFailure>().having(
+            (e) => e.limitCode,
+            'input budget',
+            'RUNTIME_INPUT_LIMIT_EXCEEDED',
+          ),
+        ),
+      );
+      expect(marker.readAsLinesSync(), hasLength(1));
+      expect(
+        Process.killPid(
+          int.parse(marker.readAsLinesSync().first),
+          ProcessSignal.sigterm,
+        ),
+        false,
+      );
+    },
+  );
+  test(
+    'duplex rejection prevents reentry and permits recovery after reaping',
+    () async {
+      final temporary = Directory.systemTemp.createTempSync(
+        'archway-duplex-reject-',
+      );
+      addTearDown(() => temporary.deleteSync(recursive: true));
+      var launches = 0;
+      final runtime = RuntimeProcesses((
+        executable,
+        arguments, {
+        required workingDirectory,
+        required environment,
+      }) {
+        launches++;
+        return Process.start(
+          executable,
+          arguments,
+          workingDirectory: workingDirectory,
+          environment: environment,
+          includeParentEnvironment: false,
+        );
+      }, null);
+      final marker = File('${temporary.path}/child');
+      final failure = StateError('rejected callback');
+      Future<void> emptyExchange() => runtime.exchange(
+        Platform.resolvedExecutable,
+        runtime.environment,
+        [
+          File('test/support/runtime/duplex_child.dart').absolute.path,
+          'empty',
+          marker.path,
+        ],
+        (channel) => channel.closeInput(),
+        timeout: const Duration(seconds: 5),
+        stdinLimit: 100,
+        stdoutLimit: 100,
+        stderrLimit: 100,
+      );
+      await expectLater(
+        runtime.exchange(
+          Platform.resolvedExecutable,
+          runtime.environment,
+          [
+            File('test/support/runtime/duplex_child.dart').absolute.path,
+            'wait',
+            marker.path,
+          ],
+          (channel) async {
+            expect(await channel.read(), [21]);
+            await expectLater(
+              emptyExchange(),
+              throwsA(
+                isA<RuntimeFailure>().having(
+                  (e) => e.safeMessage,
+                  'reentry',
+                  contains('already active'),
+                ),
+              ),
+            );
+            throw failure;
+          },
+          timeout: const Duration(seconds: 5),
+          stdinLimit: 100,
+          stdoutLimit: 100,
+          stderrLimit: 100,
+        ),
+        throwsA(
+          isA<RuntimeFailure>().having(
+            (e) => e.toString(),
+            'original rejection',
+            failure.toString(),
+          ),
+        ),
+      );
+      expect(launches, 1);
+      expect(
+        Process.killPid(
+          int.parse(marker.readAsLinesSync().first),
+          ProcessSignal.sigterm,
+        ),
+        false,
+      );
+      await emptyExchange();
+      expect(launches, 2);
+    },
+  );
+  test('duplex result waits for exit and both EOFs in either order', () async {
+    for (final exitFirst in [true, false]) {
+      final child = _ProcessFault();
+      final runtime = RuntimeProcesses(
+        (
+          executable,
+          arguments, {
+          required workingDirectory,
+          required environment,
+        }) async => child,
+        null,
+      );
+      var finished = false;
+      final result = runtime
+          .exchange(
+            Platform.resolvedExecutable,
+            const {},
+            const [],
+            (channel) async => 42,
+            timeout: const Duration(seconds: 5),
+            stdinLimit: 100,
+            stdoutLimit: 100,
+            stderrLimit: 100,
+          )
+          .then((value) {
+            finished = true;
+            return value;
+          });
+      await Future<void>.delayed(Duration.zero);
+      if (exitFirst) {
+        child.exited.complete(0);
+      } else {
+        await child.output.close();
+      }
+      await Future<void>.delayed(Duration.zero);
+      expect(finished, false);
+      if (exitFirst) {
+        await child.output.close();
+      } else {
+        await child.errors.close();
+      }
+      await Future<void>.delayed(Duration.zero);
+      expect(finished, false);
+      if (exitFirst) {
+        await child.errors.close();
+      } else {
+        child.exited.complete(0);
+      }
+      expect(await result, 42);
+      expect(child.killed, false);
+    }
+  });
+  test(
     'delivered runtime cancellation retains operation without launching',
     () async {
       final cancelled = Completer<void>();
