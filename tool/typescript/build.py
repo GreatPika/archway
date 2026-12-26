@@ -188,6 +188,8 @@ def main():
     authenticate_module(work)
     authenticate_toolchain(work, host)
     authenticate_peer(work)
+    if args.stage in ("build", "static", "test"):
+        run_go(work, host, "mod", "verify")
     output = work / "out" / target
     output.mkdir(parents=True, exist_ok=True)
     helper = output / ("archway-typescript" + (".exe" if target.startswith("windows-") else ""))

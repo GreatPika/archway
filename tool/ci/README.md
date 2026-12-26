@@ -21,6 +21,7 @@ the pinned toolchain, never the ambient Go installation or workspace.
 ```sh
 python3 tool/typescript/build.py prepare --work /absolute/compiler-build
 python3 tool/typescript/build.py dependencies --work /absolute/compiler-build
+python3 tool/typescript/test_build.py --work /absolute/compiler-build
 python3 tool/typescript/build.py build --work /absolute/compiler-build
 python3 tool/typescript/build.py static --work /absolute/compiler-build
 python3 tool/typescript/build.py test --work /absolute/compiler-build
