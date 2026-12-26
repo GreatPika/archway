@@ -399,29 +399,44 @@ void main() {
     },
   );
 
-  test(
-    'directory responses stop native enumeration at their producer budget',
-    () async {
-      var yielded = 0;
-      final response = await IOOverrides.runZoned(
-        () => lookup('read_directory', '/project'),
-        createDirectory: (path) => _LargeDirectory(path, () {
-          yielded++;
-        }),
-        fseGetTypeSync: (path, follow) {
-          if (path.startsWith('${root.path}/entry')) {
-            return FileSystemEntityType.file;
-          }
-          return Zone.root.run(
-            () => FileSystemEntity.typeSync(path, followLinks: follow),
-          );
-        },
-      );
-      expect(response, {'status': 'refused'});
-      expect(yielded, lessThan(100000));
-      expect(host.refusals.single.reason, contains('response limit'));
-    },
-  );
+  test('directory responses stop native enumeration at their producer budget', () async {
+    var yielded = 0;
+    Future<Map<String, Object?>> listing(int entryCount) =>
+        IOOverrides.runZoned(
+          () => lookup('read_directory', '/project'),
+          createDirectory: (path) => _LargeDirectory(path, () {
+            yielded++;
+          }, entryCount: entryCount),
+          fseGetTypeSync: (path, follow) {
+            if (p.equals(p.dirname(path), root.path) &&
+                p.basename(path).startsWith('entry')) {
+              return FileSystemEntityType.file;
+            }
+            return Zone.root.run(
+              () => FileSystemEntity.typeSync(path, followLinks: follow),
+            );
+          },
+        );
+    expect(await listing(2), {
+      'status': 'ok',
+      'entries': [
+        {'name': 'entry000000${'x' * 220}', 'kind': 'file', 'link': false},
+        {'name': 'entry000001${'x' * 220}', 'kind': 'file', 'link': false},
+      ],
+    });
+    expect(yielded, 2);
+    expect(host.refusals, isEmpty);
+    host.release();
+    host = CompilerHost(root.path, 'app');
+    yielded = 0;
+    final response = await listing(100000);
+    expect(response, {'status': 'refused'});
+    // Each ASCII entry is 269 encoded bytes; the array also has two brackets
+    // and one comma between entries. The next yielded entry is the first excess
+    // over the contract's 8 MiB producer ceiling, and must never be retained.
+    expect(yielded, 31069);
+    expect(host.refusals.single.reason, contains('response limit'));
+  });
 
   test('missing intermediate directories are absence and their original route is replayed', () async {
     expect(await lookup('read_file', '/project/missing/child.ts'), {
@@ -628,13 +643,14 @@ class _LargeDirectory implements Directory {
   @override
   final String path;
   final void Function() onEntry;
-  _LargeDirectory(this.path, this.onEntry);
+  final int entryCount;
+  _LargeDirectory(this.path, this.onEntry, {required this.entryCount});
   @override
   Stream<FileSystemEntity> list({
     bool recursive = false,
     bool followLinks = true,
   }) async* {
-    for (var index = 0; index < 100000; index++) {
+    for (var index = 0; index < entryCount; index++) {
       onEntry();
       yield File(
         p.join(path, 'entry${index.toString().padLeft(6, '0')}${'x' * 220}'),
