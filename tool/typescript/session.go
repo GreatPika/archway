@@ -34,7 +34,7 @@ type session struct {
 	identity                    envelope
 	readSequence, writeSequence int
 	inputBytes, outputBytes     int
-	hostRequests                int
+	hostRequests, positions     int
 }
 
 func decode(data []byte, value any) error {
@@ -145,7 +145,12 @@ func exchange(input io.Reader, output io.Writer) error {
 	if operation.Operation == "config" {
 		result, err = compilerConfig(&s, operation.Config)
 	} else if operation.Operation == "program" {
-		result, err = compilerProgram(&s, operation.Config)
+		result, err = compilerProgram(&s, operation.Config, "")
+	} else if operation.Operation == "occurrences" {
+		if s.identity.Phase != "acquisition" || s.identity.Context == nil || s.identity.Source == nil || *s.identity.Source != operation.Name || !virtualPath(operation.Name) {
+			return fmt.Errorf("invalid occurrence request identity")
+		}
+		result, err = compilerProgram(&s, operation.Config, operation.Name)
 	} else {
 		result, err = compilerResult(operation.Operation, operation.Name)
 	}
@@ -155,7 +160,7 @@ func exchange(input io.Reader, output io.Writer) error {
 	if err := s.write("result", result); err != nil {
 		return err
 	}
-	if err := s.write("terminal", map[string]int{"host_requests": s.hostRequests, "results": 1, "positions": 0}); err != nil {
+	if err := s.write("terminal", map[string]int{"host_requests": s.hostRequests, "results": 1, "positions": s.positions}); err != nil {
 		return err
 	}
 	var extra [1]byte
