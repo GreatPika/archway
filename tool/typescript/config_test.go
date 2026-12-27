@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -187,7 +188,16 @@ func TestConfigFailuresRetainOriginalRoutesAndIndependentMembership(t *testing.T
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Kind == test.kind && len(diagnostic.Route) >= 2 && diagnostic.Route[0] == "/project/tsconfig.json" && diagnostic.Route[1] == "/project/child.json" {
 					found = true
+					if test.name == "extends-cycle" {
+						expected := []string{"/project/tsconfig.json", "/project/child.json", "/project/base.json", "/project/child.json"}
+						if diagnostic.Code != 18000 || !reflect.DeepEqual(diagnostic.Route, expected) {
+							t.Errorf("expected native cycle 18000 with full route %v, got %+v", expected, diagnostic)
+						}
+					}
 				}
+			}
+			if test.name == "extends-cycle" && !slices.Contains(result.Routes, configRoute{From: "/project/base.json", To: "/project/child.json", Kind: "extends"}) {
+				t.Errorf("missing closing extends edge: %+v", result.Routes)
 			}
 			if !found {
 				t.Fatalf("expected %s with original include route, got %+v", test.kind, result.Diagnostics)

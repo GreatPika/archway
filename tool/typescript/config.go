@@ -82,13 +82,20 @@ func (d *configDiscovery) visit(name tspath.RootedFilePath, route []string) erro
 	}
 	d.visited[key], d.active[canonicalKey] = true, true
 	defer delete(d.active, canonicalKey)
-	trace := &extendsTrace{result: d.result, from: name.AsString()}
-	config, diagnostics := tsoptions.GetParsedCommandLineOfConfigFile(name, nil, nil, parseHost{d.fs}, trace)
-	d.diagnostics(name.AsString(), route, diagnostics)
+	trace := &extendsTrace{FS: d.fs, prefix: route,
+		frames: []configReadFrame{{name: name, key: key}}, active: map[tspath.PathKey]int{key: 0},
+		cycles: map[string]*configCycle{}}
+	config, diagnostics := tsoptions.GetParsedCommandLineOfConfigFile(name, nil, nil, parseHost{trace}, trace)
+	d.diagnostics(name.AsString(), route, diagnostics, trace)
 	if config == nil {
 		return nil
 	}
-	d.diagnostics(name.AsString(), route, config.GetConfigFileParsingDiagnostics())
+	d.diagnostics(name.AsString(), route, config.GetConfigFileParsingDiagnostics(), trace)
+	for _, event := range trace.events {
+		if event.cycle == nil || event.cycle.confirmed {
+			d.result.Routes = append(d.result.Routes, event.edge)
+		}
+	}
 	effective := tsoptions.ConvertToTSConfig(config, name)
 	digest, err := effectiveOptionsDigest(config)
 	if err != nil {
@@ -132,18 +139,63 @@ func (d *configDiscovery) visit(name tspath.RootedFilePath, route []string) erro
 	return nil
 }
 
-// This native callback observes include edges without caching compiler inputs.
-// Re-enter the native parser so nested and repeated includes keep their origin.
+// Native parsing bypasses the extended-config callback when closing a cycle.
+// Observe that read on the same FS, but publish it only when the native cycle
+// diagnostic confirms its exact chain. No diagnostic message is split or parsed.
 type extendsTrace struct {
-	result *configExpansion
-	from   string
+	vfs.FS
+	prefix []string
+	frames []configReadFrame
+	// Push/pop keeps this index aligned with frames for constant-time read lookup.
+	active map[tspath.PathKey]int
+	cycles map[string]*configCycle
+	events []configIncludeEvent
+}
+
+type configReadFrame struct {
+	name tspath.RootedFilePath
+	key  tspath.PathKey
+	read bool
+}
+
+type configCycle struct {
+	route     []string
+	confirmed bool
+}
+
+type configIncludeEvent struct {
+	edge  configRoute
+	cycle *configCycle
+}
+
+func (t *extendsTrace) ReadFile(name tspath.RootedFilePath) (string, bool) {
+	key := t.FS.CaseSensitivity().PathKey(name.AsPath())
+	if index, active := t.active[key]; active {
+		if index == len(t.frames)-1 && !t.frames[index].read {
+			t.frames[index].read = true
+		} else {
+			keys := make([]string, 0, len(t.frames)-index+1)
+			for _, frame := range t.frames[index:] {
+				keys = append(keys, frame.key.AsString())
+			}
+			keys = append(keys, key.AsString())
+			cycle := &configCycle{route: slices.Clone(t.prefix)}
+			for _, frame := range t.frames[1:] {
+				cycle.route = append(cycle.route, frame.name.AsString())
+			}
+			cycle.route = append(cycle.route, name.AsString())
+			t.cycles[strings.Join(keys, " -> ")] = cycle
+			t.events = append(t.events, configIncludeEvent{edge: configRoute{From: t.frames[len(t.frames)-1].name.AsString(), To: name.AsString(), Kind: "extends"}, cycle: cycle})
+		}
+	}
+	return t.FS.ReadFile(name)
 }
 
 func (t *extendsTrace) GetExtendedConfig(name tspath.RootedFilePath, key tspath.PathKey, stack []tspath.PathKey, fs vfs.FS) *tsoptions.ExtendedConfigCacheEntry {
-	t.result.Routes = append(t.result.Routes, configRoute{From: t.from, To: name.AsString(), Kind: "extends"})
-	previous := t.from
-	t.from = name.AsString()
-	defer func() { t.from = previous }()
+	t.events = append(t.events, configIncludeEvent{edge: configRoute{From: t.frames[len(t.frames)-1].name.AsString(), To: name.AsString(), Kind: "extends"}})
+	t.active[key] = len(t.frames)
+	t.frames = append(t.frames, configReadFrame{name: name, key: key})
+	defer func() { delete(t.active, key); t.frames = t.frames[:len(t.frames)-1] }()
 	return tsoptions.ParseExtendedConfig(name, key, stack, fs, t)
 }
 
@@ -151,14 +203,22 @@ func (d *configDiscovery) issue(kind, config string, route []string, file string
 	d.result.Diagnostics = append(d.result.Diagnostics, configDiagnostic{Kind: kind, Config: config, Route: slices.Clone(route), File: file})
 }
 
-func (d *configDiscovery) diagnostics(config string, route []string, diagnostics []*ast.Diagnostic) {
+func (d *configDiscovery) diagnostics(config string, route []string, diagnostics []*ast.Diagnostic, trace *extendsTrace) {
 	for _, diagnostic := range diagnostics {
 		file := config
 		if diagnostic.File() != nil {
 			file = diagnostic.File().FileName().AsString()
 		}
+		includeRoute := route
+		// 18000 is the pinned parser's circular-configuration diagnostic.
+		if diagnostic.Code() == 18000 && len(diagnostic.MessageArgs()) == 1 {
+			if cycle := trace.cycles[diagnostic.MessageArgs()[0]]; cycle != nil {
+				cycle.confirmed = true
+				includeRoute = cycle.route
+			}
+		}
 		d.result.Diagnostics = append(d.result.Diagnostics, configDiagnostic{
-			Kind: "compiler", Config: config, Route: slices.Clone(route), Code: diagnostic.Code(),
+			Kind: "compiler", Config: config, Route: slices.Clone(includeRoute), Code: diagnostic.Code(),
 			File: file, Start: diagnostic.Pos(), Length: diagnostic.Len(),
 		})
 	}

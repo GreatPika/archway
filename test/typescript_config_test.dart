@@ -1,5 +1,5 @@
 // This integration checks the real compiler's detached configuration evidence.
-// ignore_for_file: number-of-imports, number-of-external-imports
+// ignore_for_file: number-of-external-imports
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,6 +9,10 @@ import 'package:archway/src/runtime/runtime_process.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+// Keep the physical fixture, hand-listed memberships and the real channel's
+// admission-to-reconstruction lifetime in one scenario so helpers cannot hide
+// its independent oracle or move checks outside the lifetime being verified.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   final build = Platform.environment['ARCHWAY_TYPESCRIPT_BUILD'];
   test(
