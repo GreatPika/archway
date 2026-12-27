@@ -216,6 +216,110 @@ void main() {
     },
   );
 
+  ({Link route, Link child, String? failed}) prepareListing(bool refused) {
+    final directory = Directory(p.join(root.path, 'src'))..createSync();
+    File(p.join(directory.path, 'one.ts')).writeAsStringSync('same');
+    File(p.join(directory.path, 'two.ts')).writeAsStringSync('same');
+    final child = Link(p.join(directory.path, 'alias.ts'))
+      ..createSync('one.ts');
+    final route = Link(p.join(root.path, 'listing'))..createSync('src');
+    final failed = refused ? p.join(directory.path, 'z_failed.ts') : null;
+    if (failed != null) Link(failed).createSync('missing.ts');
+    return (route: route, child: child, failed: failed);
+  }
+
+  Future<T> withListingOrder<T>(String? failed, Future<T> Function() action) {
+    if (failed == null) return action();
+    final physical = Zone.current;
+    return IOOverrides.runZoned(
+      action,
+      createDirectory: (path) => physical.run(
+        () => p.equals(path, p.dirname(failed))
+            ? _LastEntryDirectory(Directory(path), failed)
+            : Directory(path),
+      ),
+    );
+  }
+
+  for (final refused in [false, true]) {
+    test(
+      'listing hop replay retains a child route after ${refused ? 'refusal' : 'success'}',
+      () async {
+        final routes = prepareListing(refused);
+        final reply = await withListingOrder(
+          routes.failed,
+          () => lookup('read_directory', '/project/listing'),
+        );
+        expect(reply['status'], refused ? 'refused' : 'ok');
+        final ledger = ObservedInputs(root.path);
+        ledger.add(host.observations.single);
+        await withListingOrder(
+          routes.failed,
+          () => ledger.recheck(failures: InputReplayFailures()),
+        );
+        expect(ledger.changed, isEmpty);
+        routes.child.deleteSync();
+        routes.child.createSync('two.ts');
+        await withListingOrder(
+          routes.failed,
+          () => ledger.recheck(failures: InputReplayFailures()),
+        );
+        expect(
+          ledger.originalChanged(File(routes.route.path).uri.toString()),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'listing hop comparison detects changed ${refused ? 'refused' : 'successful'} entries',
+      () async {
+        final routes = prepareListing(refused);
+        expect(
+          (await withListingOrder(
+            routes.failed,
+            () => lookup('read_directory', '/project/listing'),
+          ))['status'],
+          refused ? 'refused' : 'ok',
+        );
+        host.beginComparison();
+        routes.child.deleteSync();
+        routes.child.createSync('two.ts');
+        await expectLater(
+          withListingOrder(
+            routes.failed,
+            () => lookup('read_directory', '/project/listing'),
+          ),
+          throwsStateError,
+        );
+        expect(host.retainedBytes, 0);
+      },
+    );
+  }
+
+  test('listing hop replay retains the root route after refusal', () async {
+    final routes = prepareListing(true);
+    expect(
+      await withListingOrder(
+        routes.failed,
+        () => lookup('read_directory', '/project/listing'),
+      ),
+      {'status': 'refused'},
+    );
+    final ledger = ObservedInputs(root.path);
+    ledger.add(host.observations.single);
+    routes.route.deleteSync();
+    routes.route.createSync('./src');
+    await withListingOrder(
+      routes.failed,
+      () => ledger.recheck(failures: InputReplayFailures()),
+    );
+    expect(
+      ledger.originalChanged(File(routes.route.path).uri.toString()),
+      isTrue,
+    );
+  });
+
   test(
     'independent replay sees later absence listing and both alias mutations',
     () async {
@@ -690,6 +794,44 @@ class _TransitionLink implements Link {
     final target = original.targetSync();
     onRead();
     return target;
+  }
+
+  @override
+  Never noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
+// Move one real failing entry behind the other real entries. Only one entry is
+// buffered, so the physical refusal follows the successful child-route reads.
+class _LastEntryDirectory implements Directory {
+  final Directory actual;
+  final String last;
+  _LastEntryDirectory(this.actual, this.last);
+  @override
+  String get path => actual.path;
+  @override
+  Uri get uri => actual.uri;
+  @override
+  List<FileSystemEntity> listSync({
+    bool recursive = false,
+    bool followLinks = true,
+  }) => actual.listSync(recursive: recursive, followLinks: followLinks);
+  @override
+  Stream<FileSystemEntity> list({
+    bool recursive = false,
+    bool followLinks = true,
+  }) async* {
+    FileSystemEntity? deferred;
+    await for (final entry in actual.list(
+      recursive: recursive,
+      followLinks: followLinks,
+    )) {
+      if (p.equals(entry.path, last)) {
+        deferred = entry;
+      } else {
+        yield entry;
+      }
+    }
+    if (deferred != null) yield deferred;
   }
 
   @override

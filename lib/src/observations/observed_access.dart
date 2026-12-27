@@ -14,6 +14,8 @@ class ObservedAccess extends InputObservation {
   final String operation;
   final String root;
   final String resultIdentity;
+  // The prefix proves the original route; later hops are listing dependencies.
+  final int routeHopCount;
   final InputRefusal? refusal;
   final ({int fileBytes, int responseBytes}) limits;
   ObservedAccess(
@@ -23,6 +25,7 @@ class ObservedAccess extends InputObservation {
     this.resultIdentity,
     this.refusal,
     this.limits,
+    this.routeHopCount,
   ) : super(
         input.native,
         input.kind,
@@ -39,6 +42,13 @@ class ObservedAccess extends InputObservation {
       jsonEncode([super.identity, operation, resultIdentity]);
 
   @override
+  String get routeIdentity => jsonEncode([
+    kind,
+    canonical,
+    super.symlinkHops.take(routeHopCount).toList(),
+  ]);
+
+  @override
   InputObservation forProject(String project) => ObservedAccess(
     super.forProject(project),
     operation,
@@ -46,6 +56,7 @@ class ObservedAccess extends InputObservation {
     resultIdentity,
     refusal,
     limits,
+    routeHopCount,
   );
 }
 
@@ -69,6 +80,7 @@ Future<AccessResult> observeAccess(
 ) async {
   final hops = <Map<String, String>>[];
   String? canonical;
+  var routeHopCount = 0;
   var kind = 'unsupported';
   String? hash;
   InputRefusal? refusal;
@@ -76,6 +88,7 @@ Future<AccessResult> observeAccess(
   Map<String, Object?> response;
   try {
     final before = _accessRoute(native, root, hops);
+    routeHopCount = hops.length;
     canonical = fileUri(before.path);
     kind = observationKind(before.type);
     if (kind == 'absent') {
@@ -87,6 +100,7 @@ Future<AccessResult> observeAccess(
         (native: native, root: root),
         operation,
         limits,
+        hops,
       );
       if (operation == 'read_file' && response['content'] is String) {
         hash = sha256
@@ -106,9 +120,6 @@ Future<AccessResult> observeAccess(
       throw FileSystemException('Physical route changed during access', native);
     }
   } on InvalidIntermediate catch (error) {
-    hops
-      ..clear()
-      ..addAll(error.hops);
     failedPrefix = error.path;
     if (error.kind == FileSystemEntityType.notFound &&
         !error.targetFailure &&
@@ -138,6 +149,7 @@ Future<AccessResult> observeAccess(
     kind = 'unsupported';
     hash = null;
   }
+  if (canonical == null) routeHopCount = hops.length;
   final input = InputObservation(
     native,
     kind,
@@ -162,6 +174,7 @@ Future<AccessResult> observeAccess(
           .toString(),
       refusal,
       limits,
+      routeHopCount,
     ),
     response: response,
   );
@@ -179,39 +192,63 @@ PhysicalPathTrace _accessRoute(
   if (!allowed(native)) {
     throw const FormatException('Unapproved prepared endpoint');
   }
-  final route = PhysicalPaths.trace(
-    native,
-    onLink: (link) {
-      final target = PhysicalPaths.readLinkTarget(link);
-      hops.add({'observed_uri': fileUri(link), 'target': target});
-      final expanded = p.normalize(
-        p.isAbsolute(target) ? target : p.join(p.dirname(link), target),
-      );
-      if (!allowed(expanded)) {
-        throw const FormatException('Unapproved prepared endpoint');
-      }
-    },
-  );
-  if (!allowed(route.path)) {
-    throw const FormatException('Unapproved prepared endpoint');
+  final current = <Map<String, String>>[];
+  try {
+    final route = PhysicalPaths.trace(
+      native,
+      onLink: (link) {
+        final target = PhysicalPaths.readLinkTarget(link);
+        current.add({'observed_uri': fileUri(link), 'target': target});
+        final expanded = p.normalize(
+          p.isAbsolute(target) ? target : p.join(p.dirname(link), target),
+        );
+        if (!allowed(expanded)) {
+          throw const FormatException('Unapproved prepared endpoint');
+        }
+      },
+    );
+    if (!allowed(route.path)) {
+      throw const FormatException('Unapproved prepared endpoint');
+    }
+    // The admission read and trace must agree before any content effect.
+    if (current.isNotEmpty && jsonEncode(current) != jsonEncode(route.hops)) {
+      _mergeAccessHops(current, route.hops);
+      throw FileSystemException('Link target changed during admission', native);
+    }
+    current
+      ..clear()
+      ..addAll(route.hops);
+    return route;
+  } on InvalidIntermediate catch (error) {
+    _mergeAccessHops(current, error.hops);
+    rethrow;
+  } finally {
+    // A failed child route must not erase the root or earlier entry routes.
+    hops.addAll(current);
   }
-  // The admission read and trace must agree before any content effect. Retain
-  // both actual versions on failure so the original ledger also sees conflict.
-  if (hops.isNotEmpty && jsonEncode(hops) != jsonEncode(route.hops)) {
-    hops.addAll(route.hops);
-    throw FileSystemException('Link target changed during admission', native);
-  }
-  hops
-    ..clear()
-    ..addAll(route.hops);
-  return route;
 }
 
+// Security and completed/failed traces can repeat a binding. Retain each actual
+// version once while preserving its first-observed order.
+void _mergeAccessHops(
+  List<Map<String, String>> hops,
+  List<Map<String, String>> additions,
+) {
+  final seen = {for (final hop in hops) (hop['observed_uri'], hop['target'])};
+  for (final hop in additions) {
+    if (seen.add((hop['observed_uri'], hop['target']))) hops.add(hop);
+  }
+}
+
+// Dispatch keeps the resolved/original route, operation, bounds and accumulating
+// proof together so every operation uses the same admission transaction.
+// ignore: number-of-parameters
 Future<Map<String, Object?>> _accessResponse(
   PhysicalPathTrace route,
   ({String native, String root}) paths,
   String operation,
   ({int fileBytes, int responseBytes}) limits,
+  List<Map<String, String>> hops,
 ) async {
   final kind = observationKind(route.type);
   switch (operation) {
@@ -237,7 +274,12 @@ Future<Map<String, Object?>> _accessResponse(
     case 'case_sensitive':
       return _accessCaseSensitive(paths.root);
     case 'read_directory':
-      return _readAccessDirectory(route, paths.root, limits.responseBytes);
+      return _readAccessDirectory(
+        route,
+        paths.root,
+        limits.responseBytes,
+        hops,
+      );
     default:
       throw const FormatException('Unknown read-only operation');
   }
@@ -299,10 +341,14 @@ Map<String, Object?> _accessCaseSensitive(String root) {
   };
 }
 
+// The byte cap, ordered payload and partial entry proofs settle together on
+// success or refusal; splitting publication would discard traversed routes.
+// ignore: halstead-volume
 Future<Map<String, Object?>> _readAccessDirectory(
   PhysicalPathTrace route,
   String root,
   int limit,
+  List<Map<String, String>> hops,
 ) async {
   if (route.type != FileSystemEntityType.directory) {
     return const {'status': 'absent'};
@@ -310,18 +356,37 @@ Future<Map<String, Object?>> _readAccessDirectory(
   final native = route.path;
   var bytes = 2;
   final entries = <Map<String, Object?>>[];
-  await for (final entry in Directory(native).list(followLinks: false)) {
-    final value = _accessEntry(entry, root);
-    bytes += utf8.encode(jsonEncode(value)).length + (entries.isEmpty ? 0 : 1);
-    if (bytes > limit) {
-      throw const FormatException('Compiler response limit exceeded');
+  // Native enumeration order is not stable. Keep each entry's route together,
+  // then order the proofs, including those reached before a later refusal.
+  final entryHops = <String, List<Map<String, String>>>{};
+  try {
+    await for (final entry in Directory(native).list(followLinks: false)) {
+      final childHops = <Map<String, String>>[];
+      Map<String, Object?> value;
+      try {
+        value = _accessEntry(entry, root, childHops);
+      } finally {
+        if (childHops.isNotEmpty) {
+          entryHops.putIfAbsent(entry.path, () => []).addAll(childHops);
+        }
+      }
+      bytes +=
+          utf8.encode(jsonEncode(value)).length + (entries.isEmpty ? 0 : 1);
+      if (bytes > limit) {
+        throw const FormatException('Compiler response limit exceeded');
+      }
+      entries.add(value);
     }
-    entries.add(value);
+    entries.sort(
+      (a, b) => (a['name']! as String).compareTo(b['name']! as String),
+    );
+    return {'status': 'ok', 'entries': entries};
+  } finally {
+    final paths = entryHops.keys.toList()..sort();
+    for (final path in paths) {
+      hops.addAll(entryHops[path]!);
+    }
   }
-  entries.sort(
-    (a, b) => (a['name']! as String).compareTo(b['name']! as String),
-  );
-  return {'status': 'ok', 'entries': entries};
 }
 
 String _accessInventoryHash(String native, List<Map<String, Object?>> entries) {
@@ -343,8 +408,12 @@ String _accessInventoryHash(String native, List<Map<String, Object?>> entries) {
   return inventory.completeHash();
 }
 
-Map<String, Object?> _accessEntry(FileSystemEntity entry, String root) {
-  final child = _accessRoute(entry.path, root, []);
+Map<String, Object?> _accessEntry(
+  FileSystemEntity entry,
+  String root,
+  List<Map<String, String>> hops,
+) {
+  final child = _accessRoute(entry.path, root, hops);
   if (!listedEntryMatches(
     entry,
     entry is Link ? FileSystemEntityType.link : child.type,
