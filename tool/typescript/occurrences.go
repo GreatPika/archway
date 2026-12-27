@@ -3,9 +3,10 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"slices"
+
 	"github.com/microsoft/TypeScript/tsc/internal/ast"
 	"github.com/microsoft/TypeScript/tsc/internal/scanner"
-	"slices"
 )
 
 const positionLimit = 100000
@@ -45,7 +46,10 @@ type sourceOccurrences struct {
 // Ranges include the operand token (including quotes) and use zero-based
 // UTF-16 offsets. Native nodes remain private for the subsequent binding pass.
 func enumerateOccurrences(source *ast.SourceFile, positions *int) (sourceOccurrences, error) {
-	result := sourceOccurrences{Source: source.FileName().AsString(), Module: ast.IsExternalOrCommonJSModule(source), Declaration: source.IsDeclarationFile, Occurrences: []dependencyOccurrence{}, Gaps: []syntaxGap{}}
+	result := sourceOccurrences{
+		Source: source.FileName().AsString(), Module: ast.IsExternalOrCommonJSModule(source),
+		Declaration: source.IsDeclarationFile, Occurrences: []dependencyOccurrence{}, Gaps: []syntaxGap{},
+	}
 	collector := occurrenceCollector{source: source, result: &result, positions: positions}
 	for _, group := range []struct {
 		kind       string

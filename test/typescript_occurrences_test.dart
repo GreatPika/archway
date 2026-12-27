@@ -9,6 +9,9 @@ import 'package:archway/src/runtime/runtime_process.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+// Keep the physical source, authenticated child and full transfer oracle in
+// one scenario so support code cannot supply the native result or hide setup.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   final build = Platform.environment['ARCHWAY_TYPESCRIPT_BUILD'];
   test(
