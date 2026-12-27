@@ -94,6 +94,53 @@ void main() {
     },
   );
 
+  test('BOM bytes agree with independent corpus observations', () async {
+    final file = File(p.join(root.path, 'bom.ts'))
+      ..writeAsBytesSync([0xef, 0xbb, 0xbf, ...utf8.encode('export {};')]);
+    final inputs = ObservedInputs(root.path);
+    inputs.add(await observeInput(file.path, 'source', 'app'));
+    await lookup('read_file', '/project/bom.ts');
+    inputs.add(host.observations.single);
+    expect(inputs.conflictedProjects, isEmpty);
+    await inputs.recheck(failures: InputReplayFailures());
+    expect(inputs.changed, isEmpty);
+  });
+
+  test(
+    'BOM-only changes invalidate reconstruction and release copies',
+    () async {
+      final file = File(p.join(root.path, 'bom.ts'))
+        ..writeAsBytesSync([0xef, 0xbb, 0xbf, ...utf8.encode('export {};')]);
+      await lookup('read_file', '/project/bom.ts');
+      host.beginComparison();
+      file.writeAsStringSync('export {};');
+      await expectLater(
+        lookup('read_file', '/project/bom.ts'),
+        throwsStateError,
+      );
+      expect(host.retainedBytes, 0);
+    },
+  );
+
+  test('BOM-only changes remain replayable after comparison', () async {
+    final file = File(p.join(root.path, 'bom.ts'))
+      ..writeAsBytesSync([0xef, 0xbb, 0xbf, ...utf8.encode('export {};')]);
+    await lookup('read_file', '/project/bom.ts');
+    host.beginComparison();
+    await lookup('read_file', '/project/bom.ts');
+    host.finishComparison();
+    final inputs = ObservedInputs(root.path);
+    for (final row in host.observations) {
+      inputs.add(row);
+    }
+    await inputs.recheck(failures: InputReplayFailures());
+    expect(inputs.changed, isEmpty);
+    file.writeAsStringSync('export {};');
+    await inputs.recheck(failures: InputReplayFailures());
+    expect(inputs.originalChanged(file.uri.toString()), isTrue);
+    expect(host.retainedBytes, 0);
+  });
+
   test('directory lookup on a regular file is observed as absent', () async {
     File(p.join(root.path, 'main.ts')).writeAsStringSync('export const n = 1;');
     expect(await lookup('read_directory', '/project/main.ts'), {

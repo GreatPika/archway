@@ -101,12 +101,9 @@ Future<AccessResult> observeAccess(
         operation,
         limits,
         hops,
+        (value) => hash = value,
       );
-      if (operation == 'read_file' && response['content'] is String) {
-        hash = sha256
-            .convert(utf8.encode(response['content']! as String))
-            .toString();
-      } else if (operation == 'read_directory' && response['status'] == 'ok') {
+      if (operation == 'read_directory' && response['status'] == 'ok') {
         hash = _accessInventoryHash(
           native,
           response['entries']! as List<Map<String, Object?>>,
@@ -240,8 +237,8 @@ void _mergeAccessHops(
   }
 }
 
-// Dispatch keeps the resolved/original route, operation, bounds and accumulating
-// proof together so every operation uses the same admission transaction.
+// The route, bounds and proof stay in one admission transaction.
+// File reads publish their original byte digest within that transaction.
 // ignore: number-of-parameters
 Future<Map<String, Object?>> _accessResponse(
   PhysicalPathTrace route,
@@ -249,11 +246,12 @@ Future<Map<String, Object?>> _accessResponse(
   String operation,
   ({int fileBytes, int responseBytes}) limits,
   List<Map<String, String>> hops,
+  void Function(String) recordFileHash,
 ) async {
   final kind = observationKind(route.type);
   switch (operation) {
     case 'read_file':
-      return _readAccessFile(route, limits.fileBytes);
+      return _readAccessFile(route, limits.fileBytes, recordFileHash);
     case 'file_exists':
       return {'status': 'ok', 'value': kind == 'file'};
     case 'directory_exists':
@@ -291,6 +289,7 @@ bool _sourcePath(String path) =>
 Future<Map<String, Object?>> _readAccessFile(
   PhysicalPathTrace route,
   int limit,
+  void Function(String) recordHash,
 ) async {
   if (route.type != FileSystemEntityType.file) {
     return const {'status': 'absent'};
@@ -311,6 +310,8 @@ Future<Map<String, Object?>> _readAccessFile(
     if (bytes.length != size) {
       throw FileSystemException('File changed during access', native);
     }
+    // Decoding strips a UTF-8 BOM; the original bytes remain the input proof.
+    recordHash(sha256.convert(bytes).toString());
     return {'status': 'ok', 'content': utf8.decode(bytes)};
   } finally {
     await file.close();
