@@ -117,13 +117,7 @@ Future<void> _reply(
   Map<String, Object?> request,
   Future<Map<String, Object?>> Function(Map<String, Object?>) host,
 ) async {
-  if (!const {
-        'read_file',
-        'file_exists',
-        'directory_exists',
-        'read_directory',
-        'realpath',
-      }.contains(request['operation']) ||
+  if (!compilerHostOperations.contains(request['operation']) ||
       request['path'] is! String ||
       request.length != 2) {
     throw const FormatException('Unknown compiler host operation.');

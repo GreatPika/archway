@@ -8,6 +8,7 @@ import '../io/physical_paths.dart';
 import '../core/plan/repository_path.dart';
 import '../core/assessment/input_observation.dart';
 import 'observations.dart';
+import 'observed_access.dart';
 import 'physical_paths.dart';
 
 // One authoritative ledger owns conflict quarantine, every-row replay and public
@@ -190,8 +191,7 @@ class ObservedInputs {
       final loc = location(item.canonical ?? item.observed);
       final kind = item.kind == 'directory' ? 'inventory' : item.role;
       // Refusal has no content input row; its truthful native alias remains public.
-      if (item is! NativeKindRefusal &&
-          (item is! NativeKindWitness || item.kind == 'absent')) {
+      if (_hasPublicInput(item)) {
         baselines.putIfAbsent(
           '$kind|${jsonEncode(loc)}',
           () => {
@@ -225,6 +225,14 @@ class ObservedInputs {
     };
   }
 }
+
+bool _hasPublicInput(InputObservation item) =>
+    (item is! ObservedAccess ||
+        item.refusal == null &&
+            item.canonical != null &&
+            const {'read_file', 'read_directory'}.contains(item.operation)) &&
+    item is! NativeKindRefusal &&
+    (item is! NativeKindWitness || item.kind == 'absent');
 
 // Groups retain only actual incompatible-bucket participants; affected resource
 // details share the group so later sticky suppliers remain visible everywhere.
@@ -606,7 +614,27 @@ Future<_ReplayResult> _replay(
   }
   detail = null;
   try {
-    if (old is NativeRouteRefusal) {
+    if (old is ObservedAccess) {
+      final fresh = await observeAccess(
+        old.native,
+        old.root,
+        old.operation,
+        old.project ?? '',
+        old.limits,
+      );
+      if (fresh.observation.identity != old.identity) changed = true;
+      final refusal = fresh.observation.refusal;
+      if (refusal != null) {
+        if (collect) refusals.add(refusal);
+        failure ??= (
+          error: FileSystemException(
+            'Compiler input replay refused',
+            old.native,
+          ),
+          stack: StackTrace.current,
+        );
+      }
+    } else if (old is NativeRouteRefusal) {
       if (!nativeRouteRefusalUnchanged(old, onRefusal: capture)) {
         changed = true;
       }

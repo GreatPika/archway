@@ -84,3 +84,44 @@ func TestSessionRejectsNullHelloSequence(t *testing.T) {
 		t.Fatal("null hello sequence accepted")
 	}
 }
+
+// A malformed host reply must stop the FS before another request is issued;
+// projecting an invalid shape to false would turn protocol failure into absence.
+func TestHostReplyShapesStopFurtherRequests(t *testing.T) {
+	for name, reply := range map[string]map[string]any{
+		"missing_value":     {"status": "ok"},
+		"wrong_type":        {"status": "ok", "value": "true"},
+		"foreign_field":     {"status": "ok", "value": true, "content": "unexpected"},
+		"absent_with_value": {"status": "absent", "value": false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var input, output bytes.Buffer
+			appendFrame(&input, sessionFrame("hello", 0, map[string]any{}))
+			appendFrame(&input, sessionFrame("host_reply", 1, reply))
+			appendFrame(&input, sessionFrame("host_reply", 2, map[string]any{"status": "ok", "value": true}))
+			s := session{input: &input, output: &output}
+			if _, err := s.read("hello"); err != nil {
+				t.Fatal(err)
+			}
+			filesystem := &virtualFS{session: &s}
+			if filesystem.FileExists("/project/main.ts") {
+				t.Fatalf("invalid reply accepted: %v", reply)
+			}
+			issued := output.Len()
+			if filesystem.FileExists("/project/next.ts") || output.Len() != issued {
+				t.Fatalf("issuance continued after invalid reply: %v", reply)
+			}
+		})
+	}
+	var input, output bytes.Buffer
+	appendFrame(&input, sessionFrame("hello", 0, map[string]any{}))
+	appendFrame(&input, sessionFrame("host_reply", 1, map[string]any{"status": "ok", "value": true}))
+	s := session{input: &input, output: &output}
+	if _, err := s.read("hello"); err != nil {
+		t.Fatal(err)
+	}
+	filesystem := &virtualFS{session: &s}
+	if !filesystem.FileExists("/project/main.ts") {
+		t.Fatal("valid host reply refused")
+	}
+}
