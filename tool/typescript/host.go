@@ -230,7 +230,7 @@ type parseHost struct{ fs vfs.FS }
 func (h parseHost) FS() vfs.FS                                                  { return h.fs }
 func (parseHost) IsContentMapperPackageAllowed(tspath.RootedDirectoryPath) bool { return false }
 
-func compilerProgram(s *session, configPath string) (any, error) {
+func compilerProgram(s *session, configPath, sourcePath string) (any, error) {
 	if !virtualPath(configPath) {
 		return nil, fmt.Errorf("unapproved virtual config")
 	}
@@ -265,6 +265,19 @@ func compilerProgram(s *session, configPath string) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		if sourcePath != "" {
+			source := program.GetSourceFile(tspath.RootedFilePathFromNormalized(sourcePath))
+			if source == nil {
+				return nil, fmt.Errorf("source outside compiler context")
+			}
+			program.GetBindDiagnostics(ctx, source)
+			result, err := enumerateOccurrences(source, &s.positions)
+			result.Refusals = v.refusals
+			if v.err != nil {
+				return nil, v.err
+			}
+			return result, err
+		}
 		for _, source := range program.SourceFiles() {
 			name := source.FileName().AsString()
 			if strings.HasPrefix(name, bundled.LibPath().AsString()+"/") {
@@ -279,6 +292,9 @@ func compilerProgram(s *session, configPath string) (any, error) {
 	}
 	if v.err != nil {
 		return nil, v.err
+	}
+	if sourcePath != "" {
+		return nil, fmt.Errorf("missing compiler context")
 	}
 	return map[string]any{"files": files, "diagnostics": codes, "embedded_libraries": embedded, "refusals": v.refusals}, nil
 }

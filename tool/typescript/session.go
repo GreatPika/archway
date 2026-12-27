@@ -2,12 +2,16 @@ package main
 
 import (
 	"bytes"
+	"encoding"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
 	"reflect"
 	"runtime"
+	"strconv"
+	"strings"
+	"unicode/utf8"
 )
 
 const frameLimit = 8 * 1024 * 1024
@@ -34,7 +38,7 @@ type session struct {
 	identity                    envelope
 	readSequence, writeSequence int
 	inputBytes, outputBytes     int
-	hostRequests                int
+	hostRequests, positions     int
 }
 
 func decode(data []byte, value any) error {
@@ -96,6 +100,21 @@ func (s *session) write(kind string, payload any) error {
 	sequence := s.writeSequence
 	frame.Kind, frame.Sequence = kind, &sequence
 	s.writeSequence++
+	budget := min(frameLimit, outputLimit-s.outputBytes-4)
+	if budget < 0 {
+		return fmt.Errorf("compiler output limit")
+	}
+	frame.Payload = nil
+	// The extra four bytes stand for the temporary null payload. Counting the
+	// real payload next replaces it without serializing either oversized value.
+	size := outputSizer{remaining: budget + 4}
+	if err := size.value(reflect.ValueOf(frame)); err != nil {
+		return err
+	}
+	if err := size.value(reflect.ValueOf(payload)); err != nil {
+		return err
+	}
+	expected := budget - size.remaining
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return err
@@ -105,8 +124,8 @@ func (s *session) write(kind string, payload any) error {
 	if err != nil {
 		return err
 	}
-	if len(data) > frameLimit || len(data)+4 > outputLimit-s.outputBytes {
-		return fmt.Errorf("compiler output limit")
+	if len(data) != expected {
+		return fmt.Errorf("compiler output size mismatch: got %d expected %d", len(data), expected)
 	}
 	s.outputBytes += len(data) + 4
 	if err := binary.Write(s.output, binary.BigEndian, uint32(len(data))); err != nil {
@@ -145,7 +164,12 @@ func exchange(input io.Reader, output io.Writer) error {
 	if operation.Operation == "config" {
 		result, err = compilerConfig(&s, operation.Config)
 	} else if operation.Operation == "program" {
-		result, err = compilerProgram(&s, operation.Config)
+		result, err = compilerProgram(&s, operation.Config, "")
+	} else if operation.Operation == "occurrences" {
+		if s.identity.Phase != "acquisition" || s.identity.Context == nil || s.identity.Source == nil || *s.identity.Source != operation.Name || !virtualPath(operation.Name) {
+			return fmt.Errorf("invalid occurrence request identity")
+		}
+		result, err = compilerProgram(&s, operation.Config, operation.Name)
 	} else {
 		result, err = compilerResult(operation.Operation, operation.Name)
 	}
@@ -155,7 +179,7 @@ func exchange(input io.Reader, output io.Writer) error {
 	if err := s.write("result", result); err != nil {
 		return err
 	}
-	if err := s.write("terminal", map[string]int{"host_requests": s.hostRequests, "results": 1, "positions": 0}); err != nil {
+	if err := s.write("terminal", map[string]int{"host_requests": s.hostRequests, "results": 1, "positions": s.positions}); err != nil {
 		return err
 	}
 	var extra [1]byte
@@ -163,4 +187,188 @@ func exchange(input io.Reader, output io.Writer) error {
 		return fmt.Errorf("trailing compiler input")
 	}
 	return nil
+}
+
+// This preflight covers the peer's closed output shapes; encoding/json remains
+// the byte encoder. Reject encoding hooks and unsupported shapes before they can
+// execute or allocate. No reflected metadata or project state is cached.
+type outputSizer struct{ remaining int }
+
+func (s *outputSizer) charge(size int) error {
+	if size > s.remaining {
+		return fmt.Errorf("compiler output limit")
+	}
+	s.remaining -= size
+	return nil
+}
+
+func (s *outputSizer) text(text string) error {
+	if err := s.charge(2); err != nil {
+		return err
+	}
+	for i := 0; i < len(text); {
+		width, encoded := 1, 1
+		switch c := text[i]; {
+		case c == '"' || c == '\\' || c == '\b' || c == '\f' || c == '\n' || c == '\r' || c == '\t':
+			encoded = 2
+		case c < 0x20 || c == '<' || c == '>' || c == '&':
+			encoded = 6
+		case c >= utf8.RuneSelf:
+			r, n := utf8.DecodeRuneInString(text[i:])
+			width, encoded = n, n
+			if r == utf8.RuneError && n == 1 {
+				// The pinned Go 1.27 JSON encoder emits a UTF-8 U+FFFD.
+				encoded = 3
+			} else if r == '\u2028' || r == '\u2029' {
+				encoded = 6
+			}
+		}
+		if err := s.charge(encoded); err != nil {
+			return err
+		}
+		i += width
+	}
+	return nil
+}
+
+func (s *outputSizer) value(value reflect.Value) error {
+	if !value.IsValid() {
+		return s.charge(4)
+	}
+	kind := value.Kind()
+	if kind == reflect.Interface || kind == reflect.Pointer {
+		if value.IsNil() {
+			return s.charge(4)
+		}
+		if kind == reflect.Interface {
+			return s.value(value.Elem())
+		}
+	}
+	if value.Type() == reflect.TypeFor[json.RawMessage]() && value.IsNil() {
+		return s.charge(4)
+	}
+	if value.Type().Implements(reflect.TypeFor[json.Marshaler]()) || value.Type().Implements(reflect.TypeFor[encoding.TextMarshaler]()) {
+		return fmt.Errorf("unsupported compiler output encoding hook")
+	}
+	switch kind {
+	case reflect.Pointer:
+		return s.value(value.Elem())
+	case reflect.String:
+		if value.Type() == reflect.TypeFor[json.Number]() {
+			return fmt.Errorf("unsupported compiler output number")
+		}
+		return s.text(value.String())
+	case reflect.Bool:
+		if value.Bool() {
+			return s.charge(4)
+		}
+		return s.charge(5)
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		var digits [20]byte
+		return s.charge(len(strconv.AppendInt(digits[:0], value.Int(), 10)))
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		var digits [20]byte
+		return s.charge(len(strconv.AppendUint(digits[:0], value.Uint(), 10)))
+	case reflect.Map:
+		if value.IsNil() {
+			return s.charge(4)
+		}
+		if value.Type().Key().Kind() != reflect.String {
+			return fmt.Errorf("unsupported compiler output map")
+		}
+		if err := s.charge(2); err != nil {
+			return err
+		}
+		entries := value.MapRange()
+		first := true
+		for entries.Next() {
+			if !first {
+				if err := s.charge(1); err != nil {
+					return err
+				}
+			}
+			first = false
+			if err := s.text(entries.Key().String()); err != nil {
+				return err
+			}
+			if err := s.charge(1); err != nil {
+				return err
+			}
+			if err := s.value(entries.Value()); err != nil {
+				return err
+			}
+		}
+		return nil
+	case reflect.Array, reflect.Slice:
+		if kind == reflect.Slice && value.IsNil() {
+			return s.charge(4)
+		}
+		if value.Type().Elem().Kind() == reflect.Uint8 {
+			return fmt.Errorf("unsupported compiler output bytes")
+		}
+		if err := s.charge(2); err != nil {
+			return err
+		}
+		for i := 0; i < value.Len(); i++ {
+			if i != 0 {
+				if err := s.charge(1); err != nil {
+					return err
+				}
+			}
+			if err := s.value(value.Index(i)); err != nil {
+				return err
+			}
+		}
+		return nil
+	case reflect.Struct:
+		if err := s.charge(2); err != nil {
+			return err
+		}
+		first := true
+		for i := 0; i < value.NumField(); i++ {
+			field := value.Type().Field(i)
+			if field.PkgPath != "" {
+				continue
+			}
+			name, option, _ := strings.Cut(field.Tag.Get("json"), ",")
+			if name == "-" {
+				continue
+			}
+			if field.Anonymous || name == "" || (option != "" && option != "omitempty") {
+				return fmt.Errorf("unsupported compiler output field")
+			}
+			v := value.Field(i)
+			if option == "omitempty" && emptyOutputField(v) {
+				continue
+			}
+			if !first {
+				if err := s.charge(1); err != nil {
+					return err
+				}
+			}
+			first = false
+			if err := s.text(name); err != nil {
+				return err
+			}
+			if err := s.charge(1); err != nil {
+				return err
+			}
+			if err := s.value(v); err != nil {
+				return err
+			}
+		}
+		return nil
+	default:
+		return fmt.Errorf("unsupported compiler output shape")
+	}
+}
+
+func emptyOutputField(value reflect.Value) bool {
+	switch value.Kind() {
+	case reflect.Array, reflect.Map, reflect.Slice, reflect.String:
+		return value.Len() == 0
+	case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr, reflect.Interface, reflect.Pointer:
+		return value.IsZero()
+	}
+	return false
 }
