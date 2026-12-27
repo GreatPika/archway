@@ -142,7 +142,9 @@ func exchange(input io.Reader, output io.Writer) error {
 		return err
 	}
 	var result any
-	if operation.Operation == "program" {
+	if operation.Operation == "config" {
+		result, err = compilerConfig(&s, operation.Config)
+	} else if operation.Operation == "program" {
 		result, err = compilerProgram(&s, operation.Config)
 	} else {
 		result, err = compilerResult(operation.Operation, operation.Name)
