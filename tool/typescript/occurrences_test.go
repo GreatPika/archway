@@ -1,7 +1,12 @@
 package main
 
 import (
+	"bytes"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -178,5 +183,56 @@ func TestOccurrencesIgnoreNonDependenciesAndKeepNestedOrder(t *testing.T) {
 	}
 	if actual.Occurrences[2].Specifier == nil || *actual.Occurrences[2].Specifier != "literal" || actual.Occurrences[2].Spelling != "`literal`" {
 		t.Fatalf("literal template spelling lost: %+v", actual.Occurrences[2])
+	}
+}
+
+// This is the real producer from the review witness, not a fabricated position
+// list. Allocation is measured only at the shared output boundary after parsing.
+func TestNestedComputedOutputHonorsBudgetBeforeAllocation(t *testing.T) {
+	padding := strings.Repeat("a", 131072)
+	for _, depth := range []int{1, 128} {
+		t.Run(fmt.Sprint(depth), func(t *testing.T) {
+			text := strings.Repeat("import(", depth) + `name + "` + padding + `"` + strings.Repeat(")", depth) + ";"
+			result := inventory(t, "main.ts", text)
+			if len(result.Occurrences) != depth {
+				t.Fatalf("producer expected %d sites, got %d", depth, len(result.Occurrences))
+			}
+			var output bytes.Buffer
+			s := session{output: &output}
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			err := s.write("result", result)
+			runtime.ReadMemStats(&after)
+			allocated := after.TotalAlloc - before.TotalAlloc
+			if allocated > frameLimit {
+				t.Errorf("output allocated %d bytes before enforcing the %d-byte frame budget", allocated, frameLimit)
+			}
+			if depth == 128 {
+				if err == nil || !strings.Contains(err.Error(), "compiler output limit") || output.Len() != 0 || s.outputBytes != 0 {
+					t.Fatalf("oversized producer must issue no frame: error=%v bytes=%d charged=%d", err, output.Len(), s.outputBytes)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var size uint32
+			if err := binary.Read(&output, binary.BigEndian, &size); err != nil {
+				t.Fatal(err)
+			}
+			var frame struct {
+				Payload struct {
+					Positions []struct {
+						Spelling string `json:"spelling"`
+					} `json:"positions"`
+				} `json:"payload"`
+			}
+			if err := json.Unmarshal(output.Bytes(), &frame); err != nil {
+				t.Fatal(err)
+			}
+			if int(size) != output.Len() || len(frame.Payload.Positions) != 1 || frame.Payload.Positions[0].Spelling != `name + "`+padding+`"` {
+				t.Fatal("legal paired control lost its exact operand spelling")
+			}
+		})
 	}
 }
