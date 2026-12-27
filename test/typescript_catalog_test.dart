@@ -177,6 +177,7 @@ Future<void> _verifyReference(String path) async {
           'id': 'ts',
           'adapter': 'typescript',
           'package_roots': ['./'],
+          'tsconfig': 'tsconfig.json',
         },
       ],
       'nodes': [

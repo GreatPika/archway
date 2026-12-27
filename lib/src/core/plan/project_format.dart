@@ -136,6 +136,12 @@ final class ProjectFormat {
   final Set<String> sourceExtensions;
   final String mainManifestBasename;
 
+  /// Required explicit repository file supplied by this project dialect.
+  final String? configField;
+
+  /// Multiple effective contexts jointly describe one project's source.
+  final bool allowsMultipleContextsPerSource;
+
   /// Boolean structure setting compiled into an active acquisition option.
   final String? structureOption;
 
@@ -151,7 +157,8 @@ final class ProjectFormat {
 
   // Capture and validate the bounded vocabulary atomically; partially admitted configuration must never escape.
   // Namespace catalogs participate in the same atomic detached capture.
-  // ignore: cyclomatic-complexity, halstead-volume
+  // Optional config-field claims share that admission, including reserved keys.
+  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
   ProjectFormat({
     required this.adapterId,
     required this.adapterLabel,
@@ -166,6 +173,8 @@ final class ProjectFormat {
     String? policyUseSelectorPattern,
     String? policyPackageSelectorPattern,
     this.structureOption,
+    this.configField,
+    this.allowsMultipleContextsPerSource = false,
   }) : sourceExtensions = Set.unmodifiable(sourceExtensions),
        useCatalogs = Map.unmodifiable(useCatalogs),
        declarationSections = Map.unmodifiable(declarationSections),
@@ -180,8 +189,16 @@ final class ProjectFormat {
          ...additionalUseNamespaces,
        ]) {
     final token = RegExp(r'^[a-z][a-z0-9_]*$');
+    final configKey = configField;
     if (!token.hasMatch(adapterId) ||
         adapterLabel.isEmpty ||
+        (configKey != null &&
+            (!token.hasMatch(configKey) ||
+                const {
+                  'id',
+                  'adapter',
+                  'package_roots',
+                }.contains(configKey))) ||
         !token.hasMatch(packageNamespace) ||
         !useNamespaces.every(token.hasMatch) ||
         !this.useCatalogs.entries.every(

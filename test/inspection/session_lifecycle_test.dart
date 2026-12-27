@@ -6,6 +6,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/adapters/dart/project_format.dart';
+import 'package:archway/src/adapters/dart/dart_adapter.dart';
+import 'package:archway/src/adapters/typescript/compiler_channel.dart';
+import 'package:archway/src/adapters/typescript/typescript_adapter.dart';
 import 'package:archway/src/core/assessment/project_evidence.dart';
 import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:archway/src/core/plan/project_format.dart';
@@ -16,10 +19,13 @@ import 'package:archway/src/observations/observations.dart'
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/json_values.dart';
+
 // Each lifecycle case keeps setup, action and its literal ownership trace together.
 // splitting this matrix would require shared mutable handles and mode plumbing.
 // ignore: source-lines-of-code, halstead-volume, maximum-nesting-level, cyclomatic-complexity, maintainability-index
 void main() {
+  _typescriptCases();
   test(
     'distinct bindings detach all sessions before throwing retirement reentry',
     () async {
@@ -810,3 +816,457 @@ nodes:
     public: []
 subsystems: []
 ''';
+
+// Real compiler memberships are joined to a separately created corpus. The
+// process observer never supplies descriptors, membership or cell receipts.
+// Keep each physical mutation, native lifetime and independently expected
+// coverage together; splitting this matrix would require shared mutable state.
+// ignore: cyclomatic-complexity, halstead-volume, maximum-nesting-level, source-lines-of-code, maintainability-index
+void _typescriptCases() {
+  final buildPath = Platform.environment['ARCHWAY_TYPESCRIPT_BUILD'];
+  group('TypeScript admission barrier', () {
+    late Directory root;
+    late CompilerBuild build;
+    setUp(() async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'archway-ts-lifetime-',
+      );
+      root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => temporary.delete(recursive: true));
+      final receipt = jsonDecode(
+        File('$buildPath/build.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
+      build = CompilerBuild.development(
+        buildPath ?? (throw StateError('Missing authenticated build')),
+        receipt['sha256'] as String,
+        receipt['target'] as String,
+      );
+      void write(String name, String content) {
+        final file = File('${root.path}/$name');
+        file.parent.createSync(recursive: true);
+        file.writeAsStringSync(content);
+      }
+
+      write(
+        'architecture.yaml',
+        jsonEncode({
+          'version': 4,
+          'projects': [
+            {
+              'id': 'z',
+              'adapter': 'dart',
+              'package_roots': ['dart/'],
+            },
+            {
+              'id': 'a',
+              'adapter': 'typescript',
+              'package_roots': ['ts/'],
+              'tsconfig': 'ts/tsconfig.json',
+            },
+          ],
+          'scope': ['ts/', 'dart/lib/'],
+          'exclude': ['ts/excluded.ts'],
+          'subsystems': <Object?>[],
+          'nodes': [
+            {
+              'id': 'all',
+              'responsibility': 'Fixture sources',
+              'owns': ['ts/', 'dart/'],
+              'allows': <String>[],
+              'public': 'all',
+            },
+          ],
+        }),
+      );
+      write(
+        'ts/tsconfig.json',
+        '{"files":[],"references":[{"path":"b"},{"path":"c"}]}',
+      );
+      write(
+        'ts/b/tsconfig.json',
+        '{"compilerOptions":{"module":"nodenext"},"files":["../shared.ts","../excluded.ts"]}',
+      );
+      write(
+        'ts/c/tsconfig.json',
+        '{"compilerOptions":{"module":"preserve"},"files":["../shared.ts"]}',
+      );
+      write('ts/shared.ts', 'import "not-yet-collected"; export {};');
+      write('ts/excluded.ts', 'export {};');
+      write('ts/uncovered.ts', 'export {};');
+      write('dart/lib/main.dart', 'void main() {}');
+      write(
+        'dart/pubspec.yaml',
+        'name: independent\nenvironment:\n  sdk: ">=3.0.0 <4.0.0"\n',
+      );
+      write(
+        'dart/.dart_tool/package_config.json',
+        '{"configVersion":2,"packages":[{"name":"independent","rootUri":"../","packageUri":"lib/","languageVersion":"3.13"}]}',
+      );
+    });
+
+    test('positive context cells survive freeze without early extraction or a live child', () async {
+      final events = <String>[];
+      final exited = <int>{};
+      final admissions = <String, ProjectEvidence>{};
+      final bindings = InspectionBindings([
+        for (final binding in [
+          typescriptAdapterBinding(build),
+          dartAdapterBinding,
+        ])
+          InspectionAdapterBinding(
+            format: binding.format,
+            adapterVersion: binding.adapterVersion,
+            repeatedEvidenceCode: binding.repeatedEvidenceCode,
+            contextDescriptorRecovery: binding.contextDescriptorRecovery,
+            contextMembershipRecovery: binding.contextMembershipRecovery,
+            canPrepareBeforeTraversal: binding.canPrepareBeforeTraversal,
+            open: (runtime, mainRoot) {
+              final adapter = binding.open(runtime, mainRoot);
+              return InspectionAdapter(
+                preparation: adapter.preparation,
+                dispose: adapter.dispose,
+                admit: (request) async {
+                  events.add('admit:${request.project.id}');
+                  final session = await adapter.admit(request);
+                  admissions[request.project.id] = session.evidence;
+                  expect(session.evidence.facts, isEmpty);
+                  expect(
+                    session.evidence.cells.every(
+                      (cell) => cell.coverage == WorkCoverage.notAttempted,
+                    ),
+                    true,
+                  );
+                  expect(
+                    exited.length,
+                    events.where((e) => e.startsWith('child:')).length,
+                  );
+                  events.add('frozen:${request.project.id}');
+                  return session;
+                },
+              );
+            },
+          ),
+      ]);
+      final report = await Inspection(
+        bindings: bindings,
+        startProcess:
+            (
+              executable,
+              arguments, {
+              required workingDirectory,
+              required environment,
+            }) async {
+              if (p.basename(executable).startsWith('archway-typescript')) {
+                final index = events
+                    .where((e) => e.startsWith('child:'))
+                    .length;
+                expect(exited.length, index);
+                if (index == 1) expect(events, contains('frozen:z'));
+                events.add('child:$index');
+                final process = await Process.start(
+                  executable,
+                  arguments,
+                  workingDirectory: workingDirectory,
+                  environment: environment,
+                  includeParentEnvironment: false,
+                );
+                unawaited(process.exitCode.then((_) => exited.add(index)));
+                return process;
+              }
+              return Process.start(
+                executable,
+                arguments,
+                workingDirectory: workingDirectory,
+                environment: environment,
+                includeParentEnvironment: false,
+              );
+            },
+      ).check(RepositorySelection(root.path));
+      expect(events, [
+        'admit:a',
+        'child:0',
+        'frozen:a',
+        'admit:z',
+        'frozen:z',
+        'child:1',
+      ]);
+      expect(exited, {0, 1});
+      final ts = admissions['a']!;
+      expect(ts.admission, hasLength(3));
+      expect(ts.admission.map((c) => c.descriptor['config']), [
+        'ts/tsconfig.json',
+        'ts/b/tsconfig.json',
+        'ts/c/tsconfig.json',
+      ]);
+      expect(
+        ts.admission.map((c) => c.cells.map((s) => s.file).toList()).toList(),
+        [
+          <String>[],
+          ['ts/shared.ts'],
+          ['ts/shared.ts'],
+        ],
+      );
+      expect(
+        ts.cells.every((c) => c.coverage == WorkCoverage.notAttempted),
+        true,
+      );
+      expect(ts.facts, isEmpty);
+      expect(ts.observations.any((o) => o.role == 'source'), false);
+      expect(ts.runtimeVersion, '7.1.2');
+      expect(report.status, 'incomplete');
+      final coverage = jsonObject(report.payload['coverage']);
+      final files = jsonObjects(coverage['files']);
+      expect(files.map((f) => f['path']), [
+        'dart/lib/main.dart',
+        'ts/shared.ts',
+        'ts/uncovered.ts',
+      ]);
+      expect(
+        files.first['assignment'],
+        'assigned',
+        reason: report.payload.toString(),
+      );
+      expect(files.first['analysis'], 'complete');
+      expect(files[1]['assignment'], 'assigned');
+      expect(files[1]['candidates'], hasLength(2));
+      expect(files[1]['analysis'], 'not_attempted');
+      expect(files.last['assignment'], 'missing');
+      expect(
+        jsonObjects(report.payload['unknowns']).map((r) => r['code']),
+        contains('TYPESCRIPT_ACQUISITION_UNAVAILABLE'),
+      );
+    });
+
+    for (final diagnostic in [
+      (
+        kind: 'required_plugin',
+        config: '{"files":["../shared.ts"],"compilerOptions":{"plugins":[{"name":"never-execute"}]}}',
+        path: 'ts/c/tsconfig.json',
+      ),
+      (
+        kind: 'missing_source',
+        config: '{"files":["../missing.ts"]}',
+        path: 'ts/missing.ts',
+      ),
+      (
+        kind: 'reference_cycle',
+        config: '{"files":[],"references":[{"path":"../tsconfig.json"}]}',
+        path: 'ts/tsconfig.json',
+      ),
+    ]) {
+      test(
+        'admission retains ${diagnostic.kind} with its original include route',
+        () async {
+          File('${root.path}/ts/c/tsconfig.json')
+              .writeAsStringSync(diagnostic.config);
+          final report = await Inspection(
+            bindings: InspectionBindings([
+              typescriptAdapterBinding(build),
+              dartAdapterBinding,
+            ]),
+          ).check(RepositorySelection(root.path));
+          final issues = jsonObjects(report.payload['tool_errors']);
+          final issue = issues.singleWhere(
+            (row) =>
+                row['code'] ==
+                'TYPESCRIPT_CONFIG_${diagnostic.kind.toUpperCase()}',
+            orElse: () => <String, Object?>{},
+          );
+          expect(issue['path'], diagnostic.path);
+          expect(issue['project_id'], 'a');
+          expect(issue['message'], contains('ts/tsconfig.json'));
+          expect(issue['message'], contains('ts/c/tsconfig.json'));
+          expect(report.status, 'incomplete');
+          final files = jsonObjects(
+            jsonObject(report.payload['coverage'])['files'],
+          );
+          expect(files.first['analysis'], 'complete');
+          expect(
+            files.singleWhere(
+              (row) => row['path'] == 'ts/shared.ts',
+            )['assignment'],
+            'failed',
+          );
+        },
+      );
+    }
+
+    for (final change in [
+      'remove config',
+      'change membership',
+      'required plugin',
+      'missing source',
+      'cycle',
+    ]) {
+      test(
+        'retains explicit coverage and independent Dart evidence for $change',
+        () async {
+          var launches = 0;
+          final report = await runZoned(
+            () => Inspection(
+              bindings: InspectionBindings([
+                typescriptAdapterBinding(build),
+                dartAdapterBinding,
+              ]),
+              startProcess:
+                  (
+                    executable,
+                    arguments, {
+                    required workingDirectory,
+                    required environment,
+                  }) {
+                    if (p
+                        .basename(executable)
+                        .startsWith('archway-typescript')) {
+                      launches++;
+                    }
+                    return Process.start(
+                      executable,
+                      arguments,
+                      workingDirectory: workingDirectory,
+                      environment: environment,
+                      includeParentEnvironment: false,
+                    );
+                  },
+            ).check(RepositorySelection(root.path)),
+            zoneValues: {
+              #archwayBeforeProjectInspection: (String project) {
+                if (project != 'z') return;
+                final config = File('${root.path}/ts/c/tsconfig.json');
+                switch (change) {
+                  case 'remove config':
+                    config.deleteSync();
+                  case 'change membership':
+                    config.writeAsStringSync('{"files":["../uncovered.ts"]}');
+                  case 'required plugin':
+                    config.writeAsStringSync(
+                      '{"compilerOptions":{"plugins":[{"name":"never-execute"}]},"files":["../shared.ts"]}',
+                    );
+                  case 'missing source':
+                    config.writeAsStringSync('{"files":["../missing.ts"]}');
+                  case 'cycle':
+                    config.writeAsStringSync(
+                      '{"files":[],"references":[{"path":"../tsconfig.json"}]}',
+                    );
+                }
+              },
+            },
+          );
+          expect(launches, 2);
+          expect(report.status, 'incomplete');
+          final files = jsonObjects(
+            jsonObject(report.payload['coverage'])['files'],
+          );
+          expect(files.first['analysis'], 'complete');
+          expect(
+            files.singleWhere((r) => r['path'] == 'ts/shared.ts')['candidates'],
+            hasLength(2),
+          );
+          expect(
+            jsonObjects(report.payload['tool_errors']).map((r) => r['code']),
+            contains('TYPESCRIPT_RECONSTRUCTION_FAILED'),
+          );
+          expect(
+            jsonObjects(
+              jsonObject(report.payload['input_identity'])['changed_inputs'],
+            ),
+            isNotEmpty,
+          );
+        },
+      );
+    }
+    test('cancellation drains an issued host observation before detaching and replaying', () async {
+      final started = Completer<void>();
+      final release = Completer<void>();
+      final cancelled = Completer<void>();
+      final exited = Completer<void>();
+      final physical = Zone.current;
+      var launches = 0;
+      final checking = IOOverrides.runZoned(
+        () => Inspection(
+          bindings: InspectionBindings([
+            typescriptAdapterBinding(build),
+            dartAdapterBinding,
+          ]),
+          cancelled: cancelled.future,
+          startProcess:
+              (
+                executable,
+                arguments, {
+                required workingDirectory,
+                required environment,
+              }) async {
+                launches++;
+                final process = await Process.start(
+                  executable,
+                  arguments,
+                  workingDirectory: workingDirectory,
+                  environment: environment,
+                  includeParentEnvironment: false,
+                );
+                unawaited(process.exitCode.then((_) => exited.complete()));
+                return process;
+              },
+        ).check(RepositorySelection(root.path)),
+        createFile: (path) => physical.run(() {
+          final native = File(path);
+          return path == '${root.path}/ts/tsconfig.json'
+              ? _DelayedCompilerFile(native, started, release.future)
+              : native;
+        }),
+      );
+      await started.future.timeout(const Duration(seconds: 10));
+      cancelled.complete();
+      await exited.future.timeout(const Duration(seconds: 5));
+      final detachedEarly = await Future.any([
+        checking.then((_) => true),
+        Future<bool>.delayed(const Duration(milliseconds: 100), () => false),
+      ]);
+      release.complete();
+      final report = await checking;
+      expect(detachedEarly, false);
+      expect(launches, 1);
+      expect(report.status, 'incomplete');
+      final originals = jsonObjects(
+        jsonObject(report.payload['input_identity'])['inputs'],
+      );
+      expect(
+        originals.where(
+          (row) => jsonObject(row['location'])['path'] == 'ts/tsconfig.json',
+        ),
+        hasLength(1),
+      );
+      expect(jsonObject(report.payload['input_identity'])['rechecked'], true);
+    });
+  }, skip: buildPath == null ? 'Requires authenticated native build' : false);
+}
+
+// Delay only the actual native file open; route checks and the eventual read
+// remain physical, so the pending observation cannot be supplied by this proxy.
+final class _DelayedCompilerFile implements File {
+  final File native;
+  final Completer<void> started;
+  final Future<void> release;
+  _DelayedCompilerFile(this.native, this.started, this.release);
+  @override
+  String get path => native.path;
+  @override
+  Uri get uri => native.uri;
+  @override
+  String resolveSymbolicLinksSync() => native.resolveSymbolicLinksSync();
+  @override
+  Future<String> resolveSymbolicLinks() => native.resolveSymbolicLinks();
+  @override
+  FileStat statSync() => native.statSync();
+  @override
+  Future<FileStat> stat() => native.stat();
+  @override
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) async {
+    if (!started.isCompleted) started.complete();
+    await release;
+    return native.open(mode: mode);
+  }
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}

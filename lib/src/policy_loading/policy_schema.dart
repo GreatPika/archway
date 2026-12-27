@@ -191,11 +191,19 @@ PlanVocabulary _bindProjects(List<Object?> projects, ProjectFormats formats) {
         );
       }
     }
+    final format = formats.byAdapter[definition['adapter']]!;
+    final configField = format.configField;
     bound[id] = PlanProject(
       id,
-      formats.byAdapter[definition['adapter']]!,
+      format,
       (roots.toSet().toList()..sort(comparePlanText)),
       index,
+      configFile: configField == null
+          ? null
+          : normalizeRepositoryPath(
+              definition[configField] as String,
+              file: true,
+            ),
     );
   }
   final PlanVocabulary vocabulary;
@@ -529,23 +537,35 @@ String? _validateProject(
   ProjectFormats formats,
 ) {
   if (value is! Map<Object?, Object?>) return pointer;
-  if (!formats.byAdapter.containsKey(value['adapter'])) {
+  final format = formats.byAdapter[value['adapter']];
+  if (format == null) {
     return '$pointer/adapter';
   }
   final error = _validateFields(
     value,
-    ['id', 'adapter', 'package_roots'],
+    ['id', 'adapter', 'package_roots', ?format.configField],
     [],
     pointer,
   );
   if (error != null) return error;
   if (!_identifier(value['id'])) return '$pointer/id';
-  return _validateArray(
+  final rootsError = _validateArray(
     value['package_roots'],
     _schemaPath,
     '$pointer/package_roots',
     nonempty: true,
   );
+  if (rootsError != null) return rootsError;
+  final configField = format.configField;
+  if (configField == null) return null;
+  final config = value[configField];
+  if (!_schemaPath(config)) return '$pointer/$configField';
+  try {
+    normalizeRepositoryPath(config as String, file: true);
+  } on FormatException {
+    return '$pointer/$configField';
+  }
+  return null;
 }
 
 String? _validateNode(Object? value, String pointer) {
@@ -640,6 +660,8 @@ String? _validateStructure(
   const pointer = '/structure';
   final error = _validateFields(structure, [], [
     'strict_libraries',
+    for (final project in vocabulary.projects.values)
+      ?project.format.structureOption,
     'forbid_self_dependencies',
     'required_dependencies',
     'dependency_roots',
@@ -665,7 +687,12 @@ String? _validateGraphStructure(
   Map<Object?, Object?> block,
   PlanVocabulary vocabulary,
 ) {
-  for (final flag in const ['strict_libraries', 'forbid_self_dependencies']) {
+  for (final flag in {
+    'strict_libraries',
+    'forbid_self_dependencies',
+    for (final project in vocabulary.projects.values)
+      ?project.format.structureOption,
+  }) {
     if (block.containsKey(flag) && block[flag] is! bool) {
       return '/structure/$flag';
     }

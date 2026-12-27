@@ -17,10 +17,22 @@ class CompilerHost {
   var _retainedBytes = 0;
   var _closed = false;
   var _compared = false;
+  Future<void>? _pending;
   CompilerHost(this.root, this.project);
   int get retainedBytes => _retainedBytes;
 
-  Future<Map<String, Object?>> call(Map<String, Object?> request) async {
+  Future<Map<String, Object?>> call(Map<String, Object?> request) {
+    final result = _call(request);
+    final settled = result.then<void>((_) => null, onError: (Object _) => null);
+    _pending = settled;
+    return result;
+  }
+
+  /// Runtime may terminate while an issued physical callback is still settling.
+  /// Join its journal publication before releasing or merging original inputs.
+  Future<void> drain() => _pending ?? Future<void>.value();
+
+  Future<Map<String, Object?>> _call(Map<String, Object?> request) async {
     if (_closed) throw StateError('Compiler host is released.');
     final admitted = _hostOperation(request);
     if (admitted == null) {

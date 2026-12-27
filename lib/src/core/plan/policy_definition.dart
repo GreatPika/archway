@@ -117,8 +117,14 @@ class PlanProject {
   String get adapter => format.adapterId;
   final List<String> packageRoots;
   final int policyIndex;
-  PlanProject(this.id, this.format, List<String> packageRoots, this.policyIndex)
-    : packageRoots = List.unmodifiable(packageRoots);
+  final String? configFile;
+  PlanProject(
+    this.id,
+    this.format,
+    List<String> packageRoots,
+    this.policyIndex, {
+    this.configFile,
+  }) : packageRoots = List.unmodifiable(packageRoots);
 }
 
 class PolicyDecision {

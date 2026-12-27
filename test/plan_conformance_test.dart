@@ -32,6 +32,7 @@ void main() {
             'id': 'ts',
             'adapter': 'typescript',
             'package_roots': ['./'],
+            'tsconfig': 'tsconfig.json',
           },
         ],
         'external_dependencies': {
@@ -198,6 +199,7 @@ void main() {
             'id': 'ts',
             'adapter': 'typescript',
             'package_roots': ['./'],
+            'tsconfig': 'tsconfig.json',
           },
         ],
         'external_dependencies': {
@@ -256,6 +258,7 @@ void main() {
               'id': 'ts',
               'adapter': 'typescript',
               'package_roots': ['./'],
+              'tsconfig': 'tsconfig.json',
             },
           ],
           'external_dependencies': {
@@ -323,6 +326,7 @@ void main() {
               'id': 'ts',
               'adapter': 'typescript',
               'package_roots': ['./'],
+              'tsconfig': 'tsconfig.json',
             },
           ],
           'external_dependencies': {

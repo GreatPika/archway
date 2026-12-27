@@ -7,6 +7,8 @@ final typescriptProjectFormat = ProjectFormat(
   adapterLabel: 'TypeScript',
   sourceExtensions: {'.ts', '.tsx', '.mts', '.cts'},
   mainManifestBasename: 'package.json',
+  configField: 'tsconfig',
+  allowsMultipleContextsPerSource: true,
   declarationSections: {
     'dependencies': true,
     'dev_dependencies': true,
