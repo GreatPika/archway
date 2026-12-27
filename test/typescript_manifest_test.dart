@@ -21,6 +21,27 @@ void main() {
     addTearDown(() => temporary.delete(recursive: true));
   });
 
+  test(
+    'pnpm workspace aliases retain the actual native package identity',
+    () async {
+      await fixture.workspace('pnpm');
+      await fixture.write('packages/app/package.json', {
+        'name': 'app',
+        'dependencies': {'alias': 'workspace:@scope/actual@^1'},
+      });
+      final root =
+          (await fixture.read()).index['packages/app/']!
+              as TypeScriptManifestRoot;
+      final alias =
+          root.collections['dependencies']!.names['alias']!.single
+              as TypeScriptDependency;
+      expect(
+        [alias.packageName, alias.originRequirement],
+        ['@scope/actual', 'workspace'],
+      );
+    },
+  );
+
   for (final manager in ['npm', 'pnpm']) {
     test(
       '$manager retains sections, aliases, constraints and physical role without uses',

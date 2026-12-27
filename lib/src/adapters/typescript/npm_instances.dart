@@ -4,23 +4,13 @@ import '../../inspection/origin_proof.dart';
 import 'manifest_inputs.dart';
 import 'manifests.dart';
 import 'npm_constraints.dart';
+import 'package_identity.dart';
 import 'project_format.dart';
 import 'workspace_manifest.dart';
 
-enum TypeScriptOrigin { local, external }
+export 'package_identity.dart'
+    show TypeScriptOrigin, TypeScriptPackage, TypeScriptPackageSelection;
 
-/// The selected physical instance, before Inspection applies location rules.
-typedef TypeScriptPackage = ({
-  TypeScriptOrigin origin,
-  String provenance,
-  String packageName,
-  String dependencyKey,
-  String packageRoot,
-  String target,
-  String? entryFile,
-});
-
-typedef TypeScriptPackageSelection = ({String target, String originalPath});
 typedef _Instance = ({
   String directory,
   Map<Object?, Object?> row,
@@ -49,7 +39,7 @@ class TypeScriptNpmInstances {
     if (!typescriptProjectFormat.nativeNames.admits(name)) {
       return const OriginProof.notApplicable();
     }
-    final directory = _installedDirectory(selected.originalPath, name);
+    final directory = installedPackageDirectory(selected.originalPath, name);
     if (directory == null) return const OriginProof.notApplicable();
     final workspace = source.workspace;
     if (workspace == null) return _unknown('workspace');
@@ -118,7 +108,7 @@ class TypeScriptNpmInstances {
       if ((proved == 'registry' || proved == 'workspace') &&
           !npmVersionSatisfies(
             version,
-            _versionConstraint(declaration.effectiveConstraint),
+            packageVersionConstraint(declaration.effectiveConstraint),
           )) {
         return _unknown('constraint');
       }
@@ -277,11 +267,11 @@ class TypeScriptNpmInstances {
           : null;
     }
     if (requirement == 'git' && !instance.linked) {
-      final declared = _gitIdentity(declaration.effectiveConstraint);
+      final declared = immutableGitIdentity(declaration.effectiveConstraint);
       final resolved = instance.row['resolved'];
       return declared != null &&
               resolved is String &&
-              declared == _gitIdentity(resolved)
+              declared == immutableGitIdentity(resolved)
           ? 'git'
           : null;
     }
@@ -294,66 +284,13 @@ class TypeScriptNpmInstances {
             uri.host.isNotEmpty &&
             uri.fragment.isEmpty &&
             integrity is String &&
-            RegExp(
-              r'^(sha512-[A-Za-z0-9+/]{86}==|sha384-[A-Za-z0-9+/]{64}|sha256-[A-Za-z0-9+/]{43}=|sha1-[A-Za-z0-9+/]{27}=)$',
-            ).hasMatch(integrity)
+            validPackageIntegrity(integrity)
         ? 'registry'
         : null;
   }
 
   String _relative(String native) =>
       p.split(p.relative(native, from: inputs.root)).join('/');
-}
-
-String? _installedDirectory(String path, String name) {
-  if (p.posix.isAbsolute(path) ||
-      p.posix.normalize(path) != path ||
-      path.contains('\\')) {
-    return null;
-  }
-  final needle = 'node_modules/$name/';
-  final start = path.lastIndexOf(needle);
-  if (start < 0 || (start != 0 && path[start - 1] != '/')) return null;
-  // The index is computed from ASCII separators in the same UTF-16 string.
-  // ignore: avoid-substring
-  return path.substring(0, start + needle.length - 1);
-}
-
-String _versionConstraint(String constraint) {
-  if (!constraint.startsWith('workspace:')) {
-    return npmRegistryConstraint(constraint);
-  }
-  final range = constraint.replaceFirst('workspace:', '');
-  return range == '^' || range == '~' ? '*' : range;
-}
-
-// Repository URI equivalence and the immutable revision are one identity.
-// Keep transport/host restrictions beside their canonicalization.
-// ignore: cyclomatic-complexity, halstead-volume
-String? _gitIdentity(String text) {
-  final uri = Uri.tryParse(text.replaceFirst(RegExp(r'^git\+'), ''));
-  if (uri == null || !RegExp(r'^[0-9a-fA-F]{40}$').hasMatch(uri.fragment)) {
-    return null;
-  }
-  if (uri.scheme == 'github') {
-    final path = uri.path.replaceFirst(RegExp(r'\.git$'), '');
-    return 'github.com/$path#${uri.fragment.toLowerCase()}';
-  }
-  if (!{'https', 'ssh', 'git'}.contains(uri.scheme) || uri.host.isEmpty) {
-    return null;
-  }
-  if (uri.host == 'github.com' &&
-      !uri.hasPort &&
-      uri.query.isEmpty &&
-      (uri.userInfo.isEmpty || uri.userInfo == 'git')) {
-    return 'github.com${uri.path.replaceFirst(RegExp(r'\.git$'), '')}#${uri.fragment.toLowerCase()}';
-  }
-  return uri
-      .replace(
-        path: uri.path.replaceFirst(RegExp(r'\.git$'), ''),
-        fragment: uri.fragment.toLowerCase(),
-      )
-      .toString();
 }
 
 OriginProof<TypeScriptPackage, String> _unknown(String cause) =>

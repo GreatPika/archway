@@ -242,29 +242,25 @@ class _ManifestReader {
 
 // This is a native source-requirement classifier, never installed-origin proof.
 // Keeping prefix cases together makes unsupported aliases explicit.
-// ignore: cyclomatic-complexity
+// ignore: cyclomatic-complexity, halstead-volume
 ({String name, String origin}) _dependencyIdentity(
   String name,
   String constraint,
 ) {
   if (constraint.isEmpty) return (name: name, origin: 'unknown');
-  if (constraint.startsWith('npm:')) {
-    final alias = constraint.replaceFirst('npm:', '');
+  final workspaceAlias =
+      constraint.startsWith('workspace:') &&
+      constraint.replaceFirst('workspace:', '').contains('@');
+  if (constraint.startsWith('npm:') || workspaceAlias) {
+    final alias = constraint.replaceFirst(RegExp(r'^(npm:|workspace:)'), '');
     final separator = alias.indexOf('@', alias.startsWith('@') ? 1 : 0);
+    final packageName = separator < 0
+        ? alias
+        : alias.split('@').take(alias.startsWith('@') ? 2 : 1).join('@');
     return (
-      name: separator < 0
-          ? alias
-          : alias.split('@').take(alias.startsWith('@') ? 2 : 1).join('@'),
-      origin:
-          typescriptProjectFormat.nativeNames.admits(
-            separator < 0
-                ? alias
-                : alias
-                      .split('@')
-                      .take(alias.startsWith('@') ? 2 : 1)
-                      .join('@'),
-          )
-          ? 'registry'
+      name: packageName,
+      origin: typescriptProjectFormat.nativeNames.admits(packageName)
+          ? (workspaceAlias ? 'workspace' : 'registry')
           : 'unknown',
     );
   }
