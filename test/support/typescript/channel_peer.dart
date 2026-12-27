@@ -124,6 +124,7 @@ Future<void> main(List<String> args) async {
         'path': args.first == 'input-budget' ? '/main.ts' : 'x' * 8388000,
       });
       await read();
+      await read();
     }
     exit(7);
   }
@@ -156,12 +157,18 @@ Future<void> main(List<String> args) async {
           (reply['payload'] as Map)['content'] != 'hello') {
         exit(5);
       }
+      final ready = await read();
+      if (ready['kind'] != 'host_ready' ||
+          (ready['payload'] as Map).isNotEmpty) {
+        exit(5);
+      }
     }
     if (args.first.startsWith('file-')) {
       await send('host_request', {
         'operation': 'read_file',
         'path': '/main.ts',
       });
+      await read();
       await read();
     }
     final positions = args.first.startsWith('positions-')

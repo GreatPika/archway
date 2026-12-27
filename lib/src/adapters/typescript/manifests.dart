@@ -2,13 +2,16 @@ import 'package:path/path.dart' as p;
 
 import '../../core/assessment/input_observation.dart';
 import '../../core/assessment/project_evidence.dart';
+import '../../core/plan/policy_definition.dart';
 import '../../observations/physical_paths.dart';
 import 'project_format.dart';
 import 'manifest_inputs.dart';
 import 'workspace_manifest.dart';
+import 'declaration_paths.dart';
 
 /// Native constraints stay with the supplier; Assessment consumes names/roles.
 class TypeScriptDependency extends PackageDependencyOccurrence {
+  final String constraintDirectory;
   final bool optional;
   final String? constraintFailure;
   final String nativeSection,
@@ -24,6 +27,8 @@ class TypeScriptDependency extends PackageDependencyOccurrence {
     this.packageName,
     this.originRequirement, {
     super.main,
+    super.detail,
+    this.constraintDirectory = '.',
     this.optional = false,
     this.constraintFailure,
   });
@@ -54,6 +59,34 @@ Future<TypeScriptManifestAdmission> readTypeScriptManifests(
   bool Function() cancelled,
 ) => _ManifestReader(request, cancelled).acquire();
 
+/// Use-driven provenance reads the source package only when a target needs it.
+Future<TypeScriptManifestAdmission> readTypeScriptUseManifest(
+  ProjectRequest request,
+  String root,
+  bool Function() cancelled,
+) async {
+  final reader = _ManifestReader(request, cancelled);
+  final demand =
+      request.declarationDemands
+          .where((d) => d.selection.root == root)
+          .firstOrNull ??
+      (
+        selection: (
+          root: root,
+          sections: const <String, String>{},
+          constraints: const {},
+        ),
+        structural: false,
+        mainPresence: true,
+      );
+  final source = await reader._root(demand, forUse: true);
+  return (
+    index: {root: source},
+    observations: reader.inputs.observations,
+    issues: reader.issues,
+  );
+}
+
 // One demand coordinator joins native inputs to detached Assessment facts.
 // The explicit source/section/role values avoid a second synchronized index.
 // ignore: coupling-between-object-classes, weighted-methods-per-class
@@ -79,7 +112,10 @@ class _ManifestReader {
   // Publish one complete source role with its selected collections and authority.
   // Keep failed authority separate from known declaration-name membership.
   // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
-  Future<TypeScriptManifestRoot> _root(PackageDeclarationDemand demand) async {
+  Future<TypeScriptManifestRoot> _root(
+    PackageDeclarationDemand demand, {
+    bool forUse = false,
+  }) async {
     final selection = demand.selection;
     final prefix = selection.root == './' ? '' : selection.root;
     final path = '${prefix}package.json';
@@ -96,12 +132,13 @@ class _ManifestReader {
           );
     final sections = <String>{
       ...selection.sections.keys,
-      if (demand.mainPresence)
+      if (demand.mainPresence || forUse)
         ...typescriptProjectFormat.declarationSections.entries
             .where((e) => e.value)
             .map((e) => e.key),
     };
-    final authority = source != null && selection.sections.isNotEmpty
+    final authority =
+        source != null && (selection.sections.isNotEmpty || forUse)
         ? directory != null &&
                   canonical != null &&
                   p.dirname(canonical) == directory
@@ -122,12 +159,13 @@ class _ManifestReader {
     }
     final collections = <String, PackageDeclarationCollection>{};
     for (final section in sections) {
-      collections[section] = _collection(
+      collections[section] = await _collection(
         document,
         path,
         section,
         selection.sections[section],
         authority,
+        forUse ? const {} : selection.constraints[section] ?? const {},
       );
     }
     return TypeScriptManifestRoot(
@@ -139,7 +177,7 @@ class _ManifestReader {
       mainPath: path,
       mainFact: _mainFact(document),
       canonicalDirectory: directory,
-      mainPresence: demand.mainPresence
+      mainPresence: demand.mainPresence || forUse
           ? [
               for (final section
                   in typescriptProjectFormat.declarationSections.entries)
@@ -154,14 +192,15 @@ class _ManifestReader {
 
   // Section-local completeness and positive names are committed together; bad
   // entries must not erase siblings or certify absent required declarations.
-  // ignore: cyclomatic-complexity, halstead-volume, number-of-parameters, source-lines-of-code
-  PackageDeclarationCollection _collection(
+  // ignore: cyclomatic-complexity, halstead-volume, number-of-parameters, source-lines-of-code, maintainability-index
+  Future<PackageDeclarationCollection> _collection(
     TypeScriptManifestDocument document,
     String path,
     String section,
     String? pointer,
     TypeScriptWorkspaceAuthority authority,
-  ) {
+    Map<String, DependencyPathConstraint> constraints,
+  ) async {
     final names = <String, List<PackageDependencyOccurrence>>{};
     final native = typescriptDeclarationSections[section]!;
     final value = document.value?[native];
@@ -195,10 +234,41 @@ class _ManifestReader {
           continue;
         }
         final name = entry.key as String;
-        final dependency = _dependency(
+        final normalized = _dependency(
           document.value ?? const <Object?, Object?>{},
           (path: path, section: section, name: name, constraint: entry.value),
           authority,
+        );
+        final constraint = constraints[name];
+        final detail = constraint == null
+            ? null
+            : await readTypeScriptDeclarationPath(
+                inputs,
+                (
+                  name: normalized.packageName,
+                  logical: name,
+                  section: normalized.nativeSection,
+                  constraint: normalized.constraint,
+                  effective: normalized.effectiveConstraint,
+                  directory: normalized.constraintDirectory,
+                  origin: normalized.originRequirement,
+                  failure: normalized.constraintFailure,
+                ),
+                authority.workspace,
+                constraint,
+              );
+        final dependency = TypeScriptDependency(
+          normalized.path,
+          normalized.nativeSection,
+          normalized.constraint,
+          normalized.effectiveConstraint,
+          normalized.packageName,
+          normalized.originRequirement,
+          main: normalized.main,
+          optional: normalized.optional,
+          constraintFailure: normalized.constraintFailure,
+          constraintDirectory: normalized.constraintDirectory,
+          detail: detail,
         );
         final failure = dependency.constraintFailure;
         if (failure != null && pointer != null) {
@@ -348,6 +418,9 @@ TypeScriptDependency _dependency(
     identity.name,
     identity.origin,
     main: entry.section != 'overrides',
+    constraintDirectory: override == null
+        ? p.posix.dirname(entry.path)
+        : authority.workspace?.root ?? p.posix.dirname(entry.path),
     optional:
         entry.section == 'optional_dependencies' ||
         (entry.section == 'peer_dependencies' &&

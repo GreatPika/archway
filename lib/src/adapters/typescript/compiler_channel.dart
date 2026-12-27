@@ -15,11 +15,13 @@ class CompilerChannel {
   const CompilerChannel(this.build, this.processes);
 
   // Authentication and protocol termination form one Runtime launch transaction.
-  // ignore: halstead-volume
+  // Launch authentication, session liveness and the host callback are independent inputs.
+  // ignore: halstead-volume, number-of-parameters, source-lines-of-code
   Future<Map<String, Object?>> request(
     CompilerExchange exchange,
     Map<String, Object?> request, {
     required List<String> inspectedRoots,
+    bool Function()? isActive,
     Future<Map<String, Object?>> Function(Map<String, Object?>)? host,
   }) async {
     final elapsed = Stopwatch()..start();
@@ -27,6 +29,9 @@ class CompilerChannel {
         .verify(inspectedRoots)
         .timeout(const Duration(seconds: 60));
     final remaining = const Duration(seconds: 60) - elapsed.elapsed;
+    if (isActive != null && !isActive()) {
+      throw StateError('Compiler session is detached.');
+    }
     if (remaining <= Duration.zero) {
       throw const FormatException('Compiler launch deadline exceeded.');
     }
@@ -112,14 +117,21 @@ Future<Map<String, Object?>> _receive(
   }
 }
 
+// The two closed host-request forms share one reply transaction.
+// ignore: cyclomatic-complexity
 Future<void> _reply(
   CompilerWire wire,
   Map<String, Object?> request,
   Future<Map<String, Object?>> Function(Map<String, Object?>) host,
 ) async {
-  if (!compilerHostOperations.contains(request['operation']) ||
-      request['path'] is! String ||
-      request.length != 2) {
+  final reconstruction =
+      request['operation'] == 'reconstruction' &&
+      request['expansion'] is Map<String, Object?> &&
+      request.length == 2;
+  if (!reconstruction &&
+      (!compilerHostOperations.contains(request['operation']) ||
+          request['path'] is! String ||
+          request.length != 2)) {
     throw const FormatException('Unknown compiler host operation.');
   }
   await wire.hostReply(() async {
@@ -139,6 +151,6 @@ Future<void> _reply(
         wire.traffic.file(bytes);
       }
     }
-    await wire.write('host_reply', reply);
+    await wire.writeHostReply(reply);
   });
 }

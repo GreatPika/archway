@@ -20,6 +20,14 @@ typedef TypeScriptWorkspaceAuthority = ({
   String? failure,
 });
 
+// pnpm v9 records auto-installed peers in its regular dependency section.
+Object? pnpmImporterSection(
+  Map<Object?, Object?> importer,
+  String nativeSection,
+) =>
+    importer[nativeSection] ??
+    (nativeSection == 'peerDependencies' ? importer['dependencies'] : null);
+
 // Every ancestor contributes competing authority evidence before one selection.
 // The same traversal retains negative probes and refuses unsupported managers.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index

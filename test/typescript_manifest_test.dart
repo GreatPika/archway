@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
+
 import 'package:archway/src/adapters/typescript/manifests.dart';
 import 'package:archway/src/observations/observed_inputs.dart';
 import 'package:test/test.dart';
@@ -258,7 +260,10 @@ void main() {
         .create('../shared/package.json');
     final result = await fixture.read();
     final root = result.index['packages/app/']! as TypeScriptManifestRoot;
-    expect(root.canonicalDirectory, '${fixture.root.path}/packages/app');
+    expect(
+      root.canonicalDirectory,
+      p.join(fixture.root.path, 'packages', 'app'),
+    );
     expect(root.mainManifest?.path, 'packages/shared/package.json');
     expect(root.workspace, isNull);
     expect(root.collections['dependencies']!.names.keys, ['kept']);

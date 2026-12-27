@@ -79,6 +79,16 @@ func resolveOccurrences(ctx context.Context, program *compiler.Program, host com
 		}
 		if !resolved.IsResolved() {
 			site.Gap = "unresolved"
+			// An ambient symbol can supply typing without a selected file or
+			// package. Retain that native distinction; no builtin is inferred.
+			if symbol := c.GetSymbolAtLocation(site.operand); symbol != nil {
+				for _, declaration := range symbol.Declarations() {
+					if declaration.Kind == ast.KindModuleDeclaration && globalAmbientDeclaration(declaration) {
+						site.Gap = "ambient_module"
+						break
+					}
+				}
+			}
 			continue
 		}
 		site.Target = resolved.ResolvedFileName.AsString()

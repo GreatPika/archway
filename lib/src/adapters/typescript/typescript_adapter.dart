@@ -14,6 +14,7 @@ import 'compiler_host.dart';
 import 'compiler_identity.dart';
 import 'project_format.dart';
 import 'manifests.dart';
+import 'acquisition.dart';
 
 /// Trusted private composition; opening performs no native work.
 InspectionAdapterBinding typescriptAdapterBinding(CompilerBuild build) =>
@@ -35,7 +36,7 @@ InspectionAdapterBinding typescriptAdapterBinding(CompilerBuild build) =>
 
 // The retained baseline, host journal and two terminal failure brackets belong
 // to one project lifetime; the returned operations capture that same state.
-// ignore: halstead-volume, source-lines-of-code, maintainability-index
+// ignore: halstead-volume, source-lines-of-code, maintainability-index, cyclomatic-complexity, maximum-nesting-level
 Future<ProjectSession> _admit(
   CompilerChannel channel,
   String invocation,
@@ -83,38 +84,101 @@ Future<ProjectSession> _admit(
     declarations: manifests.index,
   );
   evidence.unknowns.addAll(manifests.issues);
-  var acquired = false;
+  var retired = false;
+  Future<void>? pending;
+  // The reconstruction barrier, source collection and drain share the same
+  // liveness state. Detaching cannot leave another acquisition callback alive.
+  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
+  Future<void> acquire() async {
+    if (retired || expansionDigest == null) return;
+    try {
+      host.beginComparison();
+      final sources = <String, String>{};
+      final issued = [
+        for (final context in evidence.admission)
+          for (final cell in context.cells)
+            if (evidence.isEligible(context))
+              {
+                'context': cell.contextId,
+                'config': '/project/${context.descriptor['config']}',
+                'source': '/project/${cell.file}',
+              },
+      ];
+      final paths = issued.map((cell) => cell['source']).toSet();
+      var reconstructed = false;
+      final result = await channel.request(
+        CompilerExchange(
+          invocation: invocation,
+          project: request.project.id,
+          phase: 'acquisition',
+        ),
+        {
+          'operation': 'acquisition',
+          'config': '/project/${request.project.configFile}',
+          'cells': issued,
+        },
+        inspectedRoots: [request.selection.root],
+        isActive: () => !retired,
+        host: (operation) async {
+          if (retired) throw StateError('TypeScript session is detached.');
+          if (operation['operation'] == 'reconstruction') {
+            if (reconstructed ||
+                operation.length != 2 ||
+                operation['expansion'] is! Map<String, Object?> ||
+                _expansionDigest(
+                      operation['expansion']! as Map<String, Object?>,
+                    ) !=
+                    expansionDigest) {
+              throw const FormatException('TypeScript membership changed.');
+            }
+            host.finishComparison();
+            reconstructed = true;
+            return const {'status': 'ok', 'value': true};
+          }
+          final response = await host.call(operation);
+          final content = response['content'];
+          if (reconstructed &&
+              operation['operation'] == 'read_file' &&
+              paths.contains(operation['path']) &&
+              content is String) {
+            final path = operation['path']! as String;
+            final previous = sources[path];
+            if (previous != null && previous != content) {
+              throw const FormatException('TypeScript source changed.');
+            }
+            sources[path] = content;
+          }
+          return response;
+        },
+      );
+      await host.drain();
+      if (!reconstructed) {
+        throw const FormatException(
+          'Missing TypeScript reconstruction barrier.',
+        );
+      }
+      await collectTypeScriptFacts(
+        evidence,
+        result,
+        sources,
+        () => channel.processes.cancelled || retired,
+        builtinSelectionComplete: host.refusals.isEmpty,
+      );
+    } on Object catch (error) {
+      errors.addAll(_failure('TYPESCRIPT_RECONSTRUCTION_FAILED', error));
+    } finally {
+      await host.drain();
+      expansionDigest = null;
+      host.release();
+    }
+  }
+
   return ProjectSession(
     evidence,
-    acquire: () async {
-      if (acquired || expansionDigest == null) return;
-      acquired = true;
-      try {
-        host.beginComparison();
-        final result = await _expand(
-          channel,
-          invocation,
-          request,
-          host,
-          'acquisition',
-        );
-        if (_expansionDigest(result) != expansionDigest) {
-          throw const FormatException('TypeScript membership changed.');
-        }
-        host.finishComparison();
-        // The later factual collectors own successful empty and complete cells.
-        // Reconstruction alone never certifies dependency extraction.
-        evidence.unknowns.add(
-          _diagnostic('TYPESCRIPT_ACQUISITION_UNAVAILABLE'),
-        );
-      } on Object catch (error) {
-        errors.addAll(_failure('TYPESCRIPT_RECONSTRUCTION_FAILED', error));
-      } finally {
-        expansionDigest = null;
-        host.release();
-      }
-    },
+    acquire: () => retired ? Future<void>.value() : pending ??= acquire(),
     retire: () async {
+      retired = true;
+      await pending;
       await host.drain();
       expansionDigest = null;
       host.release();

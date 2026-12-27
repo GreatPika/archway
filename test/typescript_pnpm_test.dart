@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:archway/src/adapters/typescript/package_identity.dart';
 import 'package:archway/src/observations/observed_inputs.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import 'support/typescript/pnpm_fixture.dart';
@@ -75,7 +76,14 @@ void main() {
             'npm:pkg',
             'sub.d.ts',
             TypeScriptOrigin.external,
-            '${fixture.root.path}/node_modules/.pnpm/pkg@1.0.0_peer@3.0.0/node_modules/pkg',
+            p.join(
+              fixture.root.path,
+              'node_modules',
+              '.pnpm',
+              'pkg@1.0.0_peer@3.0.0',
+              'node_modules',
+              'pkg',
+            ),
           ],
         );
       });
@@ -458,7 +466,11 @@ void main() {
             proof.value?.packageRoot,
             proof.value?.entryFile,
           ],
-          ['path', '${fixture.root.path}/$directory', 'sub.d.ts'],
+          [
+            'path',
+            p.joinAll([fixture.root.path, ...directory.split('/')]),
+            'sub.d.ts',
+          ],
         );
       });
       test('immutable Git requires exact repository revision and rejects moving refs', () async {

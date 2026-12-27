@@ -656,6 +656,7 @@ class SourceCell {
   final String file;
   final String contextId;
   WorkCoverage coverage = WorkCoverage.notAttempted;
+  DependencyFinding? finding;
   int _factCount = 0;
   List<DirectiveOperand>? _operands;
   // Only repeats retain attribution until terminal assessment after retirement.
@@ -749,6 +750,7 @@ final class CellRecorder {
     destination._unknowns.addAll(_unknowns);
     destination._toolErrors.addAll(_toolErrors);
     destination.cell.coverage = cell.coverage;
+    destination.cell.finding = cell.finding;
     destination.cell._factCount += cell._factCount;
     destination.cell._operands?.addAll(cell.takeOperands());
     _facts.clear();

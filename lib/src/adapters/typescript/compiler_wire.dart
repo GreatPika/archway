@@ -106,6 +106,10 @@ List<int> encodeCompilerValue(Object? value, int limit) {
   return sink.bytes.takeBytes();
 }
 
+class _HostReply {
+  bool flushed = false;
+}
+
 class CompilerWire {
   final RuntimeChannel channel;
   final Map<String, Object?> identity;
@@ -113,6 +117,7 @@ class CompilerWire {
   List<int> _chunk = const [];
   int _offset = 0, _sent = 0, _received = 0;
   Future<List<int>?>? _pendingRead;
+  _HostReply? _hostReply;
   CompilerWire(this.channel, this.identity, this.traffic);
 
   Future<List<int>> _read(int count) async {
@@ -144,22 +149,27 @@ class CompilerWire {
     if (_offset != _chunk.length) {
       throw const FormatException('Concurrent compiler host requests.');
     }
-    var outstanding = true;
+    final reply = _HostReply();
+    _hostReply = reply;
     final read = channel.read();
+    final sending = Future<void>.sync(sendReply);
     final early = read.then<void>((_) {
-      if (outstanding) {
+      if (!reply.flushed) {
         throw const FormatException(
           'Compiler sent data before the host reply.',
         );
       }
+      // The peer may continue after the complete reply flush, while the
+      // callback's outer Future still carries a success or failure to observe.
+      return sending;
     });
     _pendingRead = read;
     try {
       // Future.sync also observes a callback that throws before returning a
       // Future. Both branches stay observed when Runtime retires the channel.
-      await Future.any([Future<void>.sync(sendReply), early]);
+      await Future.any([sending, early]);
     } finally {
-      outstanding = false;
+      _hostReply = null;
     }
   }
 
@@ -192,6 +202,7 @@ class CompilerWire {
   }
 
   Future<void> write(String kind, Map<String, Object?> payload) async {
+    final reply = kind == 'host_reply' ? _hostReply : null;
     final data = encodeCompilerValue({
       ...identity,
       'kind': kind,
@@ -203,6 +214,14 @@ class CompilerWire {
     final header = ByteData(4)..setUint32(0, data.length);
     await channel.write(header.buffer.asUint8List());
     await channel.write(data);
+    if (reply != null) reply.flushed = true;
+  }
+
+  Future<void> writeHostReply(Map<String, Object?> payload) async {
+    await write('host_reply', payload);
+    // The peer can consume bytes before this pipe's flush Future is published
+    // back through Runtime. Release it only after our reply marker is set.
+    await write('host_ready', const {});
   }
 
   Future<void> finish() async {

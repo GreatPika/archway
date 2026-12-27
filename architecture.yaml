@@ -340,6 +340,9 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:path}]
     except_from:
+      - {path: lib/src/adapters/typescript/acquisition.dart}
+      - {path: lib/src/adapters/typescript/declaration_paths.dart}
+      - {path: lib/src/adapters/typescript/targets.dart}
       - {path: lib/src/adapters/typescript/npm_instances.dart}
       - {path: lib/src/adapters/typescript/package_identity.dart}
       - {path: lib/src/adapters/typescript/pnpm_instances.dart}

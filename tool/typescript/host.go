@@ -55,6 +55,12 @@ func (v *virtualFS) call(operation, name string) hostReply {
 	if v.err != nil {
 		return reply
 	}
+	// The repository is the virtual filesystem root. TypeScript's implicit
+	// ancestor type search has no parent node_modules tree in that namespace.
+	// This fixed absence is not an attempted physical read or a project escape.
+	if operation == "directory_exists" && (name == "/" || name == "/node_modules") {
+		return hostReply{Status: "absent"}
+	}
 	if !virtualPath(name) {
 		if len(v.refusals) == 200000 {
 			v.err = fmt.Errorf("compiler probe limit")
@@ -72,7 +78,7 @@ func (v *virtualFS) call(operation, name string) hostReply {
 		v.err = err
 		return reply
 	}
-	frame, err := v.session.read("host_reply")
+	frame, err := v.session.readHostReply()
 	if err == nil {
 		err = decode(frame.Payload, &reply)
 	}

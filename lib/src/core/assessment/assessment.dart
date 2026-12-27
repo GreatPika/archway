@@ -1824,6 +1824,7 @@ class InspectionAssessment {
     );
     for (final entry in evidence.entries) {
       if (conflictedProjects.contains(entry.key)) continue;
+      final identityUnknowns = _admitSourceFindings(entry.key, entry.value);
       final unknownFiles = _admitProjectFacts(
         plan,
         entry.key,
@@ -1832,6 +1833,7 @@ class InspectionAssessment {
         cycles,
         files,
       );
+      unknownFiles.addAll(identityUnknowns);
       if (unknownFiles.isNotEmpty) repeated.partialProjects.add(entry.key);
       for (final cell in entry.value.cells) {
         if (unknownFiles.contains((cell.file, cell.contextId)) &&
@@ -1859,6 +1861,61 @@ class InspectionAssessment {
         ),
       );
     }
+  }
+
+  // Compare eligible context findings once per file before admitting a source
+  // verdict; disagreements retain their original coverage and rule attribution.
+  // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code
+  Set<(String, String)> _admitSourceFindings(
+    String project,
+    ProjectEvidence evidence,
+  ) {
+    final unknownFiles = <(String, String)>{};
+    final byFile = <String, List<SourceCell>>{};
+    for (final cell in evidence.cells) {
+      (byFile[cell.file] ??= []).add(cell);
+    }
+    for (final peers in byFile.values) {
+      final cell = peers.first;
+      if (_files[cell.file]?.assignment != _Assignment.assigned) {
+        continue;
+      }
+      final findings = peers
+          .map((peer) => (peer.finding?.code, peer.finding?.pointer))
+          .toSet();
+      if (findings.length > 1) {
+        unknowns.add(
+          inspectionDiagnostic(
+            'SOURCE_IDENTITY_CONFLICT',
+            'Compiler contexts disagree about source module identity.',
+            path: cell.file,
+            project: project,
+            pointer: peers.map((peer) => peer.finding).nonNulls.first.pointer,
+          ),
+        );
+        unknownFiles.addAll(peers.map((peer) => (peer.file, peer.contextId)));
+        continue;
+      }
+      final finding = cell.finding;
+      if (finding == null ||
+          !peers.every(
+            (peer) =>
+                peer.coverage == WorkCoverage.complete ||
+                peer.coverage == WorkCoverage.partial,
+          )) {
+        continue;
+      }
+      violations.add(
+        inspectionDiagnostic(
+          finding.code,
+          finding.message,
+          path: cell.file,
+          project: project,
+          pointer: finding.pointer,
+        ),
+      );
+    }
+    return unknownFiles;
   }
 
   // Fact admission and the terminal collector share one pass. A parameter

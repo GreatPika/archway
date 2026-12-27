@@ -233,7 +233,7 @@ class TypeScriptNpmInstances {
         '',
       );
       final declared = p.posix.normalize(
-        p.posix.join(p.posix.dirname(declaration.path), text),
+        p.posix.join(declaration.constraintDirectory, text),
       );
       final destination = await inputs.directory(declared);
       if (destination == null) return null;

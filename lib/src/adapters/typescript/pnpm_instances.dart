@@ -170,11 +170,7 @@ class TypeScriptPnpmInstances {
     String? reference;
     for (final declaration in declarations) {
       final actual = manifest.value?[declaration.nativeSection];
-      final section =
-          importer[declaration.nativeSection] ??
-          (declaration.nativeSection == 'peerDependencies'
-              ? importer['dependencies']
-              : null);
+      final section = pnpmImporterSection(importer, declaration.nativeSection);
       final edge = section is Map<Object?, Object?> ? section[name] : null;
       if (actual is! Map<Object?, Object?> ||
           actual[name] != declaration.constraint ||
@@ -280,7 +276,7 @@ class TypeScriptPnpmInstances {
         if (!_portableRelative(text)) return null;
         final physical = await inputs.directory(
           p.posix.normalize(
-            p.posix.join(p.posix.dirname(declaration.path), text),
+            p.posix.join(declaration.constraintDirectory, text),
           ),
         );
         return physical != null && p.fromUri(physical) == instance.directory
@@ -314,7 +310,7 @@ class TypeScriptPnpmInstances {
         return null;
       }
       final path = p.posix.normalize(
-        p.posix.join(p.posix.dirname(declaration.path), text),
+        p.posix.join(declaration.constraintDirectory, text),
       );
       final physical = await inputs.directory(path);
       final locked = await inputs.directory(

@@ -95,6 +95,20 @@ func (s *session) read(kind string) (envelope, error) {
 	return value, nil
 }
 
+// A consumed reply does not order the parent's independent flush notification.
+// Wait for its explicit fence before issuing another host operation or result.
+func (s *session) readHostReply() (envelope, error) {
+	reply, err := s.read("host_reply")
+	if err != nil {
+		return reply, err
+	}
+	ready, err := s.read("host_ready")
+	if err == nil {
+		err = decode(ready.Payload, &struct{}{})
+	}
+	return reply, err
+}
+
 func (s *session) write(kind string, payload any) error {
 	frame := s.identity
 	sequence := s.writeSequence
@@ -153,15 +167,24 @@ func exchange(input io.Reader, output io.Writer) error {
 		return err
 	}
 	var operation struct {
-		Operation string `json:"operation"`
-		Name      string `json:"name,omitempty"`
-		Config    string `json:"config,omitempty"`
+		Operation string            `json:"operation"`
+		Name      string            `json:"name,omitempty"`
+		Config    string            `json:"config,omitempty"`
+		Cells     []acquisitionCell `json:"cells,omitempty"`
 	}
 	if err := decode(request.Payload, &operation); err != nil {
 		return err
 	}
+	if operation.Operation != "acquisition" && operation.Cells != nil {
+		return fmt.Errorf("unexpected issued cells")
+	}
 	var result any
-	if operation.Operation == "config" {
+	if operation.Operation == "acquisition" {
+		if s.identity.Phase != "acquisition" || s.identity.Context != nil || s.identity.Source != nil {
+			return fmt.Errorf("invalid project acquisition identity")
+		}
+		result, err = compilerAcquisition(&s, operation.Config, operation.Cells)
+	} else if operation.Operation == "config" {
 		result, err = compilerConfig(&s, operation.Config)
 	} else if operation.Operation == "program" {
 		result, err = compilerProgram(&s, operation.Config, "", false)

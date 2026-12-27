@@ -100,7 +100,9 @@ func TestHostReplyShapesStopFurtherRequests(t *testing.T) {
 			var input, output bytes.Buffer
 			appendFrame(&input, sessionFrame("hello", 0, map[string]any{}))
 			appendFrame(&input, sessionFrame("host_reply", 1, reply))
-			appendFrame(&input, sessionFrame("host_reply", 2, map[string]any{"status": "ok", "value": true}))
+			appendFrame(&input, sessionFrame("host_ready", 2, map[string]any{}))
+			appendFrame(&input, sessionFrame("host_reply", 3, map[string]any{"status": "ok", "value": true}))
+			appendFrame(&input, sessionFrame("host_ready", 4, map[string]any{}))
 			s := session{input: &input, output: &output}
 			if _, err := s.read("hello"); err != nil {
 				t.Fatal(err)
@@ -118,6 +120,7 @@ func TestHostReplyShapesStopFurtherRequests(t *testing.T) {
 	var input, output bytes.Buffer
 	appendFrame(&input, sessionFrame("hello", 0, map[string]any{}))
 	appendFrame(&input, sessionFrame("host_reply", 1, map[string]any{"status": "ok", "value": true}))
+	appendFrame(&input, sessionFrame("host_ready", 2, map[string]any{}))
 	s := session{input: &input, output: &output}
 	if _, err := s.read("hello"); err != nil {
 		t.Fatal(err)

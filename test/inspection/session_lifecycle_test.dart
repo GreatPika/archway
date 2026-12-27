@@ -947,7 +947,7 @@ void _typescriptCases() {
             },
           ),
       ]);
-      final report = await Inspection(
+      final inspection = Inspection(
         bindings: bindings,
         startProcess:
             (
@@ -981,7 +981,8 @@ void _typescriptCases() {
                 includeParentEnvironment: false,
               );
             },
-      ).check(RepositorySelection(root.path));
+      );
+      final report = await inspection.check(RepositorySelection(root.path));
       expect(events, [
         'admit:a',
         'child:0',
@@ -989,7 +990,7 @@ void _typescriptCases() {
         'admit:z',
         'frozen:z',
         'child:1',
-      ]);
+      ], reason: jsonEncode(report.payload));
       expect(exited, {0, 1});
       final ts = admissions['a']!;
       expect(ts.admission, hasLength(3));
@@ -1006,12 +1007,9 @@ void _typescriptCases() {
           ['ts/shared.ts'],
         ],
       );
-      expect(
-        ts.cells.every((c) => c.coverage == WorkCoverage.notAttempted),
-        true,
-      );
-      expect(ts.facts, isEmpty);
-      expect(ts.observations.any((o) => o.role == 'source'), false);
+      expect(ts.cells.every((c) => c.coverage == WorkCoverage.partial), true);
+      expect(ts.facts, hasLength(2));
+      expect(ts.observations.any((o) => o.role == 'source'), true);
       expect(ts.runtimeVersion, '7.1.2');
       expect(report.status, 'incomplete');
       final coverage = jsonObject(report.payload['coverage']);
@@ -1029,11 +1027,11 @@ void _typescriptCases() {
       expect(files.first['analysis'], 'complete');
       expect(files[1]['assignment'], 'assigned');
       expect(files[1]['candidates'], hasLength(2));
-      expect(files[1]['analysis'], 'not_attempted');
+      expect(files[1]['analysis'], 'partial');
       expect(files.last['assignment'], 'missing');
       expect(
         jsonObjects(report.payload['unknowns']).map((r) => r['code']),
-        contains('TYPESCRIPT_ACQUISITION_UNAVAILABLE'),
+        contains('TYPESCRIPT_DEPENDENCY_UNRESOLVED'),
       );
     });
 
@@ -1210,7 +1208,7 @@ void _typescriptCases() {
         ).check(RepositorySelection(root.path)),
         createFile: (path) => physical.run(() {
           final native = File(path);
-          return path == '${root.path}/ts/tsconfig.json'
+          return path == p.join(root.path, 'ts', 'tsconfig.json')
               ? _DelayedCompilerFile(native, started, release.future)
               : native;
         }),

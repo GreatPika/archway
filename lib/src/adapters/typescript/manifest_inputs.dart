@@ -10,7 +10,13 @@ class TypeScriptManifestDocument {
   final Map<Object?, Object?>? value;
   final String status;
   final String? canonical;
-  const TypeScriptManifestDocument(this.value, this.status, this.canonical);
+  final InputRefusal? refusal;
+  const TypeScriptManifestDocument(
+    this.value,
+    this.status,
+    this.canonical, [
+    this.refusal,
+  ]);
 }
 
 /// Invocation-local document reads retain their original routes and bounded bytes.
@@ -28,8 +34,14 @@ class TypeScriptManifestInputs {
 
   Future<String?> file(String path) => _canonical(path, 'file');
 
-  Future<String?> _canonical(String path, String kind) async {
-    if (cancelled()) return null;
+  Future<String?> _canonical(String path, String kind) async =>
+      (await inspectPath(path, kind)).canonical;
+
+  Future<({String? canonical, String status, InputRefusal? refusal})>
+  inspectPath(String path, String kind) async {
+    if (cancelled()) {
+      return (canonical: null, status: 'cancelled', refusal: null);
+    }
     final access = await observeAccess(
       p.joinAll([root, ...path.split('/')]),
       root,
@@ -38,9 +50,16 @@ class TypeScriptManifestInputs {
       (fileBytes: 8 * 1024 * 1024, responseBytes: 16 * 1024 * 1024),
     );
     observations.add(access.observation);
-    return access.response['status'] == 'ok' && access.observation.kind == kind
-        ? access.observation.canonical
-        : null;
+    final status = access.response['status'] as String;
+    return (
+      canonical: status == 'ok' && access.observation.kind == kind
+          ? access.observation.canonical
+          : null,
+      status: status == 'ok' && access.observation.kind != kind
+          ? 'invalid'
+          : status,
+      refusal: access.observation.refusal,
+    );
   }
 
   // Bound acquisition, decoding and journal publication share one transaction.
@@ -65,7 +84,12 @@ class TypeScriptManifestInputs {
     observations.add(access.observation);
     final canonical = access.observation.canonical;
     final status = access.response['status'] as String;
-    var document = TypeScriptManifestDocument(null, status, canonical);
+    var document = TypeScriptManifestDocument(
+      null,
+      status,
+      canonical,
+      access.observation.refusal,
+    );
     if (status == 'ok') {
       try {
         final text = access.response['content'] as String;

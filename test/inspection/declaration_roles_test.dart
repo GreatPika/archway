@@ -2,12 +2,17 @@
 // ignore_for_file: number-of-imports
 
 import 'dart:io';
+import 'dart:convert';
+import 'dart:async';
 
 import 'package:archway/src/adapters/typescript/compiler_build.dart';
 import 'package:archway/src/adapters/typescript/typescript_adapter.dart';
 import 'package:archway/src/runtime/runtime_process.dart';
+import 'package:archway/src/inspection/inspection.dart';
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 
 import '../support/typescript/manifest_fixture.dart';
+import '../support/json_values.dart';
 
 import 'package:archway/src/adapters/dart/project_format.dart';
 import 'package:archway/src/core/assessment/assessment.dart';
@@ -21,6 +26,7 @@ import 'package:test/test.dart';
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
   _typescriptDeclarations();
+  _typescriptPathConstraints();
   test('manifest role refusals distinguish physical facets and preserve positive evidence', () {
     final project = PlanProject('a', dartProjectFormat, ['./'], 0);
     for (final (root, physical, reason) in <(String, String?, String?)>[
@@ -631,5 +637,450 @@ void _typescriptDeclarations() {
         expect(after, before);
       },
     );
+  }
+}
+
+// Source declarations select physical roots. Policy candidates can only judge
+// that selection; these no-use controls retain a separate valid sibling.
+// The same admitted declaration matrix varies one source/role/entry facet at a
+// time. Its explicit fixtures keep the unaffected sibling independent.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maximum-nesting-level, maintainability-index
+void _typescriptPathConstraints() {
+  final buildPath = Platform.environment['ARCHWAY_TYPESCRIPT_BUILD'];
+  for (final uses in [false, if (buildPath != null) true]) {
+    for (final manager in ['npm', 'pnpm']) {
+      for (final mutation in [
+        'valid-file',
+        'valid-link',
+        'valid-workspace',
+        if (manager == 'npm') 'foreign-workspace-link',
+        if (manager == 'pnpm') 'peer-workspace',
+        'file-alias',
+        if (manager == 'pnpm') ...[
+          'workspace-alias',
+          'workspace-alias-wrong-name',
+        ],
+        'override-path',
+        'registry',
+        'git',
+        'wrong-root',
+        'invalid-name',
+        'missing-entry',
+        'entry-escape',
+        'wrong-role',
+        'missing-workspace-link',
+        'replay-entry',
+      ]) {
+        test(
+          '$manager declaration path constraint ${uses ? 'with actual uses' : 'without source cells'}: $mutation',
+          () async {
+            final temporary = await Directory.systemTemp.createTemp(
+              'archway-ts-path-declaration-',
+            );
+            final root = Directory(await temporary.resolveSymbolicLinks());
+            addTearDown(() => temporary.delete(recursive: true));
+            final fixture = TypeScriptManifestFixture(root);
+            final alias = mutation.contains('alias');
+            final logical = alias
+                ? 'local_alias'
+                : (mutation == 'registry' || mutation == 'git')
+                ? 'external'
+                : 'core';
+            final workspace = mutation.contains('workspace');
+            final peer = mutation == 'peer-workspace';
+            final value = mutation == 'git'
+                ? 'git+https://example.invalid/core.git#${'a' * 40}'
+                : mutation == 'registry'
+                ? '^1'
+                : workspace
+                ? (manager == 'npm'
+                      ? '^1'
+                      : alias
+                      ? 'workspace:core@*'
+                      : 'workspace:*')
+                : mutation == 'valid-link'
+                ? 'link:../core'
+                : mutation == 'wrong-root' || mutation == 'override-path'
+                ? 'file:../wrong'
+                : 'file:../core';
+            await fixture.workspace(
+              manager,
+              manifest: {
+                if (mutation == 'override-path' && manager == 'npm')
+                  'overrides': {logical: 'file:packages/core'},
+                if (mutation == 'override-path' && manager == 'pnpm')
+                  'pnpm': {
+                    'overrides': {logical: 'file:packages/core'},
+                  },
+              },
+            );
+            await fixture.write('packages/app/package.json', {
+              'name': 'app',
+              'dependencies': {
+                if (!peer) logical: value,
+                'kept': 'file:../kept',
+              },
+              if (peer) 'peerDependencies': {logical: value},
+            });
+            for (final member in ['core', 'kept', 'wrong']) {
+              await fixture.write('packages/$member/package.json', {
+                'name': member == 'core' && mutation == 'invalid-name'
+                    ? '_invalid'
+                    : member == 'core' &&
+                          mutation == 'workspace-alias-wrong-name'
+                    ? 'other'
+                    : member,
+                'version': '1.2.3',
+                if (uses) 'types': 'index.d.ts',
+              });
+              if (uses) {
+                await fixture.write(
+                  'packages/$member/index.d.ts',
+                  'export {};',
+                );
+              }
+              await fixture.write('packages/$member/api.json', {
+                'package': member,
+              });
+            }
+            if (manager == 'npm') {
+              await fixture.write('package-lock.json', {
+                'lockfileVersion': 3,
+                'packages': {
+                  '': {'name': 'workspace'},
+                  'packages/app': {
+                    'name': 'app',
+                    'dependencies': {logical: value, 'kept': 'file:../kept'},
+                  },
+                  for (final member in ['core', 'kept', 'wrong'])
+                    'packages/$member': {'name': member, 'version': '1.2.3'},
+                  if (mutation != 'missing-workspace-link' &&
+                      mutation != 'registry' &&
+                      mutation != 'git')
+                    (mutation == 'foreign-workspace-link'
+                        ? 'packages/other/node_modules/$logical'
+                        : 'node_modules/$logical'): {
+                      'resolved': 'packages/core',
+                      'link': true,
+                    },
+                  'node_modules/kept': {
+                    'resolved': 'packages/kept',
+                    'link': true,
+                  },
+                },
+              });
+            } else {
+              await fixture.write('pnpm-lock.yaml', {
+                'lockfileVersion': '9.0',
+                'importers': {
+                  '.': <String, Object?>{},
+                  'packages/app': {
+                    'dependencies': {
+                      logical: {
+                        'specifier': value,
+                        'version':
+                            (mutation == 'missing-workspace-link' ||
+                                mutation == 'registry')
+                            ? '1.2.3'
+                            : 'link:../core',
+                      },
+                      'kept': {
+                        'specifier': 'file:../kept',
+                        'version': 'link:../kept',
+                      },
+                    },
+                  },
+                  for (final member in ['core', 'kept', 'wrong'])
+                    'packages/$member': <String, Object?>{},
+                },
+                'packages': <String, Object?>{},
+                'snapshots': <String, Object?>{},
+              });
+            }
+            for (final (name, member) in [
+              (logical, 'core'),
+              ('kept', 'kept'),
+            ]) {
+              final link = Link('${root.path}/node_modules/$name');
+              await link.parent.create(recursive: true);
+              await link.create('../packages/$member');
+            }
+            if (mutation == 'foreign-workspace-link') {
+              await Link('${root.path}/node_modules/$logical').delete();
+              final foreign = Link(
+                '${root.path}/packages/other/node_modules/$logical',
+              );
+              await foreign.parent.create(recursive: true);
+              await foreign.create('../../core');
+            }
+            if (mutation == 'missing-entry') {
+              await File('${root.path}/packages/core/api.json').delete();
+            }
+            if (mutation == 'entry-escape') {
+              await File('${root.path}/packages/core/api.json').delete();
+              await Link('${root.path}/packages/core/api.json')
+                  .create('../kept/api.json');
+            }
+            if (mutation == 'wrong-role') {
+              await Link('${root.path}/alias').create('packages/core');
+            }
+            if (mutation == 'replay-entry') {
+              await fixture.write('packages/core/entry-a.json', {'same': true});
+              await fixture.write('packages/core/entry-b.json', {'same': true});
+              await File('${root.path}/packages/core/api.json').delete();
+              await Link('${root.path}/packages/core/api.json')
+                  .create('entry-a.json');
+            }
+            // JSON is metadata, so the native configuration is valid while the
+            // independent TypeScript source inventory and all source cells are empty.
+            await fixture.write('tsconfig.json', {
+              'compilerOptions': {
+                'noLib': true,
+                'module': 'nodenext',
+                'resolveJsonModule': true,
+              },
+              'files': uses
+                  ? [
+                      'packages/app/main.ts',
+                      for (final member in ['core', 'kept', 'wrong'])
+                        'packages/$member/index.d.ts',
+                    ]
+                  : ['packages/kept/api.json'],
+            });
+            if (uses) {
+              await fixture.write(
+                'packages/app/main.ts',
+                'import "$logical"; import "kept";',
+              );
+            }
+            final constraint = <String, Object?>{
+              'source': 'path',
+              'roots': [
+                {
+                  'project': 'ts',
+                  'root': mutation == 'wrong-role'
+                      ? 'alias/'
+                      : 'packages/core/',
+                },
+              ],
+              'entrypoint': 'api.json',
+            };
+            await fixture.write('architecture.yaml', {
+              'version': 4,
+              'projects': [
+                {
+                  'id': 'ts',
+                  'adapter': 'typescript',
+                  'package_roots': [
+                    'packages/app/',
+                    'packages/core/',
+                    'packages/kept/',
+                    'packages/wrong/',
+                    if (mutation == 'wrong-role') 'alias/',
+                  ],
+                  'tsconfig': 'tsconfig.json',
+                },
+              ],
+              'scope': ['packages/'],
+              'exclude': [
+                if (mutation == 'foreign-workspace-link')
+                  'packages/other/node_modules/',
+              ],
+              'subsystems': <Object?>[],
+              'nodes': [
+                {
+                  'id': 'app',
+                  'responsibility': 'Consumer',
+                  'owns': ['packages/app/'],
+                  'allows': ['core', 'kept'],
+                  'public': 'all',
+                },
+                {
+                  'id': 'core',
+                  'responsibility': 'Local dependency',
+                  'owns': ['packages/core/'],
+                  'allows': <String>[],
+                  'public': [
+                    'packages/core/api.json',
+                    if (mutation == 'replay-entry') ...[
+                      'packages/core/entry-a.json',
+                      'packages/core/entry-b.json',
+                    ],
+                    if (uses) 'packages/core/index.d.ts',
+                  ],
+                },
+                {
+                  'id': 'kept',
+                  'responsibility': 'Independent sibling',
+                  'owns': ['packages/kept/'],
+                  'allows': <String>[],
+                  'public': [
+                    'packages/kept/api.json',
+                    if (uses) 'packages/kept/index.d.ts',
+                  ],
+                },
+                {
+                  'id': 'other',
+                  'responsibility': 'Other role',
+                  'owns': [
+                    'packages/wrong/',
+                    if (mutation == 'wrong-role') 'alias/',
+                  ],
+                  'allows': <String>[],
+                  'public': 'all',
+                },
+              ],
+              'external_dependencies': {
+                'packages': [
+                  {
+                    'project': 'ts',
+                    'root': 'packages/app/',
+                    'owner': 'app',
+                    'dependencies': {
+                      'constraints': {
+                        if (!peer) logical: constraint,
+                        'kept': {
+                          'source': 'path',
+                          'roots': [
+                            {'project': 'ts', 'root': 'packages/kept/'},
+                          ],
+                          'entrypoint': 'api.json',
+                        },
+                      },
+                    },
+                    if (peer)
+                      'peer_dependencies': {
+                        'constraints': {logical: constraint},
+                      },
+                  },
+                  {'project': 'ts', 'root': 'packages/core/', 'owner': 'core'},
+                  {'project': 'ts', 'root': 'packages/kept/', 'owner': 'kept'},
+                  {
+                    'project': 'ts',
+                    'root': 'packages/wrong/',
+                    'owner': 'other',
+                  },
+                  if (mutation == 'wrong-role')
+                    {'project': 'ts', 'root': 'alias/', 'owner': 'other'},
+                ],
+              },
+            });
+            final build = buildPath == null
+                ? const CompilerBuild.development(
+                    '/missing/archway-ts-helper',
+                    'missing',
+                    'darwin-arm64',
+                  )
+                : CompilerBuild.development(
+                    buildPath,
+                    jsonObject(
+                          jsonDecode(
+                            await File('$buildPath/build.json').readAsString(),
+                          ),
+                        )['sha256']
+                        as String,
+                    jsonObject(
+                          jsonDecode(
+                            await File('$buildPath/build.json').readAsString(),
+                          ),
+                        )['target']
+                        as String,
+                  );
+            final report = await runZoned(
+              () => Inspection(
+                bindings: InspectionBindings([typescriptAdapterBinding(build)]),
+              ).check(RepositorySelection(root.path)),
+              zoneValues: {
+                if (mutation == 'replay-entry')
+                  #archwayBeforeInputRecheck: () async {
+                    final link = Link('${root.path}/packages/core/api.json');
+                    await link.delete();
+                    await link.create('entry-b.json');
+                  },
+              },
+            );
+            expect(report.diagnostics, isEmpty);
+            expect(
+              jsonObject(report.payload['observed'])['files'],
+              uses ? 4 : 0,
+            );
+            final section = peer ? 'peer_dependencies' : 'dependencies';
+            final prefix =
+                '/external_dependencies/packages/0/$section/constraints';
+            final found =
+                [
+                      ...jsonObjects(report.payload['violations']),
+                      ...jsonObjects(report.payload['unknowns']),
+                    ]
+                    .where(
+                      (issue) =>
+                          issue['rule_pointer'] is String &&
+                          (issue['rule_pointer'] as String).startsWith(prefix),
+                    )
+                    .map((issue) => (issue['code'], issue['rule_pointer']))
+                    .toSet();
+            final stage = switch (mutation) {
+              'registry' || 'git' => '/source',
+              'wrong-root' => '/roots',
+              'invalid-name' || 'workspace-alias-wrong-name' => '',
+              'missing-entry' ||
+              'entry-escape' ||
+              'wrong-role' => '/entrypoint',
+              'missing-workspace-link' || 'foreign-workspace-link' => '/source',
+              _ => null,
+            };
+            expect(
+              found,
+              stage == null
+                  ? <(Object?, Object?)>{}
+                  : {
+                      (
+                        mutation == 'wrong-role' ||
+                                mutation == 'missing-workspace-link' ||
+                                mutation == 'foreign-workspace-link'
+                            ? 'PACKAGE_DEPENDENCY_ANALYSIS_FAILED'
+                            : 'PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION',
+                        '$prefix/$logical$stage',
+                      ),
+                    },
+            );
+            if (!uses) {
+              expect(
+                jsonObjects(jsonObject(report.payload['facts'])['edges']),
+                isEmpty,
+              );
+            } else {
+              final edges = jsonObjects(
+                jsonObject(report.payload['facts'])['edges'],
+              );
+              expect(edges, hasLength(2), reason: jsonEncode(report.payload));
+              expect(
+                jsonObject(edges.last['resolution'])['path'],
+                'packages/kept/index.d.ts',
+              );
+            }
+            final identity = jsonObject(report.payload['input_identity']);
+            expect(identity['rechecked'], true);
+            if (mutation == 'replay-entry') {
+              expect(report.payload['analysis_complete'], false);
+              expect(
+                jsonObjects(identity['changed_inputs']),
+                contains(
+                  equals({
+                    'kind': 'repository',
+                    'path': 'packages/core/api.json',
+                  }),
+                ),
+              );
+            }
+            if (stage == null &&
+                mutation != 'replay-entry' &&
+                buildPath != null) {
+              expect(report.status, 'ok', reason: report.payload.toString());
+            }
+          },
+        );
+      }
+    }
   }
 }

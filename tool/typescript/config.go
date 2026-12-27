@@ -49,11 +49,15 @@ type configExpansion struct {
 }
 
 func expandConfigs(filesystem vfs.FS, configPath string) (configExpansion, error) {
+	return discoverConfigs(filesystem, configPath, nil)
+}
+
+func discoverConfigs(filesystem vfs.FS, configPath string, parsed map[string]*tsoptions.ParsedCommandLine) (configExpansion, error) {
 	result := configExpansion{Contexts: []configDescriptor{}, Routes: []configRoute{}, Diagnostics: []configDiagnostic{}, Refusals: []map[string]string{}}
 	if !virtualPath(configPath) {
 		return result, fmt.Errorf("unapproved virtual config")
 	}
-	expansion := configDiscovery{fs: filesystem, result: &result, visited: map[tspath.PathKey]bool{}, active: map[tspath.PathKey]bool{}}
+	expansion := configDiscovery{fs: filesystem, result: &result, visited: map[tspath.PathKey]bool{}, active: map[tspath.PathKey]bool{}, parsed: parsed}
 	result.Routes = append(result.Routes, configRoute{To: configPath, Kind: "root"})
 	err := expansion.visit(tspath.RootedFilePathFromNormalized(configPath), nil)
 	return result, err
@@ -66,6 +70,7 @@ type configDiscovery struct {
 	result  *configExpansion
 	visited map[tspath.PathKey]bool
 	active  map[tspath.PathKey]bool
+	parsed  map[string]*tsoptions.ParsedCommandLine
 }
 
 func (d *configDiscovery) visit(name tspath.RootedFilePath, route []string) error {
@@ -89,6 +94,9 @@ func (d *configDiscovery) visit(name tspath.RootedFilePath, route []string) erro
 	d.diagnostics(name.AsString(), route, diagnostics, trace)
 	if config == nil {
 		return nil
+	}
+	if d.parsed != nil {
+		d.parsed[canonical.AsString()] = config
 	}
 	d.diagnostics(name.AsString(), route, config.GetConfigFileParsingDiagnostics(), trace)
 	for _, event := range trace.events {
@@ -256,6 +264,19 @@ func compilerConfig(s *session, configPath string) (any, error) {
 	if !virtualPath(configPath) {
 		return nil, fmt.Errorf("unapproved virtual config")
 	}
+	filesystem, err := compilerFilesystem(s)
+	if err != nil {
+		return nil, err
+	}
+	result, err := expandConfigs(filesystem, configPath)
+	if filesystem.err != nil {
+		return nil, filesystem.err
+	}
+	result.Refusals = append(result.Refusals, filesystem.refusals...)
+	return result, err
+}
+
+func compilerFilesystem(s *session) (*virtualFS, error) {
 	filesystem := &virtualFS{session: s}
 	reply := filesystem.call("case_sensitive", "/project")
 	if reply.Status != "ok" {
@@ -265,10 +286,5 @@ func compilerConfig(s *session, configPath string) (any, error) {
 	if reply.Value == true {
 		filesystem.caseSensitivity = tspath.CaseSensitive
 	}
-	result, err := expandConfigs(filesystem, configPath)
-	if filesystem.err != nil {
-		return nil, filesystem.err
-	}
-	result.Refusals = append(result.Refusals, filesystem.refusals...)
-	return result, err
+	return filesystem, filesystem.err
 }

@@ -1,6 +1,6 @@
-// Real file authentication, independent JSON and async process cancellation need
-// these six platform/package imports at this owning seam.
-// ignore_for_file: number-of-external-imports
+// File authentication, independent JSON, process cancellation and the two native
+// protocol witnesses need these platform/package and distinct fixture imports.
+// ignore_for_file: number-of-imports, number-of-external-imports
 
 import 'dart:io';
 import 'dart:convert';
@@ -13,6 +13,8 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import 'support/process_support.dart';
+import 'support/typescript/fence_fixture.dart';
+import 'support/typescript/reply_order_fixture.dart';
 
 const exchange = CompilerExchange(
   invocation: 'invocation-1',
@@ -221,6 +223,92 @@ void main() {
     );
     expect(launches, isEmpty);
   });
+
+  for (final mutation in [
+    'valid',
+    'missing',
+    'null',
+    'extra',
+    'kind',
+    'identity',
+    'sequence',
+  ]) {
+    test(
+      'real Go validates host readiness before further filesystem work: $mutation',
+      () async {
+        final observed = await runNativeFenceExchange(temporary, mutation);
+        expect(observed.launches, 1);
+        if (mutation == 'valid') {
+          expect(observed.error, isNull, reason: '${observed.error}');
+          expect(observed.result?['contexts'], hasLength(1));
+        } else {
+          expect(
+            observed.callbacks,
+            1,
+            reason: 'Native continued before validating $mutation readiness.',
+          );
+          expect(observed.error, isA<RuntimeFailure>());
+          expect(observed.result, isNull);
+        }
+      },
+      skip: Platform.environment['ARCHWAY_TYPESCRIPT_BUILD'] == null
+          ? 'Requires authenticated native build'
+          : false,
+    );
+  }
+
+  for (final failAfterFlush in [false, true]) {
+    test(
+      'real Go reply ordering preserves post-flush outcome failure=$failAfterFlush',
+      () async {
+        final marker = StateError('reply-callback-marker');
+        final stack = StackTrace.fromString('original-reply-callback-stack');
+        final observed = await runNativeReplyOrder(
+          temporary,
+          failAfterFlush: failAfterFlush,
+          callbackError: marker,
+          callbackStack: stack,
+        );
+        expect(observed.launches, 1);
+        expect(
+          observed.trace.indexOf('reply_flushed:0'),
+          greaterThanOrEqualTo(0),
+        );
+        expect(
+          observed.trace.indexOf('raw_after_reply'),
+          greaterThan(observed.trace.indexOf('reply_flushed:0')),
+        );
+        if (failAfterFlush) {
+          expect(observed.replyError, same(marker));
+          expect(observed.replyStack?.toString(), stack.toString());
+          expect(
+            observed.error,
+            isA<RuntimeFailure>().having(
+              (error) => error.toString(),
+              'original post-flush failure',
+              contains('reply-callback-marker'),
+            ),
+            reason: observed.trace.toString(),
+          );
+          expect(observed.result, isNull);
+        } else {
+          expect(
+            observed.error,
+            isNull,
+            reason: '${observed.error} ${observed.trace}',
+          );
+          expect(observed.result?['contexts'], hasLength(1));
+          expect(
+            observed.trace.indexOf('outer_reply_settled:0'),
+            greaterThan(observed.trace.indexOf('raw_after_reply')),
+          );
+        }
+      },
+      skip: Platform.environment['ARCHWAY_TYPESCRIPT_BUILD'] == null
+          ? 'Requires authenticated native build'
+          : false,
+    );
+  }
 
   test('one host callback receives a flushed reply', () async {
     var calls = 0;

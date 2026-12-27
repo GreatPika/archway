@@ -326,3 +326,15 @@ func TestResolutionEmitsNativePackageRedirectAliases(t *testing.T) {
 		t.Fatalf("nested redirect aliases expected [%s], got %v", alias, nested.Aliases)
 	}
 }
+
+func TestResolutionAmbientModuleIsNotPhysicalSelection(t *testing.T) {
+	program, host := semanticProgram(t, map[string]any{
+		"/project/tsconfig.json": `{"compilerOptions":{"noLib":true,"module":"nodenext"},"files":["main.ts","ambient.d.ts"]}`,
+		"/project/main.ts":       `import "fs";`,
+		"/project/ambient.d.ts":  `declare module "fs" { export interface Value {} }`,
+	}, "/project/tsconfig.json")
+	result := semanticSites(t, program, host, "/project/main.ts")
+	if len(result.Occurrences) != 1 || result.Occurrences[0].Gap != "ambient_module" || result.Occurrences[0].Target != "" {
+		t.Fatalf("ambient module is not an unresolved physical lookup: %+v", result.Occurrences)
+	}
+}

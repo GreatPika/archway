@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
+
 import 'package:archway/src/adapters/typescript/manifests.dart';
 import 'package:archway/src/adapters/typescript/npm_instances.dart';
 import 'package:archway/src/observations/observed_inputs.dart';
@@ -325,11 +327,11 @@ void main() {
         expect(nested.proof.value?.origin, TypeScriptOrigin.external);
         expect(
           nested.proof.value?.packageRoot,
-          '${fixture.root.path}/packages/app/node_modules/pkg',
+          p.join(fixture.root.path, 'packages', 'app', 'node_modules', 'pkg'),
         );
         expect(
           hoisted.proof.value?.packageRoot,
-          '${fixture.root.path}/node_modules/pkg',
+          p.join(fixture.root.path, 'node_modules', 'pkg'),
         );
         expect(nested.proof.value?.entryFile, 'sub.d.ts');
         expect(hoisted.proof.value?.dependencyKey, 'npm:pkg');
@@ -508,7 +510,7 @@ void main() {
             TypeScriptOrigin.local,
             'path',
             'actual-local',
-            '${fixture.root.path}/packages/local',
+            p.join(fixture.root.path, 'packages', 'local'),
             'workspace',
             ['route'],
             TypeScriptOrigin.local,
