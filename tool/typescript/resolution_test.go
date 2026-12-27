@@ -287,3 +287,42 @@ func TestResolutionUncertainScopeCannotHideIndependentTarget(t *testing.T) {
 		t.Errorf("independent import lost: %+v", result.Occurrences[1])
 	}
 }
+
+func TestResolutionEmitsNativePackageRedirectAliases(t *testing.T) {
+	// Same native package identity at two physical instances deduplicates the
+	// nested declaration to the first imported instance. The path-alias cases
+	// above cannot produce or protect this separate redirect receipt.
+	program, host := semanticProgram(t, map[string]any{
+		"/project/tsconfig.json":                           `{"compilerOptions":{"noLib":true,"module":"nodenext"},"files":["main.ts"]}`,
+		"/project/main.ts":                                 `import "shared"; import "./nested/use.js";`,
+		"/project/nested/use.ts":                           `import "shared"; export {};`,
+		"/project/node_modules/shared/package.json":        `{"name":"shared","version":"1.0.0","types":"index.d.ts"}`,
+		"/project/node_modules/shared/index.d.ts":          "export interface Shared {}",
+		"/project/nested/node_modules/shared/package.json": `{"name":"shared","version":"1.0.0","types":"index.d.ts"}`,
+		"/project/nested/node_modules/shared/index.d.ts":   "export interface Shared {}",
+	}, "/project/tsconfig.json")
+	// Independently establish the native deduplication state before calling the
+	// collector/resolution pass; no expectation comes from its emitted aliases.
+	source := program.GetSourceFile("/project/node_modules/shared/index.d.ts")
+	if source == nil {
+		t.Fatal("native shared declaration was not included")
+	}
+	native := program.GetRedirectTargets(source.PathKey())
+	const alias = "/project/nested/node_modules/shared/index.d.ts"
+	if len(native) != 1 || native[0].AsString() != alias {
+		t.Fatalf("native redirect setup expected %s, got %v", alias, native)
+	}
+	result := semanticSites(t, program, host, "/project/main.ts")
+	if len(result.Occurrences) != 2 {
+		t.Fatalf("unexpected source inventory: %+v", result)
+	}
+	aliases := result.Occurrences[0].Aliases
+	if len(aliases) != 1 || aliases[0] != alias {
+		t.Fatalf("emitted aliases expected [%s], got %v", alias, aliases)
+	}
+	// A site selecting the redirected instance must preserve that route too.
+	nested := semanticSites(t, program, host, "/project/nested/use.ts").Occurrences[0]
+	if len(nested.Aliases) != 1 || nested.Aliases[0] != alias {
+		t.Fatalf("nested redirect aliases expected [%s], got %v", alias, nested.Aliases)
+	}
+}
