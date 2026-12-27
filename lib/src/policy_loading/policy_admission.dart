@@ -521,7 +521,7 @@ Map<String, DependencyPlacementRule> _declarationPlacements(
   for (final entry in definitions?.entries ?? <MapEntry<Object?, Object?>>[]) {
     final key = entry.key as String;
     final pointer =
-        '/external_dependencies/declarations/${key.replaceAll('~', '~0').replaceAll('/', '~1')}';
+        '/external_dependencies/declarations/${escapePointerKey(key)}';
     final references = <(String, String), String>{};
     for (final (index, value) in (entry.value as List<Object?>).indexed) {
       final reference = value as Map<Object?, Object?>;
@@ -666,7 +666,8 @@ Map<String, DependencyOwner> _externalOwners(Map<Object?, Object?> policy) {
     for (final entry in owners?.entries ?? <MapEntry<Object?, Object?>>[])
       entry.key as String: (
         moduleId: entry.value as String,
-        pointer: '/external_dependencies/owners/${entry.key}',
+        pointer:
+            '/external_dependencies/owners/${escapePointerKey(entry.key as String)}',
       ),
   };
 }
@@ -687,7 +688,7 @@ Map<String, DependencyUseRules> _externalRules(Map<Object?, Object?> policy) {
 // without a second synchronized index or permission logic in the loader.
 // ignore: halstead-volume
 DependencyUseRules _moduleRules(String module, Map<Object?, Object?> rule) {
-  final escaped = module.replaceAll('~', '~0').replaceAll('/', '~1');
+  final escaped = escapePointerKey(module);
   final pointer = '/external_dependencies/modules/$escaped';
   final entries = rule['entrypoints'] as Map<Object?, Object?>? ?? const {};
   return DependencyUseRules(
@@ -700,12 +701,12 @@ DependencyUseRules _moduleRules(String module, Map<Object?, Object?> rule) {
           targets: _entryRole(
             entry.value as Map<Object?, Object?>,
             'targets',
-            '$pointer/entrypoints/${entry.key}',
+            '$pointer/entrypoints/${escapePointerKey(entry.key as String)}',
           ),
           specifiers: _entryRole(
             entry.value as Map<Object?, Object?>,
             'specifiers',
-            '$pointer/entrypoints/${entry.key}',
+            '$pointer/entrypoints/${escapePointerKey(entry.key as String)}',
           ),
         ),
     },

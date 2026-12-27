@@ -25,7 +25,7 @@ String? _validateDependencyRules(
       if (bare) 'constraints',
       if (!bare) 'entrypoints',
     ].contains(key)) {
-      return '$pointer/${_pointerKey(key)}';
+      return '$pointer/${escapePointerKey(key)}';
     }
   }
   for (final field in ['allow', 'deny', if (requiredNames) 'required']) {
@@ -66,13 +66,13 @@ String? _validateEntrypoints(
   if (value is! Map<Object?, Object?>) return pointer;
   for (final entry in value.entries) {
     if (entry.key is! String) return pointer;
-    final location = '$pointer/${_pointerKey(entry.key as String)}';
+    final location = '$pointer/${escapePointerKey(entry.key as String)}';
     if (!admitsName(entry.key)) return location;
     final rule = entry.value;
     if (rule is! Map<Object?, Object?>) return location;
     for (final key in rule.keys) {
       if (key != 'specifiers' && key != 'targets') {
-        return '$location/${_pointerKey('$key')}';
+        return '$location/${escapePointerKey('$key')}';
       }
     }
     if (rule.containsKey('targets')) {
@@ -104,7 +104,7 @@ String? _validateSpecifiers(
   if (value is! Map<Object?, Object?>) return pointer;
   for (final key in value.keys) {
     if (key != 'allow' && key != 'deny') {
-      return '$pointer/${_pointerKey('$key')}';
+      return '$pointer/${escapePointerKey('$key')}';
     }
   }
   for (final field in ['allow', 'deny']) {
@@ -139,14 +139,14 @@ String? _validateConstraints(
   if (value is! Map<Object?, Object?>) return pointer;
   for (final entry in value.entries) {
     if (entry.key is! String) return pointer;
-    final location = '$pointer/${_pointerKey(entry.key as String)}';
+    final location = '$pointer/${escapePointerKey(entry.key as String)}';
     if (!admitsName(entry.key)) return location;
     final rule = entry.value;
     if (rule is! Map<Object?, Object?>) return location;
     for (final key in rule.keys) {
       if (key is! String) return location;
       if (!['source', 'roots', 'entrypoint'].contains(key)) {
-        return '$location/${_pointerKey(key)}';
+        return '$location/${escapePointerKey(key)}';
       }
     }
     if (rule['source'] != 'path') return '$location/source';
@@ -158,7 +158,7 @@ String? _validateConstraints(
       for (final key in root.keys) {
         if (key is! String) return ref;
         if (!['project', 'root'].contains(key)) {
-          return '$ref/${_pointerKey(key)}';
+          return '$ref/${escapePointerKey(key)}';
         }
       }
       final project = root['project'];
@@ -210,7 +210,7 @@ Map<String, DependencyDeclarationRules> decodeDeclarationRules(
                   .entries)
             entry.key as String: _pathConstraint(
               entry.value as Map<Object?, Object?>,
-              '$pointer/$collection/constraints/${entry.key}',
+              '$pointer/$collection/constraints/${escapePointerKey(entry.key as String)}',
             ),
         },
       ),
@@ -235,7 +235,8 @@ DependencyPathConstraint _pathConstraint(
   );
 }
 
-String _pointerKey(String key) =>
+/// Encode one original dependency-rule mapping key as an RFC 6901 token.
+String escapePointerKey(String key) =>
     key.replaceAll('~', '~0').replaceAll('/', '~1');
 
 String? validateNamedDependencyRules(

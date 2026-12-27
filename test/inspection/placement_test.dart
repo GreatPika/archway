@@ -1,6 +1,7 @@
 import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/core/plan/project_format.dart';
 import 'package:archway/src/adapters/dart/dart_adapter.dart';
+import 'package:archway/src/adapters/typescript/project_format.dart';
 
 // Pure evidence and real-tree placement tests exercise Plan routes,
 // Assessment facts, and Inspection reports through their direct APIs.
@@ -25,6 +26,74 @@ import '../support/json_values.dart';
 // The evolving policy and file fixtures expose independent placement findings.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
+  for (final (template, path, possible) in [
+    ('{package.name}/{package.name}/', '0.head/0.head/file.ts', true),
+    (
+      '{package.name}/{package.name}/',
+      '@0.scope/-pkg.name/@0.scope/-pkg.name/file.ts',
+      true,
+    ),
+    ('{package.name}/{package.name}/', '@A.A/A.A/@A.A/A.A/file.ts', true),
+    ('{package.name}/{package.name}/', '@A.A/A.A/@A.A/other/file.ts', false),
+    ('{package.name}/', '@scope/file.ts', false),
+  ]) {
+    test('detached TypeScript placement $template at $path', () {
+      final result = _typescriptPlacement(template, path);
+      expect(
+        result.files.single.possibleMatches.map((row) => row.original.pointer),
+        possible ? ['/placements/0'] : <String>[],
+      );
+    });
+  }
+  test('folded TypeScript placement retains the same repeated scoped name', () {
+    final result = _typescriptPlacement(
+      '{package.name}/{package.name}/',
+      '@0.scope/-pkg.name/@0.scope/-pkg.name/file.ts',
+    );
+    final index = PendingFilePlacementIndex(typescriptProjectFormat);
+    index.add(result.declarations.single);
+    final predicate = ForbiddenPathPredicate(
+      exact: 'pkg/src/@0.scope/-pkg.name/@0.scope/-pkg.name/file.ts',
+    );
+    expect(
+      index
+          .possible('pkg/src/', predicate, lowercase: true)
+          .map((possibility) => possibility.row.pointer)
+          .toSet(),
+      {'/placements/0'},
+    );
+  });
+  test('TypeScript pending special names may contain the source extension', () {
+    final result = _typescriptPlacement(
+      '',
+      'entry.a.ts',
+      special: 'entry.{package.name}',
+    );
+    final index = PendingFilePlacementIndex(typescriptProjectFormat);
+    index.add(result.declarations.single);
+    expect(
+      index
+          .possible('pkg/src/entry.a.ts', null)
+          .map((possibility) => possibility.row.pointer),
+      ['/placements/0'],
+    );
+    expect(index.possible('pkg/src/entry.a.txt', null), isEmpty);
+  });
+  test('TypeScript pending special domain preserves exact source suffixes', () {
+    final result = _typescriptPlacement(
+      '',
+      'entry.a.ts',
+      special: 'entry.{package.name}',
+    );
+    final index = PendingFilePlacementIndex(typescriptProjectFormat);
+    index.add(result.declarations.single);
+    final domain = index.possible('pkg/src/', null).toList();
+    expect(domain, isNotEmpty);
+    expect(
+      domain.map((possibility) => possibility.address),
+      everyElement(matches(RegExp(r'\.(ts|tsx|mts|cts)$'))),
+    );
+  });
   test('pure placement facts separate qualified names owners and compiler candidates', () {
     final project = PlanProject('p', dartProjectFormat, ['./'], 0);
     final binding = PackageDependencyBinding('pkg/', '/bindings/0', {});
@@ -1772,3 +1841,72 @@ String _templatePlacementPolicy() => jsonEncode({
     },
   },
 });
+
+// One pure membership/placement transaction keeps the original row and root identities.
+// ignore: source-lines-of-code, halstead-volume
+FilePlacementEvidence _typescriptPlacement(
+  String template,
+  String path, {
+  String? special,
+}) {
+  final project = PlanProject('ts', typescriptProjectFormat, ['./'], 0);
+  final binding = PackageDependencyBinding('pkg/', '/bindings/0', {});
+  final owner = PlanNode('app', 'App', ['pkg/'], [], [], [], 0);
+  final route = StructuralRoute(
+    '/routes/name',
+    './',
+    'parent',
+    template: template.isEmpty ? null : StructuralPathTemplate.parse(template),
+  );
+  final row = FilePlacementRule(
+    '/placements/0',
+    owner,
+    route,
+    'src/',
+    null,
+    specialTemplate: special == null
+        ? null
+        : StructuralPathTemplate.parse(special),
+  );
+  final group = FilePlacementGroup('/placements', binding, [row]);
+  final profile = PackageDiscoveryProfile(
+    '/profiles/ts',
+    project,
+    [binding],
+    ['./'],
+    [],
+    {'src/': '/roots/0'},
+    membership: PackageMembershipSelection(
+      '/membership',
+      sourceRoots: ['src/'],
+      placements: [group],
+    ),
+  );
+  final root = MembershipRootFact(
+    profile,
+    binding,
+    'src/',
+    const SourceRootFact('pkg/src/', 'directory', canonical: '/native/pkg/src'),
+    null,
+    'pkg/src/',
+    true,
+  );
+  final file = MembershipFileFact(
+    profile,
+    Ownership('pkg/src/$path', 'owned', 'app'),
+    [root],
+    [],
+    true,
+  );
+  final package = PackageMembershipFact(
+    profile,
+    binding,
+    [root],
+    [file],
+    true,
+    identity: const PackageIdentityFact('/native/pkg', null, 'unavailable'),
+  );
+  return joinFilePlacements([
+    profile,
+  ], PackageMembershipEvidence([file], [package]));
+}

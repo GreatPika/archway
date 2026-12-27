@@ -98,10 +98,10 @@ nodes:
     public: [lib/src/adapters/dart/dart_adapter.dart]
   - id: typescript_adapter
     parent: adapters
-    responsibility: Authenticate and exchange private TypeScript compiler evidence
+    responsibility: Admit TypeScript configurations and reconstruct private compiler evidence
     owns: [lib/src/adapters/typescript/]
-    allows: [runtime, observations, assessment]
-    public: [lib/src/adapters/typescript/compiler_channel.dart]
+    allows: [runtime, observations, assessment, plan, inspection]
+    public: [lib/src/adapters/typescript/compiler_channel.dart, lib/src/adapters/typescript/typescript_adapter.dart]
   - id: bootstrap
     responsibility: Create starter files and report conflicts
     contracts:
@@ -239,6 +239,7 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:convert}]
     except_from:
+      - {path: lib/src/adapters/typescript/typescript_adapter.dart}
       - {path: lib/src/adapters/typescript/compiler_host.dart}
       - {path: lib/src/observations/observed_access.dart}
       - {path: lib/src/adapters/typescript/compiler_wire.dart}
@@ -317,6 +318,7 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:crypto}]
     except_from:
+      - {path: lib/src/adapters/typescript/typescript_adapter.dart}
       - {path: lib/src/observations/observed_access.dart}
       - {path: lib/src/adapters/typescript/compiler_build.dart}
       - {path: lib/src/bootstrap/skill_file.dart}
