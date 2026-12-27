@@ -901,7 +901,10 @@ final class PlanVocabulary {
     final entries = <ProjectFormat, Set<String>>{};
     for (final key in keys) {
       final format = formatFor(key);
-      if (format != null) entries.putIfAbsent(format, () => {}).add(key);
+      if (format != null &&
+          !format.useCatalogs.containsKey(key.split(':').first)) {
+        entries.putIfAbsent(format, () => {}).add(key);
+      }
     }
     return Map.unmodifiable({
       for (final entry in entries.entries)

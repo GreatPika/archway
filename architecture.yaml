@@ -100,7 +100,7 @@ nodes:
     parent: adapters
     responsibility: Authenticate and exchange private TypeScript compiler evidence
     owns: [lib/src/adapters/typescript/]
-    allows: [runtime, observations, assessment]
+    allows: [runtime, observations, assessment, plan]
     public: [lib/src/adapters/typescript/compiler_channel.dart]
   - id: bootstrap
     responsibility: Create starter files and report conflicts

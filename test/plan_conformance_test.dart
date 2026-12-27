@@ -1,4 +1,7 @@
+// Mixed format conformance uses both detached suppliers alongside the schema and policy seams.
+// ignore_for_file: number-of-imports
 import 'package:archway/src/adapters/dart/project_format.dart';
+import 'package:archway/src/adapters/typescript/project_format.dart';
 
 import 'dart:convert';
 import 'dart:io';
@@ -17,6 +20,369 @@ import '../tool/validation/json_schema.dart';
 // competing-fault controls preserve original diagnostic pointers without coercion.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  for (final role in ['owner', 'constraint', 'targets']) {
+    test('private scoped dependency $role pointer resolves the original leaf', () async {
+      final root = await Directory.systemTemp.createTemp('archway-ts-pointer-');
+      addTearDown(() => root.delete(recursive: true));
+      const key = 'npm:@Scope/PKG';
+      final policy = {
+        ..._pathPolicy('owns', 'src/'),
+        'projects': [
+          {
+            'id': 'ts',
+            'adapter': 'typescript',
+            'package_roots': ['./'],
+          },
+        ],
+        'external_dependencies': {
+          if (role == 'owner') 'owners': {key: 'peer'},
+          if (role == 'constraint')
+            'packages': [
+              {
+                'project': 'ts',
+                'root': './',
+                'owner': 'app',
+                'dependencies': {
+                  'constraints': {
+                    '@Scope/PKG': {
+                      'source': 'path',
+                      'roots': [
+                        {'project': 'ts', 'root': './'},
+                      ],
+                      'entrypoint': 'src/entry.ts',
+                    },
+                  },
+                },
+              },
+            ],
+          if (role == 'targets')
+            'modules': {
+              'app': {
+                'entrypoints': {
+                  key: {
+                    'targets': {
+                      'allow': ['entry.ts'],
+                    },
+                  },
+                },
+              },
+            },
+        },
+      };
+      if (role == 'owner') {
+        (policy['nodes'] as List<Object?>).add({
+          'id': 'peer',
+          'responsibility': 'Peer',
+          'owns': ['peer/'],
+          'allows': <String>[],
+          'public': <String>[],
+        });
+      }
+      await File('${root.path}/architecture.yaml')
+          .writeAsString(jsonEncode(policy));
+      final loaded = await loadPlan(
+        RepositorySelection(root.path),
+        formats: ProjectFormats([typescriptProjectFormat]),
+      );
+      expect(
+        loaded.status,
+        'ok',
+        reason: '${loaded.diagnostics.map((d) => (d.code, d.rulePointer))}',
+      );
+      final plan = loaded.plan ?? fail('Expected an admitted Plan.');
+      final pointer = role == 'constraint'
+          ? plan
+                .declarationConstraint('ts', './', 'dependencies', '@Scope/PKG')
+                ?.pointer
+          : plan
+                .namedPermission('src/planned.ts', key, targetFile: 'hidden.ts')
+                .decision
+                .rulePointer;
+      final expected = role == 'owner'
+          ? '/external_dependencies/owners/npm:@Scope~1PKG'
+          : role == 'constraint'
+          ? '/external_dependencies/packages/0/dependencies/constraints/@Scope~1PKG'
+          : '/external_dependencies/modules/app/entrypoints/npm:@Scope~1PKG/targets/allow';
+      expect(pointer, expected);
+      expect(
+        _policyPointerValue(policy, expected),
+        role == 'owner'
+            ? 'peer'
+            : role == 'constraint'
+            ? {
+                'source': 'path',
+                'roots': [
+                  {'project': 'ts', 'root': './'},
+                ],
+                'entrypoint': 'src/entry.ts',
+              }
+            : ['entry.ts'],
+      );
+    });
+  }
+  test('private catalog pointer escapes literal tilde before slash', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'archway-catalog-pointer-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    final format = ProjectFormat(
+      adapterId: 'neutral',
+      adapterLabel: 'Neutral',
+      sourceExtensions: ['.src'],
+      mainManifestBasename: 'manifest.yaml',
+      declarationSections: {'dependencies': true},
+      nativeNames: NativeNameAlphabet(
+        starters: ['a', 'A'],
+        continuations: ['a', 'A'],
+      ),
+      packageNamespace: 'pkg',
+      additionalUseNamespaces: ['sys'],
+      specifierComparison: SpecifierComparison.literal,
+      useCatalogs: {
+        'sys': UseCatalog({'literal': 'sys:a~/b'}),
+      },
+    );
+    final policy = {
+      ..._pathPolicy('owns', 'src/'),
+      'projects': [
+        {
+          'id': 'alt',
+          'adapter': 'neutral',
+          'package_roots': ['./'],
+        },
+      ],
+      'external_dependencies': {
+        'modules': {
+          'app': {
+            'entrypoints': {
+              'sys:a~/b': {
+                'specifiers': {
+                  'allow': ['literal'],
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+    await File('${root.path}/architecture.yaml')
+        .writeAsString(jsonEncode(policy));
+    final loaded = await loadPlan(
+      RepositorySelection(root.path),
+      formats: ProjectFormats([format]),
+    );
+    expect(loaded.status, 'ok');
+    final plan = loaded.plan ?? fail('Expected an admitted Plan.');
+    final pointer = plan
+        .namedPermission('src/planned.src', 'sys:a~/b', specifier: 'other')
+        .decision
+        .rulePointer;
+    const expected =
+        '/external_dependencies/modules/app/entrypoints/sys:a~0~1b/specifiers/allow';
+    expect(pointer, expected);
+    expect(_policyPointerValue(policy, expected), ['literal']);
+  });
+  test('private use catalogs never demand physical entries', () async {
+    final root = await Directory.systemTemp.createTemp('archway-ts-entries-');
+    addTearDown(() => root.delete(recursive: true));
+    await File('${root.path}/architecture.yaml').writeAsString(
+      jsonEncode({
+        ..._pathPolicy('owns', 'src/'),
+        'projects': [
+          {
+            'id': 'dart',
+            'adapter': 'dart',
+            'package_roots': ['./'],
+          },
+          {
+            'id': 'ts',
+            'adapter': 'typescript',
+            'package_roots': ['./'],
+          },
+        ],
+        'external_dependencies': {
+          'modules': {
+            'app': {
+              'entrypoints': {
+                for (final key in [
+                  'npm:pkg',
+                  'node:fs/promises',
+                  'ts_lib:es2022',
+                  'dart:async',
+                ])
+                  key: {
+                    'targets': {
+                      'allow': ['entry.ts'],
+                    },
+                  },
+              },
+            },
+          },
+        },
+      }),
+    );
+    final loaded = await loadPlan(
+      RepositorySelection(root.path),
+      formats: ProjectFormats([dartProjectFormat, typescriptProjectFormat]),
+    );
+    expect(loaded.status, 'ok');
+    final plan = loaded.plan ?? fail('Expected an admitted Plan.');
+    expect(plan.entryFileKeysFor('ts'), {'npm:pkg'});
+    expect(plan.entryFileKeysFor('dart'), {'dart:async'});
+    expect(
+      plan
+          .namedPermission('src/planned.ts', 'node:fs/promises')
+          .decision
+          .decision,
+      'undetermined',
+    );
+    expect(
+      plan.namedPermission('src/planned.ts', 'ts_lib:es2022').decision.decision,
+      'undetermined',
+    );
+  });
+  test(
+    'private TypeScript package bindings retain native sections and pointers',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'archway-ts-declarations-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      await File('${root.path}/architecture.yaml').writeAsString(
+        jsonEncode({
+          ..._pathPolicy('owns', 'src/'),
+          'projects': [
+            {
+              'id': 'ts',
+              'adapter': 'typescript',
+              'package_roots': ['./'],
+            },
+          ],
+          'external_dependencies': {
+            'packages': [
+              {
+                'project': 'ts',
+                'root': './',
+                for (final section in [
+                  'dependencies',
+                  'dev_dependencies',
+                  'peer_dependencies',
+                  'optional_dependencies',
+                  'overrides',
+                ])
+                  section: {
+                    'allow': ['@0.scope/-pkg.name'],
+                  },
+              },
+            ],
+          },
+        }),
+      );
+      final loaded = await loadPlan(
+        RepositorySelection(root.path),
+        formats: ProjectFormats([typescriptProjectFormat]),
+      );
+      expect(loaded.status, 'ok');
+      for (final section in [
+        'dependencies',
+        'dev_dependencies',
+        'peer_dependencies',
+        'optional_dependencies',
+        'overrides',
+      ]) {
+        final plan = loaded.plan ?? fail('Expected an admitted Plan.');
+        final denied = plan.declarationPermission('ts', './', section, 'other');
+        expect(denied.decision, 'denied');
+        expect(
+          denied.rulePointer,
+          '/external_dependencies/packages/0/$section/allow',
+        );
+      }
+    },
+  );
+  for (final (key, specifier) in [
+    ('npm:0.head', 'mapped/alias'),
+    ('npm:@0.scope/-pkg.name', 'mapped/alias'),
+    ('node:fs/promises', 'fs/promises'),
+    ('node:test', 'node:test'),
+    ('ts_lib:es2022.array', 'ES2022.ARRAY'),
+  ]) {
+    test('private mixed Plan admits and queries full key $key', () async {
+      final root = await Directory.systemTemp.createTemp('archway-ts-plan-');
+      addTearDown(() => root.delete(recursive: true));
+      await File('${root.path}/architecture.yaml').writeAsString(
+        jsonEncode({
+          ..._pathPolicy('owns', 'src/'),
+          'projects': [
+            {
+              'id': 'dart',
+              'adapter': 'dart',
+              'package_roots': ['./'],
+            },
+            {
+              'id': 'ts',
+              'adapter': 'typescript',
+              'package_roots': ['./'],
+            },
+          ],
+          'external_dependencies': {
+            'modules': {
+              'app': {
+                'allow': [key],
+                'entrypoints': {
+                  key: {
+                    'specifiers': {
+                      'allow': [specifier],
+                    },
+                  },
+                },
+              },
+            },
+          },
+          'examples': [
+            {
+              'from': 'src/planned.ts',
+              'to': {'dependency': key, 'specifier': specifier},
+              'expect': 'allowed',
+            },
+          ],
+        }),
+      );
+      final loaded = await loadPlan(
+        RepositorySelection(root.path),
+        formats: ProjectFormats([dartProjectFormat, typescriptProjectFormat]),
+        evaluateExamples: true,
+      );
+      expect(
+        loaded.status,
+        'ok',
+        reason:
+            '${loaded.diagnostics.map((d) => (d.code, d.rulePointer, d.message))}',
+      );
+      final plan = loaded.plan ?? fail('Expected an admitted Plan.');
+      expect(
+        plan
+            .namedPermission('src/planned.ts', key, specifier: specifier)
+            .decision
+            .decision,
+        'allowed',
+      );
+      final literal = plan
+          .namedPermission('src/planned.ts', key, specifier: '$specifier/other')
+          .decision;
+      expect(literal.decision, 'denied');
+      expect(
+        literal.rulePointer,
+        '/external_dependencies/modules/app/entrypoints/${key.replaceAll('/', '~1')}/specifiers/allow',
+      );
+      expect(
+        plan.namedPermission('src/planned.ts', 'npm:other').decision.decision,
+        'denied',
+      );
+      expect(plan.isSourcePath('src/planned.d.mts'), isTrue);
+      expect(plan.isSourcePath('src/planned.dart'), isTrue);
+    });
+  }
   test(
     'direct closed shapes distinguish exact-file semantics from schema shape',
     () async {
@@ -2038,4 +2404,17 @@ void _pathBoundaryConformance() {
       }
     }
   });
+}
+
+Object? _policyPointerValue(Map<String, Object?> policy, String pointer) {
+  Object? value = policy;
+  for (final part in pointer.split('/').skip(1)) {
+    final key = part.replaceAll('~1', '/').replaceAll('~0', '~');
+    value = switch (value) {
+      Map<String, Object?> map => map[key],
+      List<Object?> list => list[int.parse(key)],
+      _ => null,
+    };
+  }
+  return value;
 }

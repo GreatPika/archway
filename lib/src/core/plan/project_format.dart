@@ -44,15 +44,15 @@ final class NativeNameAlphabet {
   static bool _isStarter(String value) {
     if (value.length != 1) return false;
     final unit = value.codeUnitAt(0);
-    return unit == 95 || unit >= 65 && unit <= 90 || unit >= 97 && unit <= 122;
+    return unit == 95 ||
+        unit == 45 ||
+        unit >= 48 && unit <= 57 ||
+        unit >= 65 && unit <= 90 ||
+        unit >= 97 && unit <= 122;
   }
 
   static bool _isContinuation(String value) =>
-      value == '-' ||
-      _isStarter(value) ||
-      value.length == 1 &&
-          value.codeUnitAt(0) >= 48 &&
-          value.codeUnitAt(0) <= 57;
+      value == '.' || _isStarter(value);
 
   static bool _caseClosed(Set<String> values) => values.every(
     (value) =>
@@ -111,6 +111,24 @@ extension NativeNamePaths on NativeNameAlphabet {
 /// Selects whether an explicit named URI head constrains a specifier.
 enum SpecifierComparison { literal, uriHead }
 
+/// Closed detached use vocabulary. The immutable spelling map is authoritative;
+/// its derived key set only indexes membership within this captured value.
+final class UseCatalog {
+  final Map<String, String> specifierKeys;
+  final bool lowercaseSpecifiers;
+  late final Set<String> _keys = Set.unmodifiable(specifierKeys.values);
+
+  UseCatalog(
+    Map<String, String> specifierKeys, {
+    this.lowercaseSpecifiers = false,
+  }) : specifierKeys = Map.unmodifiable(specifierKeys);
+
+  bool admitsKey(String key) => _keys.contains(key);
+
+  String? keyFor(String specifier) =>
+      specifierKeys[lowercaseSpecifiers ? specifier.toLowerCase() : specifier];
+}
+
 /// Captured analyzed-project vocabulary; this value grants no acquisition.
 final class ProjectFormat {
   final String adapterId;
@@ -127,11 +145,13 @@ final class ProjectFormat {
   final String packageNamespace;
   final Set<String> useNamespaces;
   final SpecifierComparison specifierComparison;
+  final Map<String, UseCatalog> useCatalogs;
   final RegExp? _policyUseSelector;
   final RegExp? _policyPackageSelector;
 
   // Capture and validate the bounded vocabulary atomically; partially admitted configuration must never escape.
-  // ignore: cyclomatic-complexity
+  // Namespace catalogs participate in the same atomic detached capture.
+  // ignore: cyclomatic-complexity, halstead-volume
   ProjectFormat({
     required this.adapterId,
     required this.adapterLabel,
@@ -142,10 +162,12 @@ final class ProjectFormat {
     required this.packageNamespace,
     required Iterable<String> additionalUseNamespaces,
     required this.specifierComparison,
+    Map<String, UseCatalog> useCatalogs = const {},
     String? policyUseSelectorPattern,
     String? policyPackageSelectorPattern,
     this.structureOption,
   }) : sourceExtensions = Set.unmodifiable(sourceExtensions),
+       useCatalogs = Map.unmodifiable(useCatalogs),
        declarationSections = Map.unmodifiable(declarationSections),
        _policyUseSelector = policyUseSelectorPattern == null
            ? null
@@ -162,6 +184,17 @@ final class ProjectFormat {
         adapterLabel.isEmpty ||
         !token.hasMatch(packageNamespace) ||
         !useNamespaces.every(token.hasMatch) ||
+        !this.useCatalogs.entries.every(
+          (entry) =>
+              entry.key != packageNamespace &&
+              useNamespaces.contains(entry.key) &&
+              entry.value.specifierKeys.entries.every(
+                (spelling) =>
+                    spelling.key.isNotEmpty &&
+                    spelling.value.startsWith('${entry.key}:') &&
+                    spelling.value.length > entry.key.length + 1,
+              ),
+        ) ||
         !this.declarationSections.keys.every(
           (id) =>
               token.hasMatch(id) &&
@@ -192,8 +225,10 @@ final class ProjectFormat {
     final pattern = _policyUseSelector;
     if (pattern != null) return pattern.hasMatch(value);
     final parts = value.split(':');
-    return parts.length == 2 &&
-        useNamespaces.contains(parts.first) &&
+    if (parts.length != 2) return false;
+    final catalog = useCatalogs[parts.first];
+    if (catalog != null) return catalog.admitsKey(value);
+    return useNamespaces.contains(parts.first) &&
         nativeNames.admits(parts.last);
   }
 
@@ -201,6 +236,8 @@ final class ProjectFormat {
   /// entry rules and leave physical origin to inspection.
   bool admitsUseSpecifier(String selector, Object? value) {
     if (value is! String || value.isEmpty) return false;
+    final catalog = useCatalogs[selector.split(':').first];
+    if (catalog != null) return catalog.keyFor(value) == selector;
     if (specifierComparison == SpecifierComparison.literal) return true;
     if (!value.contains(':') ||
         !useNamespaces.contains(value.split(':').first.toLowerCase())) {

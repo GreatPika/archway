@@ -1137,12 +1137,14 @@ class PendingFilePlacementIndex {
           originalName,
         );
         if (rendered.value case final address?
-            when _renderedConditions(
-              match.row.original,
-              address,
-              predicate,
-              lowercase: lowercase,
-            )) {
+            when (!match.row.original.special ||
+                    format.isSourcePath(address)) &&
+                _renderedConditions(
+                  match.row.original,
+                  address,
+                  predicate,
+                  lowercase: lowercase,
+                )) {
           yield (
             row: match.row.original,
             address: address,
@@ -1160,7 +1162,7 @@ class PendingFilePlacementIndex {
         fixedDirectory,
         predicate,
         lowercase,
-        alphabet,
+        format,
       );
       if (match.scope == null) yield* domain.witnesses();
       if (alphabet.allowsScopes) {
@@ -1176,7 +1178,8 @@ class _PlacementDomain {
   final String fixedDirectory;
   final ForbiddenPathPredicate? predicate;
   final bool lowercase;
-  final NativeNameAlphabet alphabet;
+  final ProjectFormat format;
+  NativeNameAlphabet get alphabet => format.nativeNames;
 
   _PlacementDomain(
     this.declaration,
@@ -1184,7 +1187,7 @@ class _PlacementDomain {
     this.fixedDirectory,
     this.predicate,
     this.lowercase,
-    this.alphabet,
+    this.format,
   );
 
   // The first occurrence fixes the scope for every repeated atom. If no
@@ -1211,6 +1214,8 @@ class _PlacementDomain {
     }
   }
 
+  // Each final-character branch shares the same correlated name and scope bounds.
+  // ignore: cyclomatic-complexity, halstead-volume
   Iterable<PendingPlacementPossibility> witnesses({
     String scope = '',
     String physicalScope = '',
@@ -1226,10 +1231,17 @@ class _PlacementDomain {
                   .split('/'),
           ];
     for (final last in alphabet.continuations) {
-      final patterns = [
-        for (final part in components)
-          _namePrefixPattern(part, last, lowercase: lowercase),
-      ];
+      final List<String> patterns;
+      try {
+        patterns = [
+          for (final part in components)
+            _namePrefixPattern(part, last, lowercase: lowercase),
+        ];
+      } on FormatException {
+        // An admitted native character may end a nonportable path component.
+        // Only this candidate is impossible; independent names remain viable.
+        continue;
+      }
       final bounds = _nameConditions(declaration.original, patterns, predicate);
       final prefixes = [
         if (alphabet.admitsComponent(last)) ('', true),
@@ -1261,6 +1273,7 @@ class _PlacementDomain {
     );
     final address = rendered.value;
     if (address == null ||
+        declaration.original.special && !format.isSourcePath(address) ||
         !_renderedConditions(
           declaration.original,
           address,
@@ -1360,6 +1373,13 @@ class _PlacementDomain {
       }
     }
     if (row.special) {
+      if (alphabet.continuations.contains('.')) {
+        bounds = [
+          for (final bound in bounds)
+            for (final extension in format.sourceExtensions)
+              ...bound.constrain(parts.last, 'suffix', extension, alphabet),
+        ];
+      }
       constrain(parts.length - 1, 'prefix', predicate?.filenamePrefix);
       constrain(parts.length - 1, 'contains', predicate?.basenameContains);
       constrain(parts.length - 1, 'suffix', predicate?.suffix);
@@ -1623,10 +1643,10 @@ class _NameBounds {
   }
 }
 
-// Native names contain no dots. A final suffix either fixes the extension or
-// the recognized extension supplies a finite possible name at the same atom.
+// Without native dots a final suffix fixes the extension or supplies a finite
+// name set. A dotted native name can itself carry the source extension.
 // The final extension and single native-name atom jointly determine the finite source-name candidate set.
-// ignore: halstead-volume
+// ignore: halstead-volume, cyclomatic-complexity
 Set<String>? _sourceNamesForSpecial(String basename, ProjectFormat format) {
   final alphabet = format.nativeNames;
   final parts = basename.split('{package.name}');
@@ -1637,6 +1657,9 @@ Set<String>? _sourceNamesForSpecial(String basename, ProjectFormat format) {
     return format.isSourcePath('$prefix${alphabet.starters.first}$suffix')
         ? null
         : {};
+  }
+  if (alphabet.continuations.contains('.')) {
+    return format.sourceSuffixMayMatch(suffix) ? null : {};
   }
   final dot = prefix.lastIndexOf('.');
   if (dot <= 0) return {};
