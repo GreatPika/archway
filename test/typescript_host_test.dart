@@ -94,6 +94,21 @@ void main() {
     },
   );
 
+  test('directory lookup on a regular file is observed as absent', () async {
+    File(p.join(root.path, 'main.ts')).writeAsStringSync('export const n = 1;');
+    expect(await lookup('read_directory', '/project/main.ts'), {
+      'status': 'absent',
+    });
+    expect(host.observations.single.native, p.join(root.path, 'main.ts'));
+    expect(host.refusals, isEmpty);
+    host.beginComparison();
+    expect(await lookup('read_directory', '/project/main.ts'), {
+      'status': 'absent',
+    });
+    host.finishComparison();
+    expect(host.retainedBytes, 0);
+  });
+
   test(
     'escapes unknown operations and linked outside endpoints are refused',
     () async {

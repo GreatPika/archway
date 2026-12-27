@@ -92,7 +92,7 @@ Future<AccessResult> observeAccess(
         hash = sha256
             .convert(utf8.encode(response['content']! as String))
             .toString();
-      } else if (operation == 'read_directory') {
+      } else if (operation == 'read_directory' && response['status'] == 'ok') {
         hash = _accessInventoryHash(
           native,
           response['entries']! as List<Map<String, Object?>>,

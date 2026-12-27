@@ -12,6 +12,8 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'support/process_support.dart';
+
 const exchange = CompilerExchange(
   invocation: 'invocation-1',
   project: 'project-1',
@@ -29,6 +31,32 @@ void main() {
   late String digest;
   late String target;
   late List<String> launches;
+  late Directory peerBuild;
+  late File nativePeer;
+
+  setUpAll(() async {
+    peerBuild = Directory.systemTemp.createTempSync('archway-channel-peer-');
+    nativePeer = File(
+      p.join(peerBuild.path, 'channel-peer${Platform.isWindows ? '.exe' : ''}'),
+    );
+    // A native helper has one process. In particular, killing the SDK launcher
+    // on Windows must not leave the actual protocol peer in a second VM child.
+    final compiled = await runProcess([
+      Platform.resolvedExecutable,
+      '--suppress-analytics',
+      'compile',
+      'exe',
+      File('test/support/typescript/channel_peer.dart').absolute.path,
+      '-o',
+      nativePeer.path,
+    ], timeout: const Duration(seconds: 30));
+    expect(
+      compiled.exitCode,
+      0,
+      reason: utf8.decode(compiled.stderr, allowMalformed: true),
+    );
+  });
+  tearDownAll(() => peerBuild.deleteSync(recursive: true));
 
   setUp(() async {
     temporary = Directory.systemTemp.createTempSync('archway-channel-');
@@ -39,7 +67,7 @@ void main() {
         'archway-typescript${Platform.isWindows ? '.exe' : ''}',
       ),
     );
-    await File(Platform.resolvedExecutable).copy(helper.path);
+    await nativePeer.copy(helper.path);
     digest = (await sha256.bind(helper.openRead()).first).toString();
     target = Platform.isMacOS
         ? 'darwin-arm64'
@@ -64,8 +92,8 @@ void main() {
     }) {
       launches.add(executable);
       return Process.start(
-        Platform.resolvedExecutable,
-        [File('test/support/typescript/channel_peer.dart').absolute.path, mode],
+        nativePeer.path,
+        [mode],
         workingDirectory: workingDirectory,
         environment: environment,
         includeParentEnvironment: false,
