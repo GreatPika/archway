@@ -84,7 +84,7 @@ func (d *configDiscovery) visit(name tspath.RootedFilePath, route []string) erro
 	defer delete(d.active, canonicalKey)
 	trace := &extendsTrace{FS: d.fs, prefix: route,
 		frames: []configReadFrame{{name: name, key: key}}, active: map[tspath.PathKey]int{key: 0},
-		cycles: map[string]*configCycle{}}
+		cycles: map[string][]*configCycle{}}
 	config, diagnostics := tsoptions.GetParsedCommandLineOfConfigFile(name, nil, nil, parseHost{trace}, trace)
 	d.diagnostics(name.AsString(), route, diagnostics, trace)
 	if config == nil {
@@ -148,7 +148,7 @@ type extendsTrace struct {
 	frames []configReadFrame
 	// Push/pop keeps this index aligned with frames for constant-time read lookup.
 	active map[tspath.PathKey]int
-	cycles map[string]*configCycle
+	cycles map[string][]*configCycle
 	events []configIncludeEvent
 }
 
@@ -184,7 +184,8 @@ func (t *extendsTrace) ReadFile(name tspath.RootedFilePath) (string, bool) {
 				cycle.route = append(cycle.route, frame.name.AsString())
 			}
 			cycle.route = append(cycle.route, name.AsString())
-			t.cycles[strings.Join(keys, " -> ")] = cycle
+			chain := strings.Join(keys, " -> ")
+			t.cycles[chain] = append(t.cycles[chain], cycle)
 			t.events = append(t.events, configIncludeEvent{edge: configRoute{From: t.frames[len(t.frames)-1].name.AsString(), To: name.AsString(), Kind: "extends"}, cycle: cycle})
 		}
 	}
@@ -212,7 +213,10 @@ func (d *configDiscovery) diagnostics(config string, route []string, diagnostics
 		includeRoute := route
 		// 18000 is the pinned parser's circular-configuration diagnostic.
 		if diagnostic.Code() == 18000 && len(diagnostic.MessageArgs()) == 1 {
-			if cycle := trace.cycles[diagnostic.MessageArgs()[0]]; cycle != nil {
+			chain := diagnostic.MessageArgs()[0]
+			if cycles := trace.cycles[chain]; len(cycles) > 0 {
+				cycle := cycles[0]
+				trace.cycles[chain] = cycles[1:]
 				cycle.confirmed = true
 				includeRoute = cycle.route
 			}

@@ -2,7 +2,6 @@ package main
 
 import (
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
@@ -165,6 +164,7 @@ func TestConfigFailuresRetainOriginalRoutesAndIndependentMembership(t *testing.T
 		{"plugin", `{"compilerOptions":{"plugins":[{"name":"untrusted-plugin"}]},"files":["present.ts"]}`, "required_plugin", nil},
 		{"missing-extends", `{"extends":"./missing.json","files":["present.ts"]}`, "compiler", nil},
 		{"extends-cycle", `{"extends":"./base.json","files":["present.ts"]}`, "compiler", map[string]any{"/project/base.json": `{"extends":"./child.json"}`}},
+		{"repeated-extends-cycle", `{"extends":["./base.json","./base.json"],"files":["present.ts"]}`, "compiler", map[string]any{"/project/base.json": `{"extends":"./child.json"}`}},
 		{"reference-cycle", `{"files":["present.ts"],"references":[{"path":"./tsconfig.json"}]}`, "reference_cycle", nil},
 		{"missing-reference", `{"files":["present.ts"],"references":[{"path":"./missing"}]}`, "compiler", nil},
 	} {
@@ -188,7 +188,7 @@ func TestConfigFailuresRetainOriginalRoutesAndIndependentMembership(t *testing.T
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Kind == test.kind && len(diagnostic.Route) >= 2 && diagnostic.Route[0] == "/project/tsconfig.json" && diagnostic.Route[1] == "/project/child.json" {
 					found = true
-					if test.name == "extends-cycle" {
+					if strings.Contains(test.name, "extends-cycle") {
 						expected := []string{"/project/tsconfig.json", "/project/child.json", "/project/base.json", "/project/child.json"}
 						if diagnostic.Code != 18000 || !reflect.DeepEqual(diagnostic.Route, expected) {
 							t.Errorf("expected native cycle 18000 with full route %v, got %+v", expected, diagnostic)
@@ -196,8 +196,21 @@ func TestConfigFailuresRetainOriginalRoutesAndIndependentMembership(t *testing.T
 					}
 				}
 			}
-			if test.name == "extends-cycle" && !slices.Contains(result.Routes, configRoute{From: "/project/base.json", To: "/project/child.json", Kind: "extends"}) {
-				t.Errorf("missing closing extends edge: %+v", result.Routes)
+			if strings.Contains(test.name, "extends-cycle") {
+				expected := []configRoute{
+					{To: "/project/tsconfig.json", Kind: "root"},
+					{From: "/project/tsconfig.json", To: "/project/child.json", Kind: "reference"},
+					{From: "/project/child.json", To: "/project/base.json", Kind: "extends"},
+					{From: "/project/base.json", To: "/project/child.json", Kind: "extends"},
+				}
+				if test.name == "repeated-extends-cycle" {
+					expected = append(expected,
+						configRoute{From: "/project/child.json", To: "/project/base.json", Kind: "extends"},
+						configRoute{From: "/project/base.json", To: "/project/child.json", Kind: "extends"})
+				}
+				if !reflect.DeepEqual(result.Routes, expected) {
+					t.Errorf("expected every ordered cycle edge %+v, got %+v", expected, result.Routes)
+				}
 			}
 			if !found {
 				t.Fatalf("expected %s with original include route, got %+v", test.kind, result.Diagnostics)
