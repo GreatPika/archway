@@ -12,19 +12,26 @@ import (
 const positionLimit = 100000
 
 type dependencyOccurrence struct {
-	Kind      string  `json:"kind"`
-	TypeOnly  bool    `json:"type_only"`
-	Specifier *string `json:"specifier"`
-	Spelling  string  `json:"spelling"`
-	Branch    *string `json:"branch"`
-	Start     int     `json:"start"`
-	End       int     `json:"end"`
-	Line      int     `json:"line"`
-	Character int     `json:"character"`
-	Reference string  `json:"reference,omitempty"`
-	Candidate bool    `json:"candidate"`
-	Gap       string  `json:"gap,omitempty"`
-	operand   *ast.Node
+	Kind         string   `json:"kind"`
+	TypeOnly     bool     `json:"type_only"`
+	Specifier    *string  `json:"specifier"`
+	Spelling     string   `json:"spelling"`
+	Branch       *string  `json:"branch"`
+	Start        int      `json:"start"`
+	End          int      `json:"end"`
+	Line         int      `json:"line"`
+	Character    int      `json:"character"`
+	Reference    string   `json:"reference,omitempty"`
+	Candidate    bool     `json:"candidate"`
+	Gap          string   `json:"gap,omitempty"`
+	Mode         string   `json:"mode,omitempty"`
+	Target       string   `json:"target,omitempty"`
+	OriginalPath string   `json:"original_path,omitempty"`
+	Aliases      []string `json:"aliases,omitempty"`
+	Binding      string   `json:"binding,omitempty"`
+	operand      *ast.Node
+	container    *ast.Node
+	reference    *ast.FileReference
 }
 
 type syntaxGap struct {
@@ -59,7 +66,7 @@ func enumerateOccurrences(source *ast.SourceFile, positions *int) (sourceOccurre
 	} {
 		for _, reference := range group.references {
 			value := reference.FileName
-			collector.add(dependencyOccurrence{Kind: "reference", TypeOnly: group.kind != "path", Specifier: &value, Reference: group.kind}, reference.Pos()-1, reference.End()+1)
+			collector.add(dependencyOccurrence{Kind: "reference", TypeOnly: group.kind != "path", Specifier: &value, Reference: group.kind, reference: reference}, reference.Pos()-1, reference.End()+1)
 			if collector.err != nil {
 				return result, collector.err
 			}
@@ -106,6 +113,7 @@ func (c *occurrenceCollector) add(site dependencyOccurrence, start, end int) {
 
 func (c *occurrenceCollector) operand(site dependencyOccurrence, operand, container *ast.Node) {
 	site.operand = operand
+	site.container = container
 	if operand == nil {
 		site.Gap = "missing_operand"
 		c.add(site, scanner.GetTokenPosOfNode(container, c.source, false), container.End())

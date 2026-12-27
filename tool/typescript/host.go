@@ -230,7 +230,7 @@ type parseHost struct{ fs vfs.FS }
 func (h parseHost) FS() vfs.FS                                                  { return h.fs }
 func (parseHost) IsContentMapperPackageAllowed(tspath.RootedDirectoryPath) bool { return false }
 
-func compilerProgram(s *session, configPath, sourcePath string) (any, error) {
+func compilerProgram(s *session, configPath, sourcePath string, resolve bool) (any, error) {
 	if !virtualPath(configPath) {
 		return nil, fmt.Errorf("unapproved virtual config")
 	}
@@ -272,6 +272,9 @@ func compilerProgram(s *session, configPath, sourcePath string) (any, error) {
 			}
 			program.GetBindDiagnostics(ctx, source)
 			result, err := enumerateOccurrences(source, &s.positions)
+			if err == nil && resolve {
+				result, err = resolveOccurrences(ctx, program, host, source, result)
+			}
 			result.Refusals = v.refusals
 			if v.err != nil {
 				return nil, v.err
