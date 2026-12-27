@@ -164,12 +164,12 @@ func exchange(input io.Reader, output io.Writer) error {
 	if operation.Operation == "config" {
 		result, err = compilerConfig(&s, operation.Config)
 	} else if operation.Operation == "program" {
-		result, err = compilerProgram(&s, operation.Config, "")
-	} else if operation.Operation == "occurrences" {
+		result, err = compilerProgram(&s, operation.Config, "", false)
+	} else if operation.Operation == "occurrences" || operation.Operation == "resolution" {
 		if s.identity.Phase != "acquisition" || s.identity.Context == nil || s.identity.Source == nil || *s.identity.Source != operation.Name || !virtualPath(operation.Name) {
 			return fmt.Errorf("invalid occurrence request identity")
 		}
-		result, err = compilerProgram(&s, operation.Config, operation.Name)
+		result, err = compilerProgram(&s, operation.Config, operation.Name, operation.Operation == "resolution")
 	} else {
 		result, err = compilerResult(operation.Operation, operation.Name)
 	}
