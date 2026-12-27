@@ -24,7 +24,11 @@ class TypeScriptManifestInputs {
   var _inputBytes = 0;
   TypeScriptManifestInputs(this.root, this.project, this.cancelled);
 
-  Future<String?> directory(String path) async {
+  Future<String?> directory(String path) => _canonical(path, 'directory');
+
+  Future<String?> file(String path) => _canonical(path, 'file');
+
+  Future<String?> _canonical(String path, String kind) async {
     if (cancelled()) return null;
     final access = await observeAccess(
       p.joinAll([root, ...path.split('/')]),
@@ -34,8 +38,7 @@ class TypeScriptManifestInputs {
       (fileBytes: 8 * 1024 * 1024, responseBytes: 16 * 1024 * 1024),
     );
     observations.add(access.observation);
-    return access.response['status'] == 'ok' &&
-            access.observation.kind == 'directory'
+    return access.response['status'] == 'ok' && access.observation.kind == kind
         ? access.observation.canonical
         : null;
   }

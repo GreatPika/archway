@@ -157,11 +157,12 @@ external_dependencies:
         package:path: {specifiers: {allow: [package:path/path.dart]}}
         package:unorm_dart: {specifiers: {allow: [package:unorm_dart/unorm_dart.dart]}}
     typescript_adapter:
-      allow: [dart:async, dart:convert, dart:io, dart:typed_data, package:crypto, package:path, package:yaml]
+      allow: [dart:async, dart:convert, dart:io, dart:typed_data, package:crypto, package:path, package:yaml, package:pub_semver]
       entrypoints:
         package:crypto: {specifiers: {allow: [package:crypto/crypto.dart]}}
         package:path: {specifiers: {allow: [package:path/path.dart]}}
         package:yaml: {specifiers: {allow: [package:yaml/yaml.dart]}}
+        package:pub_semver: {specifiers: {allow: [package:pub_semver/pub_semver.dart]}}
     dart_adapter:
       allow: [dart:async, dart:convert, dart:io, dart:typed_data, package:analyzer, package:crypto, package:package_config, package:path, package:pub_semver, package:unorm_dart, package:yaml]
       entrypoints:
@@ -337,6 +338,7 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:path}]
     except_from:
+      - {path: lib/src/adapters/typescript/npm_instances.dart}
       - {path: lib/src/adapters/typescript/manifest_inputs.dart}
       - {path: lib/src/adapters/typescript/manifests.dart}
       - {path: lib/src/adapters/typescript/workspace_manifest.dart}
@@ -368,6 +370,7 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:pub_semver}]
     except_from:
+      - {path: lib/src/adapters/typescript/npm_constraints.dart}
       - {path: lib/src/adapters/dart/compatibility.dart}
       - {path: lib/src/adapters/dart/packages.dart}
   use-unorm_dart:
