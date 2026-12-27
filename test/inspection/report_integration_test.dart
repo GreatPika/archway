@@ -1,3 +1,11 @@
+// Real Dart and TypeScript suppliers share the same Assessment/report boundary.
+// ignore_for_file: number-of-imports
+
+import 'package:archway/src/adapters/typescript/compiler_build.dart';
+import 'package:archway/src/adapters/typescript/typescript_adapter.dart';
+
+import '../support/typescript/manifest_fixture.dart';
+
 import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/adapters/dart/dart_adapter.dart';
 
@@ -15,6 +23,75 @@ import '../support/json_values.dart';
 // compiler membership, and target boundary decisions.
 // ignore: halstead-volume, source-lines-of-code, maintainability-index
 void main() {
+  test('TypeScript demanded declarations survive an unavailable compiler in the real report', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'archway-ts-report-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    addTearDown(() => temporary.delete(recursive: true));
+    final fixture = TypeScriptManifestFixture(root);
+    await fixture.workspace('pnpm');
+    await fixture.write('packages/app/package.json', {
+      'name': 'app',
+      'optionalDependencies': {'forbidden': '^1'},
+    });
+    await fixture.write('architecture.yaml', {
+      'version': 4,
+      'projects': [
+        {
+          'id': 'app',
+          'adapter': 'typescript',
+          'package_roots': ['packages/app/'],
+          'tsconfig': 'tsconfig.json',
+        },
+      ],
+      'scope': ['packages/app/'],
+      'exclude': <String>[],
+      'nodes': [
+        {
+          'id': 'app',
+          'responsibility': 'App',
+          'owns': ['packages/app/'],
+          'allows': <String>[],
+          'public': <String>[],
+        },
+      ],
+      'subsystems': <Object?>[],
+      'external_dependencies': {
+        'packages': [
+          {
+            'project': 'app',
+            'root': 'packages/app/',
+            'optional_dependencies': {
+              'deny': ['forbidden'],
+              'required': ['missing'],
+            },
+          },
+        ],
+      },
+    });
+    final report = await Inspection(
+      bindings: InspectionBindings([
+        typescriptAdapterBinding(
+          const CompilerBuild.development(
+            '/missing/archway-ts-helper',
+            'missing',
+            'darwin-arm64',
+          ),
+        ),
+      ]),
+    ).check(RepositorySelection(root.path));
+    expect(report.diagnostics, isEmpty);
+    expect(
+      jsonObjects(report.payload['violations']).map((v) => v['code']).toSet(),
+      {'PACKAGE_DEPENDENCY_NOT_ALLOWED', 'PACKAGE_DEPENDENCY_REQUIRED_MISSING'},
+    );
+    expect(report.status, 'incomplete');
+    final paths = jsonObjects(
+      jsonObject(report.payload['input_identity'])['inputs'],
+    ).map((i) => jsonObject(i['location'])['path']);
+    expect(paths, contains('packages/app/package.json'));
+  });
   test('invalid policy stops inspection before compiler discovery', () async {
     final root = await Directory.systemTemp.createTemp('archway-inspection-');
     addTearDown(() => root.delete(recursive: true));

@@ -1,3 +1,14 @@
+// Real Dart and TypeScript suppliers share the same Assessment/report boundary.
+// ignore_for_file: number-of-imports
+
+import 'dart:io';
+
+import 'package:archway/src/adapters/typescript/compiler_build.dart';
+import 'package:archway/src/adapters/typescript/typescript_adapter.dart';
+import 'package:archway/src/runtime/runtime_process.dart';
+
+import '../support/typescript/manifest_fixture.dart';
+
 import 'package:archway/src/adapters/dart/project_format.dart';
 import 'package:archway/src/core/assessment/assessment.dart';
 import 'package:archway/src/core/assessment/project_evidence.dart';
@@ -9,6 +20,7 @@ import 'package:test/test.dart';
 // manifest cases share the same policy and expected coverage.
 // ignore: cyclomatic-complexity, halstead-volume, source-lines-of-code, maintainability-index
 void main() {
+  _typescriptDeclarations();
   test('manifest role refusals distinguish physical facets and preserve positive evidence', () {
     final project = PlanProject('a', dartProjectFormat, ['./'], 0);
     for (final (root, physical, reason) in <(String, String?, String?)>[
@@ -510,4 +522,114 @@ void main() {
       );
     }
   });
+}
+
+// The two prepared manager cases keep all four independent section oracles
+// beside their input mutation and the actual supplier-to-Assessment handoff.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
+void _typescriptDeclarations() {
+  for (final manager in ['npm', 'pnpm']) {
+    test(
+      '$manager declaration-only assessment judges each section despite irrelevant lock failure',
+      () async {
+        final temporary = await Directory.systemTemp.createTemp(
+          'archway-ts-role-',
+        );
+        final root = Directory(await temporary.resolveSymbolicLinks());
+        addTearDown(() => temporary.delete(recursive: true));
+        final fixture = TypeScriptManifestFixture(root);
+        await fixture.workspace(
+          manager,
+          manifest: {
+            if (manager == 'npm') 'overrides': {'required': '^1'},
+            if (manager == 'pnpm')
+              'pnpm': {
+                'overrides': {'required': '^1'},
+              },
+          },
+        );
+        await fixture.write('packages/app/package.json', {
+          'name': 'app',
+          for (final section in [
+            'dependencies',
+            'devDependencies',
+            'peerDependencies',
+            'optionalDependencies',
+          ])
+            section: {'forbidden': '^1', 'unused': '^1', 'present': '^1'},
+        });
+        final request = fixture.request();
+        final sections = [
+          'dependencies',
+          'dev_dependencies',
+          'peer_dependencies',
+          'optional_dependencies',
+        ];
+        final plan = Plan.validated(
+          PlanVocabulary({'app': request.project}),
+          ['packages/app/'],
+          [],
+          [
+            PlanNode('app', 'App', ['packages/app/'], [], [], [], 0),
+          ],
+          packageBindings: {
+            'app': {
+              'packages/app/': PackageDependencyBinding(
+                'packages/app/',
+                '/binding',
+                {
+                  for (final section in sections)
+                    section: DependencyDeclarationRules(
+                      pointer: '/binding/$section',
+                      allow: ['present', 'required'],
+                      deny: ['forbidden'],
+                      required: ['required'],
+                    ),
+                },
+                owner: 'app',
+                requiresRole: true,
+              ),
+            },
+          },
+        );
+        Future<List<Map<String, Object?>>> assess() async {
+          final adapter = typescriptAdapterBinding(
+            const CompilerBuild.development(
+              '/missing/archway-ts-helper',
+              'missing',
+              'darwin-arm64',
+            ),
+          ).open(RuntimeProcesses(null, null), root.path);
+          final session = await adapter.admit(request);
+          await session.retire();
+          final evidence = {'app': session.evidence};
+          final assessment = assignEvidence(plan, [], evidence);
+          assessment.projectEvidence(plan, evidence, {});
+          return assessment.violations;
+        }
+
+        final expected = {
+          for (final section in sections) ...{
+            'PACKAGE_DEPENDENCY_NOT_ALLOWED:/binding/$section/deny/0',
+            'PACKAGE_DEPENDENCY_NOT_ALLOWED:/binding/$section/allow',
+            'PACKAGE_DEPENDENCY_REQUIRED_MISSING:/binding/$section/required/0',
+          },
+        };
+        final before = await assess();
+        expect(
+          before.map((v) => '${v['code']}:${v['rule_pointer']}').toSet(),
+          expected,
+        );
+        expect(
+          before.every((v) => v['path'] == 'packages/app/package.json'),
+          true,
+        );
+        await File(
+          '${root.path}/${manager == 'npm' ? 'package-lock.json' : 'pnpm-lock.yaml'}',
+        ).delete();
+        final after = await assess();
+        expect(after, before);
+      },
+    );
+  }
 }

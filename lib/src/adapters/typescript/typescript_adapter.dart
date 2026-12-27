@@ -1,3 +1,6 @@
+// The supplier joins compiler admission, manifest evidence and session lifetime.
+// ignore_for_file: number-of-imports
+
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -10,6 +13,7 @@ import 'compiler_channel.dart';
 import 'compiler_host.dart';
 import 'compiler_identity.dart';
 import 'project_format.dart';
+import 'manifests.dart';
 
 /// Trusted private composition; opening performs no native work.
 InspectionAdapterBinding typescriptAdapterBinding(CompilerBuild build) =>
@@ -31,13 +35,18 @@ InspectionAdapterBinding typescriptAdapterBinding(CompilerBuild build) =>
 
 // The retained baseline, host journal and two terminal failure brackets belong
 // to one project lifetime; the returned operations capture that same state.
-// ignore: halstead-volume, source-lines-of-code
+// ignore: halstead-volume, source-lines-of-code, maintainability-index
 Future<ProjectSession> _admit(
   CompilerChannel channel,
   String invocation,
   ProjectRequest request,
 ) async {
+  final manifests = await readTypeScriptManifests(
+    request,
+    () => channel.processes.cancelled,
+  );
   final host = CompilerHost(request.selection.root, request.project.id);
+  host.observations.addAll(manifests.observations);
   final errors = <Map<String, Object?>>[];
   final contexts = <ContextAdmission>[];
   String? expansionDigest;
@@ -71,7 +80,9 @@ Future<ProjectSession> _admit(
     errors,
     discoveryComplete: complete,
     runtimeVersion: version,
+    declarations: manifests.index,
   );
+  evidence.unknowns.addAll(manifests.issues);
   var acquired = false;
   return ProjectSession(
     evidence,

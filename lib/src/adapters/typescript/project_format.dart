@@ -1,6 +1,15 @@
 import '../../core/plan/project_format.dart';
 import 'use_catalogs.g.dart';
 
+/// Policy section to native package.json property; enforcing roles derive here.
+const typescriptDeclarationSections = {
+  'dependencies': 'dependencies',
+  'dev_dependencies': 'devDependencies',
+  'peer_dependencies': 'peerDependencies',
+  'optional_dependencies': 'optionalDependencies',
+  'overrides': 'overrides',
+};
+
 /// Detached policy vocabulary; this descriptor acquires no compiler or project.
 final typescriptProjectFormat = ProjectFormat(
   adapterId: 'typescript',
@@ -10,11 +19,8 @@ final typescriptProjectFormat = ProjectFormat(
   configField: 'tsconfig',
   allowsMultipleContextsPerSource: true,
   declarationSections: {
-    'dependencies': true,
-    'dev_dependencies': true,
-    'peer_dependencies': true,
-    'optional_dependencies': true,
-    'overrides': false,
+    for (final section in typescriptDeclarationSections.keys)
+      section: section != 'overrides',
   },
   nativeNames: NativeNameAlphabet(
     allowsScopes: true,
