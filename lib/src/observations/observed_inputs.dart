@@ -15,7 +15,7 @@ import 'physical_paths.dart';
 // projection for content and private kind refusals; no second evidence index.
 // Conflict qualification, sparse change detail and independent replay share the
 // same original ledger; splitting them would introduce a second synchronization owner.
-// ignore: response-for-class, number-of-methods, weighted-methods-per-class, coupling-between-object-classes
+// ignore: response-for-class, number-of-methods, weighted-methods-per-class
 class ObservedInputs {
   final String root;
   // add is the sole writer: retain every original row in insertion order for

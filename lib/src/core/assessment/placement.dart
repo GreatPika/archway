@@ -1010,7 +1010,7 @@ class _PlacementAffixes {
 // The admitted grammar and the same transient dispatch jointly bound each
 // original declaration; neither is a separate native evidence source.
 // One transient index owns the grammar and correlated original declaration possibilities; it is not native evidence.
-// ignore: coupling-between-object-classes, weighted-methods-per-class
+// ignore: coupling-between-object-classes
 class PendingFilePlacementIndex {
   final ProjectFormat format;
   NativeNameAlphabet get alphabet => format.nativeNames;

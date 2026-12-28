@@ -1,5 +1,4 @@
 // Real peer transfer must preserve UTF-16 positions and terminal accounting.
-// ignore_for_file: number-of-external-imports
 import 'dart:convert';
 import 'dart:io';
 

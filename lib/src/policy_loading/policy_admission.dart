@@ -686,7 +686,6 @@ Map<String, DependencyUseRules> _externalRules(Map<Object?, Object?> policy) {
 
 // Compose one primary immutable module generation, retaining both original roles
 // without a second synchronized index or permission logic in the loader.
-// ignore: halstead-volume
 DependencyUseRules _moduleRules(String module, Map<Object?, Object?> rule) {
   final escaped = escapePointerKey(module);
   final pointer = '/external_dependencies/modules/$escaped';

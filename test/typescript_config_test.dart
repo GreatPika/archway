@@ -1,5 +1,4 @@
 // This integration checks the real compiler's detached configuration evidence.
-// ignore_for_file: number-of-external-imports
 import 'dart:convert';
 import 'dart:io';
 
