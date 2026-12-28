@@ -550,14 +550,62 @@ void main() {
         'pnpm-workspace.yaml',
         'packages: ["**/packages/*", "!packages/ignored"]\n',
       );
-      await fixture.write('packages/app/package.json', {'name': 'app'});
-      final result = await fixture.read();
+      await fixture.write('pnpm-lock.yaml', {
+        'lockfileVersion': '9.0',
+        'importers': {
+          '.': <String, Object?>{},
+          'packages/app': {
+            'dependencies': {
+              'kept': {'specifier': '^1', 'version': '1.0.0'},
+            },
+          },
+          'packages/ignored': {
+            'dependencies': {
+              'independent': {'specifier': '^2', 'version': '2.0.0'},
+            },
+          },
+        },
+      });
+      await fixture.write('packages/app/package.json', {
+        'name': 'app',
+        'version': '1.0.0',
+        'dependencies': {'kept': '^1'},
+      });
+      await fixture.write('packages/ignored/package.json', {
+        'name': 'ignored',
+        'version': '1.0.0',
+        'dependencies': {'independent': '^2'},
+      });
+      final selected = await fixture.read();
+      final app = selected.index['packages/app/']! as TypeScriptManifestRoot;
       expect(
-        (result.index['packages/app/']! as TypeScriptManifestRoot)
-            .workspace
-            ?.manager,
-        'pnpm',
+        [app.workspace?.manager, app.workspace?.root, app.workspace?.importer],
+        ['pnpm', './', 'packages/app'],
       );
+      expect(app.collections['dependencies']!.names.keys, ['kept']);
+      expect(selected.issues, isEmpty);
+      final excluded = await fixture.read(packageRoot: 'packages/ignored/');
+      final ignored =
+          excluded.index['packages/ignored/']! as TypeScriptManifestRoot;
+      expect(ignored.mainFact?.qualifiedName, 'ignored');
+      expect(ignored.collections['dependencies']!.names.keys, ['independent']);
+      expect(ignored.workspace, isNull);
+      expect(excluded.issues.map((issue) => [issue['code'], issue['path']]), [
+        ['TYPESCRIPT_WORKSPACE_UNPROVED', 'packages/ignored/package.json'],
+      ]);
+      // The same manifest/importer must be eligible when only the exclusion is removed.
+      await fixture.write(
+        'pnpm-workspace.yaml',
+        'packages: ["**/packages/*"]\n',
+      );
+      final included = await fixture.read(packageRoot: 'packages/ignored/');
+      expect(
+        (included.index['packages/ignored/']! as TypeScriptManifestRoot)
+            .workspace
+            ?.importer,
+        'packages/ignored',
+      );
+      expect(included.issues, isEmpty);
     },
   );
 
