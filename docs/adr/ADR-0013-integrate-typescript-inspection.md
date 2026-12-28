@@ -57,7 +57,7 @@ obligation remains binding.
 ## Current owners and enforcement
 
 [Native build checks](../../tool/typescript/build.py) establish private compiler
-delivery. The [accepted contract](../planning/plans/2026-12-26-typescript-adapter-and-distribution.md)
+delivery. The [accepted contract](../history/plans/2026-12-26-typescript-adapter-and-distribution.md)
 owns integration and release evidence. Public CLI composition captures Dart and
 TypeScript together under policy 5 and result 7; the paired distribution supplies
 the trusted compiler while Git retains Dart and policy-only support.

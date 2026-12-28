@@ -197,7 +197,7 @@ Work Budget And Cost Displacement: Apply D-004 per child including launch, 60 se
 
 ## Execution Units
 
-### [ ] Unit 1: Build the pinned private compiler
+### [x] Unit 1: Build the pinned private compiler
 
 Owner: Release engineering
 Boundary: Authenticated build and native dependency boundary. Estimate ~975 substantive lines (+600 / −25 code and guidance, 350 proof churn). Toolchain metadata and compiled artifacts excluded.
@@ -213,7 +213,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 2: Supervise duplex child execution
+### [x] Unit 2: Supervise duplex child execution
 
 Owner: Runtime
 Boundary: Shared child lifetime and stream budgets. Estimate ~1095 substantive lines (+485 / −145 code and guidance, 465 proof churn).
@@ -231,7 +231,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 1 — produces: private process protocol and successor authorization; consumed as: real peer for streaming exchange under the new boundary
 
-### [ ] Unit 3: Authenticate and bind the compiler channel
+### [x] Unit 3: Authenticate and bind the compiler channel
 
 Owner: TypeScript binding
 Boundary: Private launcher and closed session protocol. Estimate ~1070 substantive lines (+610 / −15 code and guidance, 445 proof churn).
@@ -251,7 +251,7 @@ Depends On:
 - Unit 1 — produces: target-specific helper with embedded resources and build identity; consumed as: trusted launch candidate and peer
 - Unit 2 — produces: duplex process lifetime; consumed as: framed channel with bounded cleanup
 
-### [ ] Unit 4: Mediate compiler filesystem access
+### [x] Unit 4: Mediate compiler filesystem access
 
 Owner: Observations and the TS host boundary
 Boundary: Read-only project observations and comparison lifetime. Estimate ~1180 substantive lines (+695 / −30 code and guidance, 455 proof churn).
@@ -269,7 +269,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 3 — produces: authenticated sequenced exchange; consumed as: single outstanding filesystem request and reply
 
-### [ ] Unit 5: Expand native configuration membership
+### [x] Unit 5: Expand native configuration membership
 
 Owner: Go compiler integration
 Boundary: Effective contexts and native positive membership. Estimate ~955 substantive lines (+525 / −10 code and guidance, 420 proof churn).
@@ -285,7 +285,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 4 — produces: virtual compiler hosts; consumed as: config discovery and source lookups
 
-### [ ] Unit 6: Enumerate ordered dependency occurrences
+### [x] Unit 6: Enumerate ordered dependency occurrences
 
 Owner: Go compiler integration
 Boundary: Syntax, source coordinates and module status. Estimate ~955 substantive lines (+535 / −5 code and guidance, 415 proof churn).
@@ -301,7 +301,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 5 — produces: config-bound native files and options; consumed as: source and context for occurrence enumeration
 
-### [ ] Unit 7: Resolve occurrences in their native mode
+### [x] Unit 7: Resolve occurrences in their native mode
 
 Owner: Go compiler integration
 Boundary: Binding and target evidence. Estimate ~1055 substantive lines (+565 / −35 code and guidance, 455 proof churn).
@@ -317,7 +317,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 6 — produces: ordered native occurrence inventory; consumed as: sites for binding and resolution
 
-### [ ] Unit 8: Admit detached TypeScript vocabulary
+### [x] Unit 8: Admit detached TypeScript vocabulary
 
 Owner: Plan and the TS format supplier
 Boundary: Private format and selector semantics. Estimate ~1190 substantive lines (+660 / −105 code and guidance, 425 proof churn). Generated catalog data excluded.
@@ -335,7 +335,7 @@ Depends On:
 - Unit 1 — produces: pinned standard libraries; consumed as: authority for canonical ts_lib names
 - Unit 3 — produces: owned TS binding and trusted compiler identity; consumed as: matching catalog origin and private supplier integration
 
-### [ ] Unit 9: Join project admission to the inspection lifetime
+### [x] Unit 9: Join project admission to the inspection lifetime
 
 Owner: Inspection
 Boundary: Binding, coverage and reconstruction. Estimate ~1180 substantive lines (+645 / −65 code and guidance, 470 proof churn).
@@ -355,7 +355,7 @@ Depends On:
 - Unit 5 — produces: native descriptors and member pairs; consumed as: positive inputs to independent coverage
 - Unit 8 — produces: detached format and project vocabulary; consumed as: private policy selection and request construction
 
-### [ ] Unit 10: Collect manifest declarations and workspace authority
+### [x] Unit 10: Collect manifest declarations and workspace authority
 
 Owner: TypeScript binding
 Boundary: Demanded manifests, manager selection and effective constraints. Estimate ~1055 substantive lines (+635 / −10 code and guidance, 410 proof churn).
@@ -372,7 +372,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 9 — produces: admitted project, package roots and demand; consumed as: scope and destination of declaration evidence
 
-### [ ] Unit 11: Prove installed npm instances
+### [x] Unit 11: Prove installed npm instances
 
 Owner: TypeScript binding
 Boundary: npm lock schema 3 and selected physical targets. Estimate ~990 substantive lines (+575 / −10 code and guidance, 405 proof churn).
@@ -389,7 +389,7 @@ Depends On:
 - Unit 7 — produces: mode-specific compiler target and original path; consumed as: instance to classify
 - Unit 10 — produces: workspace, declarations and constraints; consumed as: source-side authority for npm joins
 
-### [ ] Unit 12: Prove installed pnpm instances
+### [x] Unit 12: Prove installed pnpm instances
 
 Owner: TypeScript binding
 Boundary: pnpm lock schema 9 and peer-sensitive identity. Estimate ~1125 substantive lines (+665 / −10 code and guidance, 450 proof churn).
@@ -406,7 +406,7 @@ Depends On:
 - Unit 7 — produces: mode-specific compiler target and original path; consumed as: physical endpoint of pnpm proof
 - Unit 10 — produces: workspace, declarations and constraints; consumed as: source-side authority for pnpm joins
 
-### [ ] Unit 13: Publish complete mixed evidence
+### [x] Unit 13: Publish complete mixed evidence
 
 Owner: Assessment and TS binding
 Boundary: Ordered proof reduction and policy judgment. Estimate ~1205 substantive lines (+565 / −65 code and guidance, 575 proof churn).
@@ -432,7 +432,7 @@ Depends On:
 - Unit 11 — produces: npm instance proofs; consumed as: verified npm outcomes
 - Unit 12 — produces: pnpm instance proofs; consumed as: verified pnpm outcomes
 
-### [ ] Unit 14: Package and verify offline distributions
+### [x] Unit 14: Package and verify offline distributions
 
 Owner: Release engineering
 Boundary: Paired build, archive authentication and lifecycle. Estimate ~1010 substantive lines (+530 / −25 code and guidance, 455 proof churn).
@@ -451,7 +451,7 @@ Depends On:
 - Unit 3 — produces: trusted path and digest contract; consumed as: archive layout and authentication inputs
 - Unit 13 — produces: complete private mixed supplier; consumed as: known semantic control for the packaged compiler
 
-### [ ] Unit 15: Switch public contracts and all consumers together
+### [x] Unit 15: Switch public contracts and all consumers together
 
 Owner: CLI release integration
 Boundary: Single policy and result cutover. Estimate ~1465 substantive lines (+790 / −195 code and guidance, 480 proof churn). Generated schema projections, receipts, bulk version substitutions and fixture tables excluded. Review their exact transformations separately.
