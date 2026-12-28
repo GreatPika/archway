@@ -276,7 +276,7 @@ class OperationObserver:
                     out_path, err_path = trace.with_suffix('.stdout'), trace.with_suffix('.stderr')
         if any(path.stat().st_size >= MAX_TRACE for path in (trace, out_path, err_path)):
             raise ValueError("operation trace size limit exceeded")
-        out, err = out_path.read_text(), err_path.read_text()
+        out, err = out_path.read_text(encoding="utf-8"), err_path.read_text(encoding="utf-8")
         if session is not None:
             from windows_operations import decode_xml, parse_events, device_paths, normalize_paths
             xml = trace.with_suffix('.xml')

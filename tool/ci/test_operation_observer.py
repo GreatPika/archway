@@ -7,6 +7,7 @@ import ntpath
 import os
 import json
 import ctypes
+import io
 import hashlib
 import sys
 import socket
@@ -329,9 +330,19 @@ class WindowsCaptureTest(unittest.TestCase):
                         child.kill()
                     child.native_wait(timeout=30)
 
-    def test_owned_stream_preparation_exits_before_empty_stream_actor(self):
+    def test_owned_stream_preparation_preserves_strict_utf8_output(self):
         # ETW is a transport fixture here. Actual children/files prove stream
         # preparation; Windows calibration alone proves named kernel delivery.
+        # Exact non-ASCII bytes around the Windows public HTML export failure.
+        payload = b'PUBLIC LICENSE (\xe2\x80\x9cAGREEMENT\xe2\x80\x9d)'
+        expected = 'PUBLIC LICENSE (“AGREEMENT”)'
+        native_open = io.open
+        def legacy_text_open(path, mode='r', buffering=-1, encoding=None, errors=None,
+                             newline=None, closefd=True, opener=None):
+            # Emulate the Windows cp1252 text default while retaining real I/O.
+            if 'b' not in mode and encoding in (None, 'locale'):
+                encoding = 'cp1252'
+            return native_open(path, mode, buffering, encoding, errors, newline, closefd, opener)
         class Session:
             def __init__(self, path):
                 self.path = path
@@ -355,25 +366,33 @@ class WindowsCaptureTest(unittest.TestCase):
                         '</Data><Data Name="ParentId">1</Data></EventData></Event>')
             path.write_text(xml + '</Events>')
             return subprocess.CompletedProcess(command, 0, '', '')
-        with tempfile.TemporaryDirectory() as temporary, \
-                mock.patch.object(observe_operations.sys, 'platform', 'win32'), \
-                mock.patch.dict(os.environ, {'SystemRoot': temporary}), \
-                mock.patch('windows_operations.KernelSession', Session), \
-                mock.patch('windows_operations.device_paths', return_value={}), \
-                mock.patch.object(subprocess, 'Popen', launch), \
-                mock.patch.object(subprocess, 'run', convert):
-            observer = OperationObserver(Path(temporary) / 'operations', [temporary])
-            program = ('import os,sys;'
-                       'assert os.fstat(1).st_size==0 and os.fstat(2).st_size==0;'
-                       'sys.stdout.write("actor")')
-            result = observer.capture([sys.executable, '-c', program], temporary, dict(os.environ))
-            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, 'actor', ''))
-            with self.subTest(processes=True):
+        for case, stdout, stderr in (('unicode', payload, payload),
+                                     ('invalid-stdout', b'\xff', b'plain'),
+                                     ('invalid-stderr', b'plain', b'\xff')):
+            launched.clear()
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as temporary, \
+                    mock.patch.object(observe_operations.sys, 'platform', 'win32'), \
+                    mock.patch.dict(os.environ, {'SystemRoot': temporary}), \
+                    mock.patch('windows_operations.KernelSession', Session), \
+                    mock.patch('windows_operations.device_paths', return_value={}), \
+                    mock.patch.object(subprocess, 'Popen', launch), \
+                    mock.patch.object(subprocess, 'run', convert), \
+                    mock.patch.object(io, 'open', legacy_text_open):
+                observer = OperationObserver(Path(temporary) / 'operations', [temporary])
+                program = ('import os,sys;'
+                           'assert os.fstat(1).st_size==0 and os.fstat(2).st_size==0;'
+                           'sys.stdout.buffer.write(' + repr(stdout) + ');'
+                           'sys.stderr.buffer.write(' + repr(stderr) + ')')
+                if case != 'unicode':
+                    with self.assertRaises(UnicodeDecodeError):
+                        observer.capture([sys.executable, '-c', program], temporary, dict(os.environ))
+                    self.assertEqual(observer.receipts, [])
+                    continue
+                result = observer.capture([sys.executable, '-c', program], temporary, dict(os.environ))
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, expected))
                 self.assertEqual(len(launched), 2)
-            with self.subTest(receipt=True):
                 self.assertEqual(observer.receipts[-1]['observation'].get('preparation'),
                                  {'role': 'capture-stream-names', 'pid': launched[0].pid, 'exit_code': 0})
-            if len(launched) == 2:
                 for path in launched[0].args[-2:]:
                     self.assertFalse(Path(path).is_relative_to(Path(temporary)))
 
