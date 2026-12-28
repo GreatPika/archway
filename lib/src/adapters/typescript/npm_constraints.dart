@@ -59,11 +59,14 @@ Version? _parseVersion(String text) {
   }
 }
 
+enum NpmVersionMatch { satisfied, unsatisfied, unsupported }
+
 /// npm ranges use partial versions and x-ranges absent from Dart's grammar.
-/// Unsupported tags and malformed ranges remain unknown, never unrestricted.
-bool npmVersionSatisfies(String version, String constraint) {
+/// Unsupported evidence stays distinct from a proved mismatch so every consumer
+/// can retain uncertainty instead of certifying a match or a violation.
+NpmVersionMatch matchNpmVersion(String version, String constraint) {
   try {
-    if (!npmVersionIsValid(version)) return false;
+    if (!npmVersionIsValid(version)) return NpmVersionMatch.unsupported;
     final selected = Version.parse(version.split('+').first);
     // Validate every branch before accepting any match; invalid alternatives
     // cannot hide behind a successful earlier comparator or disjunction.
@@ -71,9 +74,11 @@ bool npmVersionSatisfies(String version, String constraint) {
       for (final range in constraint.split('||'))
         _range(selected, range.trim()),
     ];
-    return ranges.any((matches) => matches);
+    return ranges.any((matches) => matches)
+        ? NpmVersionMatch.satisfied
+        : NpmVersionMatch.unsatisfied;
   } on FormatException {
-    return false;
+    return NpmVersionMatch.unsupported;
   }
 }
 

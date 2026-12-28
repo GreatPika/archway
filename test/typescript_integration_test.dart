@@ -105,6 +105,134 @@ void main() {
         bindings: InspectionBindings([typescriptAdapterBinding(build)]),
       );
 
+      test('unsupported declaration ranges remain unknown beside proved mismatch and sibling controls', () async {
+        final reports = <Object?>[];
+        for (final demand in [
+          '<1.2.3-9007199254740993',
+          '<1.2.3-9007199254740991',
+          '=1.2.3-9007199254740991',
+        ]) {
+          final installed = TypeScriptNpmFixture(root);
+          await installed.prepare({'pkg': demand, 'kept': '^1'});
+          await installed.install(
+            'packages/member',
+            'pkg',
+            '1.2.3-9007199254740991',
+          );
+          await installed.install('packages/kept', 'kept', '1.0.0');
+          await Directory('${root.path}/node_modules').create(recursive: true);
+          for (final member in ['pkg', 'kept']) {
+            final destination = member == 'pkg' ? 'member' : 'kept';
+            installed.packages['node_modules/$member'] = {
+              'link': true,
+              'resolved': 'packages/$destination',
+            };
+            final link = Link('${root.path}/node_modules/$member');
+            if (!await link.exists()) {
+              await link.create('../packages/$destination');
+            }
+          }
+          await installed.saveLock();
+          await prepare(
+            {
+              'packages/app/main.ts': 'export {};',
+              'packages/member/index.d.ts': 'export {};',
+              'packages/kept/index.d.ts': 'export {};',
+              'packages/member/sub.d.ts': 'export {};',
+              'packages/kept/sub.d.ts': 'export {};',
+            },
+            extra: {
+              'projects': [
+                {
+                  'id': 'ts',
+                  'adapter': 'typescript',
+                  'package_roots': [
+                    'packages/app/',
+                    'packages/member/',
+                    'packages/kept/',
+                  ],
+                  'tsconfig': 'tsconfig.json',
+                },
+              ],
+              'scope': ['packages/'],
+              'nodes': [
+                for (final owner in ['app', 'member', 'kept'])
+                  {
+                    'id': owner,
+                    'responsibility': owner,
+                    'owns': ['packages/$owner/'],
+                    'allows': owner == 'app' ? ['member', 'kept'] : <String>[],
+                    'public': 'all',
+                  },
+              ],
+              'external_dependencies': {
+                'packages': [
+                  {
+                    'project': 'ts',
+                    'root': 'packages/app/',
+                    'owner': 'app',
+                    'dependencies': {
+                      'constraints': {
+                        for (final name in ['pkg', 'kept'])
+                          name: {
+                            'source': 'path',
+                            'roots': [
+                              {
+                                'project': 'ts',
+                                'root': name == 'pkg'
+                                    ? 'packages/member/'
+                                    : 'packages/kept/',
+                              },
+                            ],
+                            'entrypoint': 'index.d.ts',
+                          },
+                      },
+                    },
+                  },
+                  {
+                    'project': 'ts',
+                    'root': 'packages/member/',
+                    'owner': 'member',
+                  },
+                  {'project': 'ts', 'root': 'packages/kept/', 'owner': 'kept'},
+                ],
+              },
+            },
+          );
+          final report = await inspection().check(
+            RepositorySelection(root.path),
+          );
+          final violations = jsonObjects(report.payload['violations']);
+          final unknowns = jsonObjects(report.payload['unknowns']);
+          expect(
+            [
+              ...violations,
+              ...unknowns,
+            ].where((row) => (row['rule_pointer']?.toString().contains('/kept') ?? false)),
+            isEmpty,
+          );
+          reports.add([
+            report.status,
+            violations.map((row) => row['code']).toList(),
+            unknowns.map((row) => row['rule_pointer']).toList(),
+          ]);
+        }
+        expect(reports, [
+          [
+            'incomplete',
+            <String>[],
+            ['/external_dependencies/packages/0/dependencies/constraints/pkg'],
+          ],
+          [
+            'negative',
+            ['PACKAGE_DEPENDENCY_CONSTRAINT_VIOLATION'],
+            <String>[],
+          ],
+          ['ok', <String>[], <String>[]],
+        ]);
+      });
+
+
       test(
         'batch channel returns ordered cells and repeat positions in one child',
         () async {

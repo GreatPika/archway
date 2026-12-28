@@ -121,10 +121,11 @@ class TypeScriptPnpmInstances {
         return _unknown('origin');
       }
       if ((origin == 'registry' || origin == 'workspace') &&
-          !npmVersionSatisfies(
-            version,
-            packageVersionConstraint(declaration.effectiveConstraint),
-          )) {
+          matchNpmVersion(
+                version,
+                packageVersionConstraint(declaration.effectiveConstraint),
+              ) !=
+              NpmVersionMatch.satisfied) {
         return _unknown('constraint');
       }
       provenance = origin;
@@ -451,7 +452,7 @@ class TypeScriptPnpmInstances {
       if (manifest.value?['name'] != name ||
           version is! String ||
           _base(key) != '$name@$version' ||
-          !npmVersionSatisfies(version, constraint)) {
+          matchNpmVersion(version, constraint) != NpmVersionMatch.satisfied) {
         return false;
       }
     }

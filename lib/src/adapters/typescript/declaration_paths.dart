@@ -127,13 +127,13 @@ class _PathDemand {
           authority.workspace?.manager != workspace?.manager) {
         return result('unknown');
       }
-      if (version is! String ||
-          !npmVersionSatisfies(
-            version,
-            packageVersionConstraint(declaration.effective),
-          )) {
-        return result('invalid');
-      }
+      if (version is! String) return result('invalid');
+      final comparison = matchNpmVersion(
+        version,
+        packageVersionConstraint(declaration.effective),
+      );
+      if (comparison == NpmVersionMatch.unsupported) return result('unknown');
+      if (comparison == NpmVersionMatch.unsatisfied) return result('invalid');
     }
     stage = 'entrypoint';
     final entry = await inputs.inspectPath(

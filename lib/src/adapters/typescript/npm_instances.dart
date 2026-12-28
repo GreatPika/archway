@@ -106,10 +106,11 @@ class TypeScriptNpmInstances {
       final proved = await _origin(declaration, instance, workspace, row);
       if (proved == null) return _unknown('origin');
       if ((proved == 'registry' || proved == 'workspace') &&
-          !npmVersionSatisfies(
-            version,
-            packageVersionConstraint(declaration.effectiveConstraint),
-          )) {
+          matchNpmVersion(
+                version,
+                packageVersionConstraint(declaration.effectiveConstraint),
+              ) !=
+              NpmVersionMatch.satisfied) {
         return _unknown('constraint');
       }
       if (provenance != null && provenance != proved) return _unknown('origin');
