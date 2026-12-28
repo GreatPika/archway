@@ -155,6 +155,14 @@ def parse_strace(text, directory):
                 elif descriptor[1] != 'AT_FDCWD':
                     raise ValueError('unresolved syscall directory descriptor')
             entry["path"] = posixpath.normpath(str(base / path))
+        if operation in ('open', 'openat', 'openat2', 'creat', 'open_by_handle_at') and re.match(r'\d', result):
+            descriptor = re.fullmatch(r'\d+<([^>]+)>', result)
+            if descriptor is None:
+                raise ValueError('unresolved syscall file endpoint')
+            endpoint = ast.literal_eval('"' + descriptor[1] + '"').encode('latin1').decode('utf8', 'surrogateescape')
+            if not endpoint.startswith('/') or endpoint.endswith(' (deleted)'):
+                raise ValueError('unresolved syscall file endpoint')
+            entry['resolved_path'] = posixpath.normpath(endpoint)
         if "AF_INET" in arguments:
             entry["network"] = True
         if operation in ("clone", "clone3", "fork", "vfork") and result.isdigit():
@@ -317,9 +325,10 @@ class OperationObserver:
                 event['operation'].startswith('image_') and path.casefold().endswith('.exe'))
             if executable and path not in {os.path.normcase(p) for p in self.allowed_executables(command)}:
                 raise ValueError('installed command attempted an untrusted executable: ' + path)
-            if any(path == os.path.normcase(root) or path.startswith(os.path.normcase(root) + os.sep)
-                   for root in self.blocked):
-                raise ValueError("installed command accessed blocked build/archive input: " + path)
+            for endpoint in (path, os.path.normcase(event.get('resolved_path', ''))):
+                if any(endpoint == os.path.normcase(root) or endpoint.startswith(os.path.normcase(root) + os.sep)
+                       for root in self.blocked):
+                    raise ValueError("installed command accessed blocked build/archive input: " + endpoint)
         return result
 
     def allowed_executables(self, command):
@@ -450,6 +459,21 @@ def calibrate(output):
                     assert 'network' in str(error), error
                 else:
                     raise AssertionError('network operation escaped the evidence guard')
+            if sys.platform.startswith('linux'):
+                target, alias = denied.parent / 'alias-target', root / 'allowed-alias'
+                target.write_text('known alias bytes')
+                alias.symlink_to(target)
+                alias_command = [sys.executable, '-c', 'from pathlib import Path;import sys;print(Path(sys.argv[1]).read_text())', str(alias)]
+                baseline = subprocess.run(alias_command, capture_output=True, text=True, check=True)
+                assert baseline.stdout == 'known alias bytes\n' and not baseline.stderr, baseline
+                try:
+                    observer.run(alias_command, root, dict(os.environ))
+                except ValueError as error:
+                    assert 'blocked build/archive input' in str(error), error
+                else:
+                    raise AssertionError('symlink endpoint escaped the evidence guard')
+                assert any(e.get('path') == str(alias) and e.get('resolved_path') == str(target)
+                           for e in observer.receipts[-1]['observation']['events'])
             observer.save()
             return {'calibrated':True,'platform':sys.platform,'positive_control':True,
                     'descendant_control':True,'network_control':True,'denied_control':True,'missing_control':True}

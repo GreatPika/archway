@@ -42,6 +42,46 @@ class StraceTest(unittest.TestCase):
                 str(root / 'alternate')], cwd=root, capture_output=True, text=True, check=True)
             self.assertEqual(json.loads(result.stdout).get('descriptor'), 'known descriptor bytes')
 
+    def test_symlink_read_checks_the_observed_endpoint_and_requested_route(self):
+        if os.name == 'nt':
+            self.skipTest('actual symlink read requires POSIX; endpoint decoder controls remain cross-host')
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            (root / 'blocked').mkdir()
+            (root / 'allowed').mkdir()
+            secret = root / 'blocked/secret'
+            secret.write_bytes(b'known secret')
+            alias = root / 'allowed/alias'
+            alias.symlink_to(secret)
+            self.assertEqual(alias.read_bytes(), b'known secret')
+            observer = OperationObserver(root / 'evidence', [root / 'blocked'])
+            # The return annotation is the kernel endpoint recorded at open;
+            # neither the decoder nor guard may resolve today's symlink.
+            def capture(command, cwd, environment):
+                observer.receipts.append({'observation': parse_strace(trace, cwd)})
+                return subprocess.CompletedProcess(command, 0, '', '')
+            alias.unlink()
+            alias.write_bytes(b'changed after captured open')
+            with mock.patch.object(observer, 'capture', capture):
+                for requested, endpoint in ((alias, secret), (secret, alias)):
+                    trace = (f'100 openat(AT_FDCWD, "{requested}", O_RDONLY) = 3<{endpoint}>\n'
+                             '100 +++ exited with 0 +++\n')
+                    with self.subTest(requested=requested), self.assertRaisesRegex(ValueError, 'blocked'):
+                        observer.run([sys.executable], root, {})
+                trace = (f'100 openat(AT_FDCWD, "{alias}", O_RDONLY) = 3<{alias}>\n'
+                         '100 +++ exited with 0 +++\n')
+                self.assertEqual(observer.run([sys.executable], root, {}).returncode, 0)
+                trace = (f'100 openat(AT_FDCWD, "{secret}", O_RDONLY) = -1 EACCES (Permission denied)\n'
+                         '100 +++ exited with 0 +++\n')
+                with self.assertRaisesRegex(ValueError, 'blocked'):
+                    observer.run([sys.executable], root, {})
+
+    def test_successful_open_requires_a_known_absolute_endpoint(self):
+        for result in ('3', '3<relative>', '3</blocked/secret', '3</blocked/secret (deleted)>'):
+            with self.subTest(result=result), self.assertRaisesRegex(ValueError, 'endpoint'):
+                parse_strace('100 openat(AT_FDCWD, "/allowed/alias", O_RDONLY) = ' + result +
+                             '\n100 +++ exited with 0 +++\n', PurePosixPath('/prepared'))
+
     def test_unresolved_dirfd_is_incomplete_on_every_decoder_host(self):
         with self.assertRaisesRegex(ValueError, 'descriptor'):
             parse_strace('100 openat(3, "blocked/secret", O_RDONLY) = 4\n'
@@ -71,11 +111,13 @@ class StraceTest(unittest.TestCase):
                 os.close(directory)
 
     def test_decoded_dirfd_and_cwd_paths_use_their_observed_absolute_bases(self):
-        trace = ('100 openat(3<\\x2f\\x62\\x6c\\x6f\\x63\\x6b\\x65\\x64>, "secret", O_RDONLY) = 4\n'
-                 '100 openat(AT_FDCWD</actual>, "allowed", O_RDONLY) = 5\n'
+        trace = ('100 openat(3<\\x2f\\x62\\x6c\\x6f\\x63\\x6b\\x65\\x64>, "secret", O_RDONLY) = 4<\\x2f\\x62\\x6c\\x6f\\x63\\x6b\\x65\\x64\\x2f\\x73\\x65\\x63\\x72\\x65\\x74>\n'
+                 '100 openat(AT_FDCWD</actual>, "allowed", O_RDONLY) = 5</actual/allowed>\n'
                  '100 +++ exited with 0 +++\n')
         paths = [event['path'] for event in parse_strace(trace, PurePosixPath('/prepared'))['events']]
         self.assertEqual(paths, ['/blocked/secret', '/actual/allowed'])
+        self.assertEqual([event['resolved_path'] for event in parse_strace(trace, PurePosixPath('/prepared'))['events']],
+                         ['/blocked/secret', '/actual/allowed'])
 
     def test_child_file_and_network_operations_survive_normalization(self):
         trace = '\n'.join([
@@ -125,7 +167,7 @@ class StraceTest(unittest.TestCase):
         trace = '\n'.join([
             '100 chdir("/alternate") = 0',
             '100 clone(flags=SIGCHLD <unfinished ...>',
-            '101 openat(AT_FDCWD, "blocked/secret", O_RDONLY) = 3',
+            '101 openat(AT_FDCWD, "blocked/secret", O_RDONLY) = 3</alternate/blocked/secret>',
             '100 <... clone resumed>) = 101',
             '101 +++ exited with 0 +++',
             '100 +++ exited with 0 +++',
@@ -142,9 +184,9 @@ class StraceTest(unittest.TestCase):
             '100 openat(AT_FDCWD, "missing", O_RDONLY) = -1 ENOENT (missing)',
             '100 chdir("/alternate") = 0',
             '100 clone(flags=SIGCHLD) = 101',
-            '101 openat(AT_FDCWD, "blocked/secret", O_RDONLY) = 3',
+            '101 openat(AT_FDCWD, "blocked/secret", O_RDONLY) = 3</alternate/blocked/secret>',
             '101 chdir("/outside") = 0',
-            '101 openat(AT_FDCWD, "secret", O_RDONLY) = 3',
+            '101 openat(AT_FDCWD, "secret", O_RDONLY) = 3</outside/secret>',
             '101 +++ exited with 0 +++',
             '100 +++ exited with 0 +++',
         ])
@@ -153,6 +195,8 @@ class StraceTest(unittest.TestCase):
             value = parse_strace(trace, PurePosixPath('/prepared'))
         paths = {event.get('path') for event in value['events']}
         self.assertTrue({'/prepared/missing', '/alternate/blocked/secret', '/outside/secret'} <= paths)
+        self.assertEqual({event['resolved_path'] for event in value['events'] if 'resolved_path' in event},
+                         {'/alternate/blocked/secret', '/outside/secret'})
 
 
 class ExecutableIdentityTest(unittest.TestCase):
