@@ -48,11 +48,19 @@ type configExpansion struct {
 	Refusals    []map[string]string `json:"refusals"`
 }
 
+// Canonical memberships identify issued cells; the compiler still needs each
+// original root spelling to preserve relative resolution and native binding.
+// Retain their association during the existing membership walk, without I/O.
+type parsedConfig struct {
+	options *tsoptions.ParsedCommandLine
+	roots   map[string][]tspath.RootedFilePath
+}
+
 func expandConfigs(filesystem vfs.FS, configPath string) (configExpansion, error) {
 	return discoverConfigs(filesystem, configPath, nil)
 }
 
-func discoverConfigs(filesystem vfs.FS, configPath string, parsed map[string]*tsoptions.ParsedCommandLine) (configExpansion, error) {
+func discoverConfigs(filesystem vfs.FS, configPath string, parsed map[string]*parsedConfig) (configExpansion, error) {
 	result := configExpansion{Contexts: []configDescriptor{}, Routes: []configRoute{}, Diagnostics: []configDiagnostic{}, Refusals: []map[string]string{}}
 	if !virtualPath(configPath) {
 		return result, fmt.Errorf("unapproved virtual config")
@@ -70,7 +78,7 @@ type configDiscovery struct {
 	result  *configExpansion
 	visited map[tspath.PathKey]bool
 	active  map[tspath.PathKey]bool
-	parsed  map[string]*tsoptions.ParsedCommandLine
+	parsed  map[string]*parsedConfig
 }
 
 func (d *configDiscovery) visit(name tspath.RootedFilePath, route []string) error {
@@ -95,8 +103,10 @@ func (d *configDiscovery) visit(name tspath.RootedFilePath, route []string) erro
 	if config == nil {
 		return nil
 	}
+	var reconstructed *parsedConfig
 	if d.parsed != nil {
-		d.parsed[canonical.AsString()] = config
+		reconstructed = &parsedConfig{options: config, roots: map[string][]tspath.RootedFilePath{}}
+		d.parsed[canonical.AsString()] = reconstructed
 	}
 	d.diagnostics(name.AsString(), route, config.GetConfigFileParsingDiagnostics(), trace)
 	for _, event := range trace.events {
@@ -129,7 +139,11 @@ func (d *configDiscovery) visit(name tspath.RootedFilePath, route []string) erro
 			continue
 		}
 		if strings.HasSuffix(file.AsString(), ".ts") || strings.HasSuffix(file.AsString(), ".tsx") || strings.HasSuffix(file.AsString(), ".mts") || strings.HasSuffix(file.AsString(), ".cts") {
-			descriptor.Files = append(descriptor.Files, d.fs.Realpath(file.AsPath()).AsString())
+			canonicalSource := d.fs.Realpath(file.AsPath()).AsString()
+			descriptor.Files = append(descriptor.Files, canonicalSource)
+			if reconstructed != nil {
+				reconstructed.roots[canonicalSource] = append(reconstructed.roots[canonicalSource], file)
+			}
 		}
 	}
 	slices.Sort(descriptor.Files)

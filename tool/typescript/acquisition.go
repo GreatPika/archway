@@ -7,8 +7,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/internal/ast"
 	"github.com/microsoft/TypeScript/tsc/internal/bundled"
 	"github.com/microsoft/TypeScript/tsc/internal/compiler"
-	"github.com/microsoft/TypeScript/tsc/internal/tsoptions"
-	"github.com/microsoft/TypeScript/tsc/internal/tspath"
 )
 
 // An issued cell carries only compiler identity, never a policy decision.
@@ -48,7 +46,7 @@ func compilerAcquisition(s *session, config string, cells []acquisitionCell) (an
 	}
 	// Reuse the exact reconstructed options when creating each program. A
 	// second parse after the approval barrier could select changed options.
-	parsedContexts := map[string]*tsoptions.ParsedCommandLine{}
+	parsedContexts := map[string]*parsedConfig{}
 	expansion, err := discoverConfigs(v, config, parsedContexts)
 	if err != nil {
 		return nil, err
@@ -91,14 +89,14 @@ func compilerAcquisition(s *session, config string, cells []acquisitionCell) (an
 			return nil, fmt.Errorf("missing reconstructed configuration")
 		}
 		host := compiler.NewCompilerHost(filesystem, bundled.LibPath(), nil, nil, nil)
-		program, err := compiler.NewProgram(ctx, compiler.ProgramOptions{Config: parsed, Host: host})
+		program, err := compiler.NewProgram(ctx, compiler.ProgramOptions{Config: parsed.options, Host: host})
 		if err != nil {
 			return nil, err
 		}
 		for _, cell := range cells[first:last] {
-			source := program.GetSourceFile(tspath.RootedFilePathFromNormalized(cell.Source))
-			if source == nil {
-				return nil, fmt.Errorf("source outside compiler context")
+			source, err := sourceForCell(program, parsed, cell.Source)
+			if err != nil {
+				return nil, err
 			}
 			program.GetBindDiagnostics(ctx, source)
 			occurrences, err := enumerateOccurrences(source, &s.positions)
@@ -119,6 +117,25 @@ func compilerAcquisition(s *session, config string, cells []acquisitionCell) (an
 	}
 	result.Refusals = append(result.Refusals, v.refusals...)
 	return result, nil
+}
+
+func sourceForCell(program *compiler.Program, config *parsedConfig, canonical string) (*ast.SourceFile, error) {
+	var source *ast.SourceFile
+	for _, name := range config.roots[canonical] {
+		candidate := program.GetSourceFile(name)
+		if candidate != nil {
+			// Distinct native roots can bind relative imports differently even
+			// when they share bytes. A canonical cell cannot choose one silently.
+			if source != nil && source != candidate {
+				return nil, fmt.Errorf("ambiguous compiler source roots")
+			}
+			source = candidate
+		}
+	}
+	if source == nil {
+		return nil, fmt.Errorf("source outside compiler context")
+	}
+	return source, nil
 }
 
 // Issuance may omit excluded/noncandidate files, but may not invent membership,

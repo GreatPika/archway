@@ -208,6 +208,49 @@ void main() {
         },
       );
 
+      test('symlink-only roots retain original resolution and canonical source facts', () async {
+        await prepare({
+          'src/app/main.ts':
+              '/* 😀 */ import "./dep";\nconst m = require("./dep");',
+          'src/app/dep.ts': 'export {};',
+          'src/db/value.ts': 'export {};',
+        });
+        await Directory('${root.path}/links').create();
+        await Link('${root.path}/links/main.ts').create('../src/app/main.ts');
+        await Link('${root.path}/links/dep.ts').create('../src/db/value.ts');
+        for (final (source, target) in [
+          ('src/app/main.ts', 'src/app/dep.ts'),
+          ('links/main.ts', 'src/db/value.ts'),
+        ]) {
+          await fixture.write('tsconfig.json', {
+            'compilerOptions': {'noLib': true, 'module': 'nodenext'},
+            'files': [source, 'src/app/dep.ts', 'src/db/value.ts'],
+          });
+          final report = await inspection().check(RepositorySelection(root.path));
+          expect(report.payload['analysis_complete'], true,
+              reason: '$source: ${report.payload}');
+          expect(jsonObject(report.payload['observed'])['analyzed_files'], 3);
+          final facts = jsonObjects(jsonObject(report.payload['facts'])['edges']);
+          expect(facts.map((f) => f['source']), [
+            'src/app/main.ts',
+            'src/app/main.ts',
+          ]);
+          expect(facts.map((f) => f['kind']), ['import', 'require']);
+          expect(facts.map((f) => jsonObject(f['resolution'])['path']), [
+            target,
+            target,
+          ]);
+          expect(
+            facts.map((f) => jsonObject(jsonObject(f['source_range'])['start'])),
+            [
+              {'line': 1, 'column': 17},
+              {'line': 2, 'column': 19},
+            ],
+          );
+          expect(report.status, source == 'links/main.ts' ? 'negative' : 'ok');
+        }
+      });
+
       test('builtin spelling and selected paths alias preserve their own identities', () async {
         await prepare({
           'src/app/main.ts': 'import "fs"; import "node:fs"; import "fs/promises"; import "node:test"; import "node:invented"; import "test";',

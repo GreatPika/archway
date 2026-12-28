@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart';
 import '../../core/assessment/project_evidence.dart';
 import '../../core/plan/repository_path.dart';
 import '../../inspection/inspection_adapter_binding.dart';
+import '../../observations/physical_paths.dart';
 import '../../runtime/runtime_process.dart';
 import 'compiler_channel.dart';
 import 'compiler_host.dart';
@@ -139,9 +140,18 @@ Future<ProjectSession> _admit(
           final content = response['content'];
           if (reconstructed &&
               operation['operation'] == 'read_file' &&
-              paths.contains(operation['path']) &&
               content is String) {
-            final path = operation['path']! as String;
+            // The serialized callback's fresh journal row binds these bytes to
+            // the canonical cell while retaining the compiler's original route.
+            final canonical = host.observations.last.canonical;
+            final relative = canonical == null
+                ? null
+                : repositoryRelativePath(
+                    request.selection.root,
+                    Uri.parse(canonical).toFilePath(),
+                  );
+            final path = relative == null ? null : '/project/$relative';
+            if (path == null || !paths.contains(path)) return response;
             final previous = sources[path];
             if (previous != null && previous != content) {
               throw const FormatException('TypeScript source changed.');
