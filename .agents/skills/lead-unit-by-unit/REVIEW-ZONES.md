@@ -23,6 +23,5 @@ relationships within and across zones.
   results. Unresolved checks make coverage partial even without findings.
   Give unresolved checks no disposition. Consolidate duplicate findings with all
   impacts and zone references.
-- On repeats retain current full results and dispositions. Reopen only zones
-  with missing coverage or changed code, dependencies, decisions or evidence.
+- Apply the `AGENTS.md` re-review rule per zone. Retain valid results and dispositions.
   Advisory or rejected findings alone need no rerun.

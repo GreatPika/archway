@@ -1,6 +1,6 @@
 # Design sources
 
-These original PikaSkills instructions synthesize the following primary guidance;
+These original pikaskills instructions synthesize the following primary guidance;
 they do not reproduce upstream prompts or impose language-specific mechanisms.
 
 - **Concrete bugs and evidence:** [OpenAI Codex, Review Rubric](https://github.com/openai/codex/blob/main/codex-rs/prompts/templates/review/rubric.md)
@@ -29,5 +29,5 @@ they do not reproduce upstream prompts or impose language-specific mechanisms.
   actor execution. Apply only the reviewed runtime's interleaving model.
 
 Changes/Audit routing, read-only authority, named check grouping, coverage and
-completion statuses are PikaSkills workflow choices. Existing project contracts
+completion statuses are pikaskills workflow choices. Existing project contracts
 retain authority over outcomes and permitted partial results.

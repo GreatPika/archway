@@ -1,6 +1,6 @@
 # Design sources
 
-These original PikaSkills instructions synthesize the following guidance.
+These original pikaskills instructions synthesize the following guidance.
 Upstream code, language-specific style rules and review scoring systems are not
 reproduced.
 
@@ -13,7 +13,7 @@ reproduced.
   maintenance cost. SDK-specific merge policy is not part of this skill.
 - **Useful simplification:** [Anthropic, code-simplifier agent](https://github.com/anthropics/claude-plugins-official/blob/main/plugins/code-simplifier/agents/code-simplifier.md):
   reduce redundant complexity while preserving behavior and useful abstractions.
-  PikaSkills uses read-only findings rather than autonomous refactoring.
+  pikaskills uses read-only findings rather than autonomous refactoring.
 - **Wrong abstractions:** [Sandi Metz, The Wrong Abstraction](https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction):
   shared code can accumulate incompatible variations; textual duplication alone
   does not justify an abstraction.
@@ -26,5 +26,5 @@ reproduced.
   layer; deliberately ignoring an error can be valid, for example for a cache.
 
 The Changes/Audit modes, review boundary, coverage, finding admission and
-completion statuses are PikaSkills workflow choices. Maintenance consequences
+completion statuses are pikaskills workflow choices. Maintenance consequences
 can establish a finding without an observed runtime bug.

@@ -98,7 +98,7 @@ Preserve the lookup from outcome through Matrix evidence to admission. Before
 work resumes, lint any amended contract. For each edited artifact, get `PASS`
 from a fresh `contract_reviewer` for the contract or `design_reviewer` for the
 linked design. Send the artifact path and diff for a `consistency-only` review
-against the rest of that artifact. Further edits invalidate its verdict.
+against the rest of that artifact. For later edits apply the `AGENTS.md` re-review rule.
 After approval, tell affected workers to reread the amended obligations
 before resuming. Reopen any review affected by the amendment.
 
@@ -115,7 +115,7 @@ only its part, with current `PLAN_FILE`, confirmed defect, owning boundary,
 constraints and checks. Never forward raw feedback or silently expand scope.
 
 After each repair, invalidate dependent results. During the Unit Loop, workers
-run unit review on repairs to committed units. Lead repeats steps 3–4 for each.
+handle any required unit re-review. Lead repeats steps 3–4 for each repair.
 From final review through closure, Lead labels assignments as final repairs.
 Workers verify these fixes and return them for final review only.
 
@@ -134,21 +134,24 @@ stay unchanged until final closure.
    Implement unit N from PLAN_FILE within WRITE_SCOPE. Do not commit.
    ```
 
-3. The worker coordinates unit reviewers through full coverage. Lead uses
-   the worker's report for acceptance, leaving review procedures to reviewers.
+3. The worker coordinates unit reviewers through full coverage. Lead waits
+   for the worker's handoff, leaving review procedures to reviewers.
    Compare changed paths to scope by name. Confirm all
-   reviewers finished, all zones have current full coverage, required checks
+   reviewers finished, all zones have current full coverage, checks due by review
    passed on the current diff, every finding has a disposition and no dispute
    or blocker remains. Do not repeat unit checks at intake unless repository
    rules explicitly require a separate run by Lead.
-   Any unresolved check overrides a full coverage claim. Return stale results
+   Unresolved review checks override full coverage. Return stale results
    and gaps to the same `worker`. For out-of-scope edits, pause affected
    writers. Lead may authorize that worker to remove only its own unintended
    edits after confirming authorship and preserving others' work.
    For escalated findings, apply [Review Findings](REVIEW-FINDINGS.md).
    Resolve escalations under `Fix Ownership` or `Bounded Contract Amendment`.
-4. Once step 3 passes, commit the unit under repository rules. Record its first
-   and latest commits and recompute ready units. Repeat until all are committed.
+4. Once the handoff passes step 3, Lead runs only CI due for this unit via
+   `$change-verification`. For code failures, apply `Fix Ownership` and
+   repeat steps 3–4. Once all due checks pass, accept and commit the unit
+   under repository rules. Record its first and latest commits and recompute
+   ready units. Repeat until all are committed.
 
 ## Final Review And Closure
 
@@ -172,10 +175,12 @@ Zone planning belongs to `lead_code_reviewer`. Lead assesses its report here.
    in partial reports. Apply `Fix Ownership` to blockers and commit each
    verified fix separately. Obtain missing inputs for unresolved checks.
    If still missing, report the blocker and withhold closure.
-3. Repeat only for missing reports or zones affected by changed code,
-   dependencies, decisions or evidence. Send prior zone results, dispositions,
-   fix commits and new inputs. Proceed only with current full coverage, due
-   checks passed, all findings decided and no disputes or blockers.
+3. Apply the `AGENTS.md` re-review rule to final zones. For reopened zones,
+   resume `lead_code_reviewer` with prior results, dispositions, fix commits
+   and new inputs. With full coverage, all findings decided and no disputes
+   or blockers, run checks due on `END` (including required CI)
+   via `$change-verification`. Proceed only when they pass. For code failures,
+   apply `Fix Ownership` and repeat affected steps.
 4. Mark the units complete and move the plan from `docs/planning/plans/`
    to `docs/history/plans/` under the same filename. Immediately update
    `PLAN_FILE` to its absolute history path and use it in all further assignments,

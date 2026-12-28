@@ -1,6 +1,6 @@
 # Implementation compliance under a Change Contract
 
-Use this adapter only when a PikaSkills Change Contract governs the reviewed
+Use this adapter only when a pikaskills Change Contract governs the reviewed
 implementation. The [Change Contract rules](../../change-contract/references/contract-rules.md)
 own field meanings; apply them to actual work and evidence without entering
 contract authoring or terminal contract review.

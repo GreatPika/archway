@@ -41,8 +41,8 @@ the facts established by the audit and rework only the affected boundaries.
    boundaries, dependencies, and sizes against the shared procedure. Render
    from the template, lint, and complete the semantic self-audit in
    `contract-rules.md`.
-7. Complete the fresh-review closure below. Repair only evidence-backed
-   findings; every edit returns to lint and invalidates the review verdict.
+7. Complete the fresh review closure below. Repair only evidence-backed
+   findings and rerun lint after edits.
 
 Run path-based mechanical lint from the repository root:
 
@@ -52,8 +52,10 @@ python3 .agents/skills/change-contract/scripts/contract_lint.py <contract-file>
 
 ## Fresh review closure
 
-Dispatch one fresh `contract_reviewer` agent. It must not receive an intended
-verdict, suspected defect, repair history, or prior conclusion. Use this prompt
+Retain a prior full independent `PASS` for this contract if it still holds
+under the `AGENTS.md` re-review rule. Otherwise dispatch one fresh
+`contract_reviewer` agent. It must not receive an intended verdict,
+suspected defect, repair history, or prior conclusion. Use this prompt
 only, replacing `PLAN_FILE` with the absolute active-plan path:
 
 ```text
@@ -69,8 +71,7 @@ this suffix unless that artifact is a source input. Do not add any other
 context, explanations, links, source lists, comments, or instructions to this
 prompt.
 
-Terminate after the reviewer returns `PASS`. Any later contract edit invalidates
-that verdict and requires lint plus one new fresh review.
+Stop on `PASS`.
 
 ## Review-and-repair boundary
 

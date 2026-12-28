@@ -1,6 +1,6 @@
 # Design sources
 
-These original PikaSkills instructions synthesize the following guidance;
+These original pikaskills instructions synthesize the following guidance;
 upstream prompts and project-specific style requirements are not reproduced.
 
 - **Scoped editorial review and meaning preservation:** [OpenAI Cookbook, Docs Editor](https://github.com/openai/openai-cookbook/blob/main/.codex/skills/docs-editor/SKILL.md)
@@ -19,11 +19,11 @@ upstream prompts and project-specific style requirements are not reproduced.
 - **Useful context and repeated routes:** [Google, Cross-references and linking](https://developers.google.com/style/cross-references)
   recommends relevant destinations and concise local context, and permits repeated
   links for distinct entry points. The distinction between useful repetition and
-  duplicated manual authority is a PikaSkills ownership rule.
+  duplicated manual authority is a pikaskills ownership rule.
 - **Task-dependent completeness:** [Diátaxis, How-to guides](https://diataxis.fr/how-to-guides/)
   grounds procedural content in the reader's goal and separates it from tutorials,
   explanation and reference. Its four-part organization is not mandatory.
 
 Changes/Audit routing, read-only authority, source discovery, coverage and completion
-statuses are PikaSkills workflow choices. Existing README rules remain their own
+statuses are pikaskills workflow choices. Existing README rules remain their own
 canonical source; other document rules remain owned by the target project.

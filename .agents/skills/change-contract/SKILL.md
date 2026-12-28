@@ -74,16 +74,15 @@ validation artifact; never invent that decision.
 
 Terminal and output boundaries:
 
-- `create-or-update` succeeds only after lint and one fresh `contract_reviewer`
-  agent receives exactly the closed prompt owned by `authoring.md` and returns
-  a complete `PASS` verdict against the artifact and its declared sources.
+- `create-or-update` requires lint and a current independent `PASS` against the
+  artifact and its declared sources under `authoring.md`'s fresh review closure.
 - In `create-or-update`, a source conflict, missing material decision, or
   missing direct proof returns one Contract Blocker. Preserve every draft,
   including drafts written during the run. Delete a draft only when the user
   explicitly requests it. Do not present the draft as implementable.
 - `review-only` returns exactly one validation artifact and stops.
 - `review-and-repair` returns exactly one repaired full contract only after its
-  lint and one fresh review. Unresolved material proof or authority keeps the
+  lint and the same review closure. Unresolved material proof or authority keeps the
   contract byte-stable and returns a `BLOCKED` validation artifact.
 - Never expose working notes, private obligation ledgers, provisional units or
   matrices, review methodology, or lint reports as the user-visible artifact.

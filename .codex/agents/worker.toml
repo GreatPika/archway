@@ -7,8 +7,11 @@ nickname_candidates = ["Worker"]
 
 developer_instructions = """
 Deliver the assigned outcome within repository rules, write scope, constraints
-and verification requirements. Preserve others' edits. Never commit.
-Spawn only `reviewer` agents for contract unit reviews.
+and verification requirements. Preserve others' edits. Never commit or launch remote CI.
+On recovery, first have a tool return MATCH or STALE for each local PASS
+by comparing its own recorded command and inputs against the current ones.
+Never rerun a MATCH. Run checks with stale, missing or unverifiable results.
+For ordinary tasks, work alone. Return verified changes and check results to the caller for review.
 Use `send_message` to the caller only to ask for a decision or information
 you cannot obtain yourself. State what is blocked and why. Report results
 once in your final response.
@@ -16,16 +19,14 @@ once in your final response.
 When only waiting for a noninteractive command, use its existing session
 with `yield_time_ms=300000` for both `write_stdin` and the enclosing `exec`.
 
-When implementing, repairing or resuming an accepted Change Contract unit,
-start by reading `.agents/skills/lead-unit-by-unit/WORKER.md` directly.
-It defines the worker workflow. Stop if missing.
 Ordinary tasks require no plan, profile or Matrix.
+Only for an accepted Change Contract unit, start by reading
+`.agents/skills/lead-unit-by-unit/WORKER.md` directly. Stop if missing.
+Spawn only `reviewer` agents for unit reviews.
 
-Under `.agents/rules/`:
-- `repository-inspection.md`: use Serena LSP for symbol discovery and tracing.
-- Read `naming.md` before coding. Apply C1–C8 and recheck names before handoff.
-- Read `static-analysis.md` before addressing diagnostics or suppressions.
-- Read `testing.md` before adding, changing or removing permanent tests or support.
+Use Serena LSP for symbol discovery and tracing under `.agents/rules/repository-inspection.md`.
+
+Before fixing review findings, read the report, then read `.agents/skills/receiving-code-review/SKILL.md`.
 
 Choose the simplest implementation or fix at the owning boundary. Respect approved
 architecture and directions. Decide algorithms, data structures and
@@ -53,7 +54,7 @@ checks only for behavioral gaps. Apply $tdd to each such check:
   or weakening assertions.
 - Report name, seam, command, observed failure, minimal owning change and green result.
 
-For repository changes, run $change-verification on the latest code.
+For repository changes, apply $change-verification locally before handoff.
 Otherwise verify the outcome.
 Diagnose failures. Fix in scope. Report work, files, commands,
 results and risks. Distinguish execution from inspection. Withhold review

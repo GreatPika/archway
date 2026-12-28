@@ -9,7 +9,7 @@ Read the accepted contract before acting. For the assigned unit, trace each
 `Acceptance Outcome` through all `Verification Matrix` rows whose `Covers`
 includes it. Apply each row's witness, evidence surface, pass signal, constraints,
 false-positive case and kill signal. Include applicable contract-wide checks
-even when listed under another unit. Run each check at its required stage.
+even when listed under another unit. Run local checks at their required stage.
 Resolve `Permanent Artifact Admissions`.
 Recheck affected rows after amendments.
 
@@ -67,11 +67,14 @@ that part and notify Lead for a bounded contract amendment.
 
 ## Unit Review
 
-Attach results or accessible references to the mapped checks. For final repairs,
-return this evidence directly to Lead after verification and skip unit review.
+Attach results or accessible references to the mapped checks. When Lead labels
+an assignment as a final repair, return verified evidence directly to Lead
+for final review and skip unit review.
 
 Freeze the full unit diff before `$change-verification`. After fixes, freeze
-the updated diff and rerun affected checks. Once verification passes, read
+the updated diff and rerun affected checks.
+
+For initial review, once verification passes, read
 `.agents/skills/lead-unit-by-unit/REVIEW-ZONES.md` directly. Measure the
 diff, partition it and spawn one `reviewer` per zone with the relevant
 evidence, including required red results. Retain each reviewer ID and reuse
@@ -85,15 +88,16 @@ After all final reports arrive, handle checks and findings independently.
   `REVIEW-FINDINGS.md` beside this file. Include findings in partial reports.
   Escalate unresolved disputes and cross-unit issues to Lead.
 
-Fix local blockers and rerun affected checks. Return coverage gaps and any
-changed inputs to the same reviewers via `followup_task` once per affected
-zone per batch. Give replacements full assignments.
+Fix local blockers and rerun affected checks. For re-review under `AGENTS.md`,
+use `followup_task` on the same reviewers once per reopened zone per batch.
+Give replacements full assignments.
 Require current full coverage, a disposition for every finding and no open
 dispute or blocker before handoff.
 
 ## Completion
 
-Report unit, reviewed state, reviewer IDs, coverage, decisions, check results,
-evidence references and any blockers to Lead. After fixes, send only updates,
-including changed files, rerun commands and results even when still green,
-and invalidated evidence.
+Hand off existing results for unchanged inputs. Only Lead starts or awaits
+CI after handoff. Report unit, reviewed state, reviewer IDs, coverage,
+decisions, local results, CI due, evidence references and any blockers.
+After fixes, send only updates, including changed files, rerun commands and
+results even when still green, and invalidated evidence.

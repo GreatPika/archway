@@ -35,7 +35,7 @@ contradictory inputs to the caller; continue independent checks.
    contribution guides, documentation indexes and linked writing rules. Search
    project rule and template locations for guidance on the document type.
    Establish their scope and authority, including document-type, release and
-   lifecycle rules. For README files, also read [README editing](../../rules/readme.md).
+   lifecycle rules.
    Follow relevant pointers until the governing requirements are identified;
    separate mandatory rules from examples and optional advice. Missing local
    style rules alone do not block the checks below.

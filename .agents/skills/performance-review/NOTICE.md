@@ -1,6 +1,6 @@
 # Design sources
 
-These original PikaSkills instructions synthesize the following engineering
+These original pikaskills instructions synthesize the following engineering
 guidance; they do not reproduce upstream code or prescribe its language-specific
 implementations.
 
@@ -24,6 +24,6 @@ implementations.
   performance.
 
 The review-only boundary, Changes/Audit modes, coverage, finding admission and
-completion statuses are PikaSkills workflow choices. Source-backed estimates
+completion statuses are pikaskills workflow choices. Source-backed estimates
 and measured effects remain distinct; no universal workload or improvement
 threshold is imported from the examples.

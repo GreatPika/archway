@@ -33,7 +33,9 @@ Report each violated rule once, listing every artifact instance; separate only
 independently repairable obligations.
 
 1. **Disposition and basis:** check actual disposition; correctly typed B per unresolved
-   fact/decision. Apply shared rules §3 to S/E/Coverage/R. Reject omissions, stale facts,
+   fact/decision. Apply shared rules §3 to S/E/Coverage/R. Require missing sources
+   only for specific unsupported claims or required attribution. Redundancy alone
+   is not a blocker. Reject omissions, stale facts,
    hidden mirrors, duplicate norms, self-supporting mechanisms and placeholders.
    Missing/contradictory facts -> NEEDS_RESEARCH; incompatible choices ->
    NEEDS_USER_DECISION; duplicate durable truth -> UNSAFE_SOURCE_OF_TRUTH.
