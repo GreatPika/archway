@@ -1,6 +1,6 @@
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
-final _nonportablePathCharacters = RegExp(r'[\x00-\x1f\x7f:*?"<>|\[\]{}]');
+final _nonportablePathCharacters = RegExp(r'[\x00-\x1f\x7f:*?"<>|{}]');
 final _reservedDeviceName = RegExp(
   r'^(CON|PRN|AUX|NUL|(?:COM|LPT)[1-9¹²³])(?:\.|$)',
   caseSensitive: false,

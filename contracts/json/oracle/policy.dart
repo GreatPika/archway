@@ -1,3 +1,7 @@
+import 'package:archway/src/adapters/dart/project_format.dart';
+import 'package:archway/src/adapters/typescript/project_format.dart';
+import 'package:archway/src/core/plan/project_format.dart';
+
 import '../../compatibility/lexical_reference.dart' show matches, normalize;
 import 'validation.dart' show escapePointerSegment, require;
 
@@ -189,10 +193,7 @@ void validatePolicy(Map<String, Object?> policy) {
   for (final (index, binding) in bindings.indexed) {
     final id = binding['project'] as String;
     final project = projects
-        .where(
-          (candidate) =>
-              candidate['id'] == id && candidate['adapter'] == 'dart',
-        )
+        .where((candidate) => candidate['id'] == id)
         .firstOrNull;
     require(
       project != null,
@@ -297,11 +298,10 @@ void _validatePathConstraints(
   List<Map<String, Object?>> bindings,
 ) {
   for (final binding in bindings) {
-    for (final section in [
-      'dependencies',
-      'dev_dependencies',
-      'dependency_overrides',
-    ]) {
+    for (final section in bindingFormat(
+      policy,
+      binding,
+    ).declarationSections.keys) {
       final rules = binding[section] as Map<String, Object?>? ?? const {};
       final constraints =
           rules['constraints'] as Map<String, Object?>? ?? const {};
@@ -346,7 +346,10 @@ String? manifestRole(
 ) {
   final root = normalize('${binding['root']}/');
   return binding['owner'] as String? ??
-      ownership(policy, '${root == './' ? '' : root}pubspec.yaml').$1;
+      ownership(
+        policy,
+        '${root == './' ? '' : root}${bindingFormat(policy, binding).mainManifestBasename}',
+      ).$1;
 }
 
 // Independent finite placement admission deliberately scans the small registry.
@@ -375,17 +378,28 @@ void _validatePlacements(
       final root = normalize('${binding['root']}/');
       require(
         binding['owner'] != null ||
-            ownership(policy, '${root == './' ? '' : root}pubspec.yaml').$1 !=
+            ownership(
+                  policy,
+                  '${root == './' ? '' : root}${bindingFormat(policy, binding).mainManifestBasename}',
+                ).$1 !=
                 null,
         'Unresolved placement manifest role',
       );
     }
   }
   for (final binding in bindings) {
-    for (final section in ['dependencies', 'dev_dependencies']) {
+    for (final section
+        in bindingFormat(policy, binding).declarationSections.entries
+            .where((section) => section.value)
+            .map((section) => section.key)) {
       final rules = binding[section] as Map<String, Object?>?;
       for (final name in rules?['required'] as List<Object?>? ?? const []) {
-        final allowed = declarations['package:$name'] as List<Object?>?;
+        final allowed =
+            declarations[bindingFormat(
+                  policy,
+                  binding,
+                ).packageKey(name as String)]
+                as List<Object?>?;
         require(
           allowed == null ||
               allowed.cast<Map<String, Object?>>().any(
@@ -412,7 +426,7 @@ void _validateBindingRole(
   final explicit = binding['owner'];
   final lexical = ownership(
     policy,
-    '${root == './' ? '' : root}pubspec.yaml',
+    '${root == './' ? '' : root}${bindingFormat(policy, binding).mainManifestBasename}',
   ).$1;
   require(
     explicit == null ||
@@ -425,7 +439,10 @@ void _validateBindingRole(
     explicit == null || lexical == null || explicit == lexical,
     'Contradicting manifest module owner',
   );
-  for (final section in ['dependencies', 'dev_dependencies']) {
+  for (final section
+      in bindingFormat(policy, binding).declarationSections.entries
+          .where((section) => section.value)
+          .map((section) => section.key)) {
     final rules = binding[section] as Map<String, Object?>?;
     final required = rules?['required'] as List<Object?>? ?? const [];
     require(
@@ -835,4 +852,20 @@ bool _activeNamedRule(Map<String, Object?>? rule) =>
     return ('external_not_allowed', '$pointer/allow');
   }
   return null;
+}
+
+/// Vocabulary comes from the supplier; finite decisions remain independent.
+ProjectFormat bindingFormat(
+  Map<String, Object?> policy,
+  Map<String, Object?> binding,
+) {
+  final project = (policy['projects'] as List<Object?>)
+      .cast<Map<String, Object?>>()
+      .where((project) => project['id'] == binding['project'])
+      .firstOrNull;
+  return switch (project?['adapter']) {
+    'dart' => dartProjectFormat,
+    'typescript' => typescriptProjectFormat,
+    _ => throw const FormatException('Unknown project format.'),
+  };
 }

@@ -52,11 +52,11 @@ void main() {
 
   test('compiler target spellings outside the canonical path contract stay unresolved', () async {
     final root = await dartFixture(
-      main: "import '../ignored/bad[1].dart';",
+      main: "import '../ignored/bad{1}.dart';",
       policy: dartPolicy.replaceFirst('exclude: []', 'exclude: [lib/ignored/]'),
     );
     await Directory('${root.path}/lib/ignored').create();
-    await File('${root.path}/lib/ignored/bad[1].dart')
+    await File('${root.path}/lib/ignored/bad{1}.dart')
         .writeAsString('class Thing {}');
     final report = await Inspection(
       bindings: InspectionBindings([dartAdapterBinding]),
@@ -108,7 +108,7 @@ void main() {
     await File('${root.path}/lib/core/private.dart')
         .writeAsString('part of named_bad;');
     await Directory('${root.path}/lib/ignored').create();
-    await File('${root.path}/lib/ignored/bad[1].dart')
+    await File('${root.path}/lib/ignored/bad{1}.dart')
         .writeAsString("library named_bad; part '../core/private.dart';");
     final report = await Inspection(
       bindings: InspectionBindings([dartAdapterBinding]),

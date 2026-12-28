@@ -163,7 +163,7 @@ Future<void> _verifyReference(String path) async {
   };
   await File('${root.path}/architecture.yaml').writeAsString(
     jsonEncode({
-      'version': 4,
+      'version': 5,
       'scope': ['./'],
       'exclude': <String>[],
       'subsystems': <Object?>[],

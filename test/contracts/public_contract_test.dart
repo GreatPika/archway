@@ -12,6 +12,7 @@ import '../support/json_values.dart';
 
 import '../../contracts/json/entrypoint_oracle.dart';
 import '../../contracts/json/oracle/reachability.dart';
+import '../../contracts/json/oracle/declarations.dart';
 import '../../contracts/json/validate_contract.dart';
 import '../../tool/validation/json_schema.dart';
 
@@ -29,6 +30,77 @@ void main() {
     for (final entry in schemas.entries) entry.key: ContractSchema(entry.value),
   };
   final index = readFixtureIndex(directory);
+  test('finite policy oracle accepts TypeScript manifest roles and peer declarations', () {
+    final policy = <String, Object?>{
+      'version': 5,
+      'projects': [
+        {
+          'id': 'web',
+          'adapter': 'typescript',
+          'package_roots': ['./'],
+          'tsconfig': 'tsconfig.json',
+        },
+      ],
+      'scope': ['package.json'],
+      'exclude': <String>[],
+      'subsystems': <Object?>[],
+      'nodes': [
+        {
+          'id': 'app',
+          'responsibility': 'Application manifest',
+          'owns': ['package.json'],
+          'allows': <String>[],
+          'public': 'all',
+        },
+      ],
+      'external_dependencies': {
+        'packages': [
+          {
+            'project': 'web',
+            'root': './',
+            'peer_dependencies': {
+              'required': ['@scope/2.pkg'],
+            },
+          },
+        ],
+        'declarations': {
+          'npm:@scope/2.pkg': [
+            {'project': 'web', 'root': './'},
+          ],
+        },
+      },
+    };
+    expect(validators['policy']!.errors(policy), isEmpty);
+    expect(() => validatePolicy(policy), returnsNormally);
+    final external = jsonObject(policy['external_dependencies']);
+    final binding = jsonObjects(external['packages']).single;
+    binding['peer_dependencies'] = {
+      'constraints': {
+        '@scope/2.pkg': {
+          'source': 'path',
+          'roots': [
+            {'project': 'web', 'root': './'},
+          ],
+          'entrypoint': 'entry.ts',
+        },
+      },
+    };
+    final diagnostics = declarationDiagnostics(policy, [
+      {
+        'project': 'web',
+        'root': './',
+        'section': 'peer_dependencies',
+        'file': 'package.json',
+        'name': '@scope/2.pkg',
+        'detail': {'source_form': 'other'},
+      },
+    ]);
+    expect(
+      diagnostics.violations.single[1],
+      '/external_dependencies/packages/0/peer_dependencies/constraints/@scope~12.pkg/source',
+    );
+  });
+
   test('parsed policy admits only closed local examples', () {
     final policy = _cyclePolicy();
     final row = <String, Object?>{
@@ -302,7 +374,6 @@ void main() {
         '/**',
         'a/*/',
         'a/?.unit',
-        'a/[ab].unit',
         'a/{b,c}.unit',
         'a/CON.*',
         'a/*.',
@@ -427,20 +498,20 @@ void main() {
     );
   });
   test(
-    'JSON v6 requires exact query and export shapes and rejects old versions',
+    'JSON v7 requires exact query and export shapes and rejects old versions',
     () async {
       final root = await Directory.systemTemp.createTemp(
         'archway-wire-version-',
       );
       addTearDown(() => root.delete(recursive: true));
       await File('${root.path}/architecture.yaml').writeAsString(
-        'version: 4\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nsubsystems: []\nnodes: []\n',
+        'version: 5\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nsubsystems: []\nnodes: []\n',
       );
       expect(
         jsonObject(
           jsonObject(schemas['policy']!['properties'])['version'],
         )['const'],
-        4,
+        5,
       );
       for (final args in [
         ['validate'],
@@ -460,7 +531,7 @@ void main() {
         expect(exporting ? out.toString() : err.toString(), '');
         final validator =
             validators[exporting ? 'export-diagnostics' : 'public-result']!;
-        expect(frame['schema_version'], 6);
+        expect(frame['schema_version'], 7);
         expect(validator.errors(frame), isEmpty, reason: '$args');
         expect(
           validator.errors({...frame, 'schema_version': 3}),
@@ -1066,7 +1137,7 @@ void main() {
         () => verifyLinked(correct, policy, expectedCycleEdges: edges),
         returnsNormally,
       );
-      // JSON v6 integer-valued decimals retain the same independently authored
+      // JSON v7 integer-valued decimals retain the same independently authored
       // witness, including numeric representative ranking over parallel facts.
       for (final keepParallel in [true, false]) {
         final decimals = jsonObjects(jsonDecode(jsonEncode(_cycleEdges())));
@@ -1174,7 +1245,7 @@ void main() {
         }
         jsonObject(payload['observed'])['edges'] = reported.length;
         // A duplicate fact has its own uniqueness gate; every other corruption
-        // remains a valid standalone JSON v6 report and reaches linked comparison.
+        // remains a valid standalone JSON v7 report and reaches linked comparison.
         expect(validators['public-result']!.errors(value), isEmpty);
         if (change != 'duplicate') {
           expect(() => invariants(value), returnsNormally);
@@ -1198,7 +1269,7 @@ void main() {
       );
     },
   );
-  test('JSON v6 linked allows provenance follows original policy order', () {
+  test('JSON v7 linked allows provenance follows original policy order', () {
     final policy = jsonObject(
       jsonDecode(
         File('${directory.path}/fixtures/policy-entrypoints.json')
@@ -1224,11 +1295,11 @@ void main() {
         payload['from_id'] = 'pricing';
         payload['to_id'] = 'app';
       }
-      value['schema_version'] = 6;
+      value['schema_version'] = 7;
       payload['rule_pointer'] = pointer;
       expect(validators['public-result']!.errors(value), isEmpty);
       expect(() => verifyLinked(value, policy), returnsNormally);
-      value['schema_version'] = 6.0;
+      value['schema_version'] = 7.0;
       expect(validators['public-result']!.errors(value), isEmpty);
       expect(() => verifyLinked(value, policy), returnsNormally);
       payload['rule_pointer'] = '/nodes/1/allows';
@@ -1937,7 +2008,7 @@ void _backingPolicyControls(Map<String, ContractSchema> validators) {
 Map<String, Object?> _backingPolicy({
   List<String> public = const ['src/a.dart'],
 }) => {
-  'version': 4,
+  'version': 5,
   'subsystems': <Object?>[],
   'projects': [
     {
@@ -2029,7 +2100,7 @@ const _absolutePathCase = {
 };
 
 Map<String, Object?> _cyclePolicy() => {
-  'version': 4,
+  'version': 5,
   'subsystems': <Object?>[],
   'projects': [
     {
@@ -2102,7 +2173,7 @@ List<Map<String, Object?>> _cycleEdges() {
   ];
 }
 
-// Keep the literal expected messages beside the complete authored JSON v6 frame.
+// Keep the literal expected messages beside the complete authored JSON v7 frame.
 // Generating expected messages would remove their independent proof value.
 // ignore: source-lines-of-code, halstead-volume
 Map<String, Object?> _cycleReport(

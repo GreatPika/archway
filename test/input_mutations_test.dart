@@ -265,7 +265,7 @@ forbidden_reachability:
       await Link('${root.path}/alias')
           .create(Platform.isWindows ? actual : p.join(actual, 'child'));
       const policy =
-          'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n';
+          'version: 5\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n';
       final baseline = File(p.join(actual, 'architecture.yaml'))
         ..writeAsStringSync(policy);
       File('${root.path}/architecture.yaml').writeAsStringSync(policy);
@@ -322,8 +322,8 @@ forbidden_reachability:
         final root = await dartFixture(policy: layeredPolicy);
         final original = File('${root.path}/architecture.yaml');
         final accepted = (await original.readAsString()).replaceFirst(
-          'version: 4',
-          rejected ? 'version: 9' : 'version: 4',
+          'version: 5',
+          rejected ? 'version: 9' : 'version: 5',
         );
         await original.delete();
         await Directory('${root.path}/actual/child').create(recursive: true);
@@ -1047,7 +1047,7 @@ forbidden_reachability:
         .writeAsString("library shared; part 'helper.dart';\n");
     await File('${root.path}/a/lib/helper.dart')
         .writeAsString('part of shared; const offset = 10;\n');
-    await File('${root.path}/architecture.yaml').writeAsString('''version: 4
+    await File('${root.path}/architecture.yaml').writeAsString('''version: 5
 subsystems: []
 projects:
   - id: p
@@ -2013,7 +2013,7 @@ Future<Directory> projectsFixture({
       '$package/analysis_options.yaml',
     ).writeAsString(id == 'c' ? '{}' : 'include: ../../configs/shared.yaml\n');
   }
-  await File('${root.path}/architecture.yaml').writeAsString('''version: 4
+  await File('${root.path}/architecture.yaml').writeAsString('''version: 5
 subsystems: []
 projects:
 ${includeIndependentPackage ? '  - {id: d, adapter: dart, package_roots: [lib/]}' : ''}

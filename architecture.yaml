@@ -1,4 +1,4 @@
-version: 4
+version: 5
 projects:
   - id: archway
     adapter: dart
@@ -26,13 +26,13 @@ nodes:
     allows: [cli]
     public: []
   - id: cli
-    responsibility: Select the Dart binding, compose commands and render results
+    responsibility: Select Dart and TypeScript bindings, compose commands and render results
     contracts:
       - contracts/json/public-contract.md
       - contracts/json/public-result.schema.json
       - contracts/json/export-diagnostics.schema.json
     owns: [lib/src/cli/]
-    allows: [plan, policy_loading, assessment, inspection, dart_adapter, bootstrap, io]
+    allows: [plan, policy_loading, assessment, inspection, dart_adapter, typescript_adapter, bootstrap, io]
     public: [lib/src/cli/cli.dart]
   - id: plan
     parent: core
@@ -101,7 +101,7 @@ nodes:
     responsibility: Admit TypeScript configurations and reconstruct private compiler evidence
     owns: [lib/src/adapters/typescript/]
     allows: [runtime, observations, assessment, plan, inspection]
-    public: [lib/src/adapters/typescript/compiler_channel.dart, lib/src/adapters/typescript/typescript_adapter.dart]
+    public: [lib/src/adapters/typescript/compiler_channel.dart, lib/src/adapters/typescript/compiler_build.dart, lib/src/adapters/typescript/typescript_adapter.dart]
   - id: bootstrap
     responsibility: Create starter files and report conflicts
     contracts:

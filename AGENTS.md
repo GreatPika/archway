@@ -1,7 +1,11 @@
 # Working on Archway
 
-Archway checks Dart dependencies. Queries support planned files. Inspection uses prepared
+Archway checks Dart and TypeScript dependencies. Queries support planned files. Inspection uses prepared
 projects without installing dependencies, running generators or executing project code.
+Prepare Dart package configuration and TypeScript npm or pnpm installations before
+inspection. The paired distribution supplies the pinned native TypeScript compiler;
+Git installation retains Dart and policy-only support. Archway inspects the Dart
+TypeScript integration; verify Go separately through [native checks](tool/ci/README.md).
 
 For a local self-check, run `dart pub get --enforce-lockfile` from the repository root, then
 `dart run bin/archway.dart check` and the [self-check](test/self_check_test.dart) via `dart test test/self_check_test.dart`.

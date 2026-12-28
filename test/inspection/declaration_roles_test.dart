@@ -866,7 +866,7 @@ void _typescriptPathConstraints() {
               'entrypoint': 'api.json',
             };
             await fixture.write('architecture.yaml', {
-              'version': 4,
+              'version': 5,
               'projects': [
                 {
                   'id': 'ts',

@@ -114,7 +114,7 @@ const _namedExceptionUriCases = [
 ];
 
 Map<String, Object?> _namedExceptionPolicy(String uri) => {
-  'version': 4,
+  'version': 5,
   'projects': [
     {
       'id': 'app',
@@ -162,7 +162,7 @@ void _testUnicodeTemplateAffixes() {
     final file = File('${root.path}/architecture.yaml');
     for (final separator in [r'\u2028', r'\u2029']) {
       await file.writeAsString('''
-version: 4
+version: 5
 projects: [{id: app, adapter: dart, package_roots: ['./']}]
 scope: []
 exclude: []
@@ -268,7 +268,7 @@ Map<String, Object?> _directoryBasenamePolicy(
   Object? value, {
   required bool profile,
 }) => {
-  'version': 4,
+  'version': 5,
   'projects': [
     {
       'id': 'app',
@@ -304,7 +304,7 @@ void _testStructureCases(
   test(description, () {
     for (final (structure, valid) in cases()) {
       final policy = {
-        'version': 4,
+        'version': 5,
         'projects': [
           {
             'id': 'app',
@@ -997,7 +997,7 @@ List<(Object?, bool)> _membershipCases(Map<String, Object?> leafRoute) => [
         {
           'root': './',
           'owner': 'app',
-          'main_required': ['bad-name'],
+          'main_required': ['bad/name'],
         },
       ],
       false,

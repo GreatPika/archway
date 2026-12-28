@@ -14,15 +14,11 @@ class Bootstrap {
     bool dryRun, {
     String? skillBody,
   }) async {
-    if (template != 'dart') {
-      throw UnsupportedError(
-        'Only the Dart initialization template is supported.',
-      );
-    }
+    final policy = _starter(template);
     root = await _prepareRoot(root);
     final skill = skillBody == null ? null : SkillFile(skillBody);
     final files = [
-      _policy,
+      policy,
       if (skill != null) PlannedFile(skill.path, skill.content),
     ];
     final conflicts = await _findTargetConflicts(root);
@@ -204,3 +200,14 @@ void _fault(String stage, String path) {
       Zone.current[#archwayBootstrapFault] as void Function(String, String)?;
   fault?.call(stage, path);
 }
+
+PlannedFile _starter(String template) => switch (template) {
+  'dart' => _policy,
+  'typescript' => PlannedFile(
+    _policy.path,
+    '# Archway: typescript template\nversion: $policyVersion\nsubsystems: []\nprojects:\n  - id: app\n    adapter: typescript\n    package_roots: [./]\n    tsconfig: tsconfig.json\nscope: []\nexclude: []\nnodes: []\n',
+  ),
+  _ => throw UnsupportedError(
+    'Expected a Dart or TypeScript initialization template.',
+  ),
+};

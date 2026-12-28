@@ -17,11 +17,147 @@ import 'package:test/test.dart';
 
 import 'support/json_values.dart';
 
-// Init, adapter admission and corpus selection enforce the same Dart-only
-// support contract. Literal unsupported-input, no-write and coverage controls
-// distinguish refusal from silently accepting another source language.
+// Public composition admits Dart and TypeScript while private formats stay
+// unavailable. Literal unsupported-input, no-write and explicitly injected
+// Dart-only corpus controls distinguish refusal from silent acceptance.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
+  test('public TypeScript starter preserves dry-run and creates an admitted policy', () async {
+    final root = await fixture(scope: []);
+    await File('${root.path}/architecture.yaml').delete();
+    for (final dryRun in [true, false]) {
+      final output = StringBuffer(), errors = StringBuffer();
+      final code = await CLI().run([
+        '--root',
+        root.path,
+        'init',
+        '--template',
+        'typescript',
+        '--no-skill',
+        if (dryRun) '--dry-run',
+      ], CliStreams(output, errors));
+      expect(code, 0, reason: output.toString());
+      expect(errors.toString(), isEmpty);
+      final result = jsonObject(jsonDecode(output.toString()));
+      expect(jsonObject(result['payload'])['template'], 'typescript');
+      expect(await File('${root.path}/architecture.yaml').exists(), !dryRun);
+    }
+    final output = StringBuffer(), errors = StringBuffer();
+    expect(
+      await CLI().run([
+        '--root',
+        root.path,
+        'validate',
+      ], CliStreams(output, errors)),
+      0,
+      reason: output.toString(),
+    );
+    final policy = await File('${root.path}/architecture.yaml').readAsString();
+    expect(policy, contains('adapter: typescript'));
+    expect(policy, contains('tsconfig: tsconfig.json'));
+    expect(await root.list().length, 1);
+  });
+
+  test('public planned TypeScript commands keep bracket paths literal without native inputs', () async {
+    final root = await fixture(
+      scope: ['src/'],
+      projects: [
+        {
+          'id': 'web',
+          'adapter': 'typescript',
+          'package_roots': ['./'],
+          'tsconfig': 'tsconfig.json',
+        },
+      ],
+    );
+    final policyFile = File('${root.path}/architecture.yaml');
+    final policy = jsonObject(jsonDecode(await policyFile.readAsString()));
+    policy['nodes'] = [
+      {
+        'id': 'app',
+        'responsibility': 'Application',
+        'owns': ['src/[id]/'],
+        'allows': <String>[],
+        'public': 'all',
+      },
+    ];
+    policy['external_dependencies'] = {
+      'modules': {
+        'app': {
+          'allow': ['npm:@Scope/2.pkg', 'node:fs/promises', 'ts_lib:es2024'],
+        },
+      },
+    };
+    await policyFile.writeAsString(jsonEncode(policy));
+    for (final command in <List<String>>[
+      ['validate'],
+      ['owner', 'src/[id]/planned.ts'],
+      ['node', '--path', 'src/[id]/planned.ts'],
+      [
+        'allows',
+        '--dependency',
+        'src/[id]/planned.ts',
+        'npm:@Scope/2.pkg',
+        '--specifier',
+        'npm:@Scope/2.pkg/subpath',
+      ],
+      [
+        'allows',
+        '--dependency',
+        'src/[id]/planned.ts',
+        'node:fs/promises',
+        '--specifier',
+        'node:fs/promises',
+      ],
+      [
+        'allows',
+        '--dependency',
+        'src/[id]/planned.ts',
+        'ts_lib:es2024',
+        '--specifier',
+        'es2024',
+      ],
+      ['export', '--format', 'mermaid'],
+      ['export', '--format', 'html'],
+    ]) {
+      final output = StringBuffer(), errors = StringBuffer();
+      final code = await CLI().run([
+        '--root',
+        root.path,
+        ...command,
+      ], CliStreams(output, errors));
+      expect(code, 0, reason: '$command: $output $errors');
+      expect(errors.toString(), isEmpty);
+    }
+    final output = StringBuffer(), errors = StringBuffer();
+    expect(
+      await CLI().run([
+        '--root',
+        root.path,
+        'owner',
+        'src/i/planned.ts',
+      ], CliStreams(output, errors)),
+      1,
+    );
+    expect(
+      jsonObject(
+        jsonObject(jsonDecode(output.toString()))['payload'],
+      )['ownership'],
+      'unowned',
+    );
+    expect(await root.list().length, 1);
+  });
+
+  test('early public errors use result seven', () async {
+    final output = StringBuffer(), errors = StringBuffer();
+    expect(
+      await CLI().run(['unknown-command'], CliStreams(output, errors)),
+      64,
+    );
+    expect(jsonObject(jsonDecode(output.toString()))['schema_version'], 7);
+    expect(errors.toString(), isEmpty);
+  });
+
   test('private mixed policy queries never open native bindings and public defaults reject them', () async {
     final root = await fixture(
       scope: ['src/'],
@@ -140,7 +276,7 @@ void main() {
     expect(await root.list().length, 0);
   });
 
-  for (final template in ['typescript', 'mixed']) {
+  for (final template in ['go', 'mixed']) {
     test(
       'init rejects unsupported $template template without writes',
       () async {
@@ -230,7 +366,7 @@ Future<Directory> fixture({
   addTearDown(() => root.delete(recursive: true));
   await File('${root.path}/architecture.yaml').writeAsString(
     jsonEncode({
-      'version': 4,
+      'version': 5,
       'subsystems': <Object?>[],
       'projects': projects,
       'scope': scope,

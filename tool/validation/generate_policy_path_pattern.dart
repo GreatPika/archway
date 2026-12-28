@@ -22,14 +22,10 @@ Map<String, String> renderPolicyPatterns(String schemaSource) {
         r'$defs': {
           'path': {'pattern': final String pathPattern},
           'namedExceptionUri': {'allOf': final List<Object?> uriRules},
-          'useSelector': {
-            'type': 'string',
-            'pattern': final String selectorPattern,
-          },
-          'directPackageSelector': {
-            'type': 'string',
-            'pattern': final String packageSelectorPattern,
-          },
+          'useSelector': {'type': 'string', 'pattern': String()},
+          'dartUseSelector': {'pattern': final String dartUsePattern},
+          'dartPackageSelector': {'pattern': final String dartPackagePattern},
+          'directPackageSelector': {'type': 'string', 'pattern': String()},
         },
       }
       when uriRules.isNotEmpty) {
@@ -55,8 +51,8 @@ Map<String, String> renderPolicyPatterns(String schemaSource) {
         '];\n';
     final selectors =
         '// Generated from $policySchemaSource. Do not edit.\n'
-        'const policyUseSelectorPattern =\n    ${_patternLiteral(selectorPattern)};\n\n'
-        'const policyPackageSelectorPattern =\n    ${_patternLiteral(packageSelectorPattern)};\n';
+        'const policyUseSelectorPattern =\n    ${_patternLiteral(dartUsePattern)};\n\n'
+        'const policyPackageSelectorPattern =\n    ${_patternLiteral(dartPackagePattern)};\n';
     return {policySchemaDerivative: common, dartSelectorsDerivative: selectors};
   }
   throw const FormatException(
@@ -334,24 +330,31 @@ List<String> _rootProperties(Object? schema) {
 }
 
 void _validateSelectorShape(Object? schema) {
-  if (schema
-      case {
-        r'$defs': {
-          'useSelector': final Map<String, Object?> useSelector,
-          'directPackageSelector': final Map<String, Object?> packageSelector,
-        },
+  if (schema case {r'$defs': final Map<String, Object?> definitions}) {
+    for (final name in const [
+      'useSelector',
+      'directPackageSelector',
+      'dartUseSelector',
+      'dartPackageSelector',
+      'npmPackageSelector',
+    ]) {
+      final selector = definitions[name];
+      if (selector is! Map<String, Object?> ||
+          selector['type'] != 'string' ||
+          selector['pattern'] is! String ||
+          !selector.keys.every(
+            const {
+              'type',
+              'pattern',
+              r'$comment',
+              'title',
+              'description',
+            }.contains,
+          )) {
+        throw const FormatException('Unsupported public selector shape.');
       }
-      when [useSelector, packageSelector].every(
-        (selector) => selector.keys.every(
-          const {
-            'type',
-            'pattern',
-            r'$comment',
-            'title',
-            'description',
-          }.contains,
-        ),
-      )) {
+      RegExp(selector['pattern'] as String, unicode: true);
+    }
     return;
   }
   throw const FormatException('Unsupported public selector shape.');

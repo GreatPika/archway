@@ -294,8 +294,10 @@ class Invocation {
   void _admitInit() {
     if (command != 'init') return;
     options.putIfAbsent('--template', () => 'dart');
-    if (options['--template'] != 'dart') {
-      throw const FormatException('init supports only --template dart.');
+    if (!{'dart', 'typescript'}.contains(options['--template'])) {
+      throw const FormatException(
+        'init supports --template dart or --template typescript.',
+      );
     }
   }
 }
@@ -316,7 +318,7 @@ const commandSynopsis = '${_prefix}COMMAND [OPTIONS] [OPERANDS]';
 final _help = {
   'init': (
     forms: ['[--template TEMPLATE] [--dry-run] [--no-skill]'],
-    description: 'Creates architecture.yaml and the project skill unless --no-skill is set. Never overwrites files. Template: dart.',
+    description: 'Creates architecture.yaml and the project skill unless --no-skill is set. Never overwrites files. Templates: dart (default), typescript.',
   ),
   'skill': (
     forms: ['sync [--dir DIR] [--check]'],

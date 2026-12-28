@@ -6,7 +6,7 @@ const dartDevelopmentSection = 'dev_dependencies';
 const dartOverrideSection = 'dependency_overrides';
 const dartStrictLibrariesOption = 'strict_libraries';
 
-/// The sole concrete vocabulary for the shipped Dart composition.
+/// Detached Dart policy vocabulary; TypeScript keeps its own alphabet.
 final dartProjectFormat = ProjectFormat(
   adapterId: 'dart',
   adapterLabel: 'Dart',

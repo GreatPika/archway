@@ -9,6 +9,7 @@ Run from the project root with root-relative paths. Planned files work too.
 - Before importing, use `allows --paths` from consumer to target. Module grants alone do not guarantee file access. Use `--dependency` for named dependencies.
 - Queries evaluate policy only. Run `check` after changes on a prepared project for actual and transitive dependencies. Request full evidence only as needed.
 - Validate policy edits. Do not relax boundaries to bypass violations.
+- Projects support Dart and TypeScript. Prepare Dart packages or npm/pnpm installations before checks. TypeScript inspection needs the authenticated paired distribution; queries need no compiler. Never run project code or install dependencies during inspection.
 
 ```text
 archway [--root ROOT] COMMAND [OPTIONS] [OPERANDS]
@@ -35,4 +36,4 @@ ok=0, negative=1, invalid_policy=2, incomplete=2, error=2, usage_error=64
 
 Inspect policy_decision, reason and rule_pointer for permissions. Only allowed confirms permission.
 Review violations and unknowns even when analysis is incomplete.
-<!-- archway:sha256:b8ceffcb9150e65587c72027ccd1a2877463323ee1e569c7c67b2ef26c8ae34e -->
+<!-- archway:sha256:f0149755a2a71073f7bc10dacbdcab6aca95e310ef3f592f89bdfa487d76b2fa -->

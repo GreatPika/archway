@@ -1,6 +1,6 @@
 import '../../compatibility/lexical_reference.dart' show normalize;
-import 'policy.dart' show decide, manifestRole, ownership;
-import 'validation.dart' show require;
+import 'policy.dart' show bindingFormat, decide, manifestRole, ownership;
+import 'validation.dart' show escapePointerSegment, require;
 
 // These are independently supplied finite complete-scan facts, not native proof.
 // Presence must be from the exact main file, binding and native collection.
@@ -17,8 +17,12 @@ List<List<Object?>> requiredDiagnostics(
   final expected = <List<Object?>>[];
   for (final (index, binding) in bindings.indexed) {
     final root = normalize('${binding['root']}/');
-    final file = '${root == './' ? '' : root}pubspec.yaml';
-    for (final section in ['dependencies', 'dev_dependencies']) {
+    final format = bindingFormat(policy, binding);
+    final file = '${root == './' ? '' : root}${format.mainManifestBasename}';
+    for (final section
+        in format.declarationSections.entries
+            .where((section) => section.value)
+            .map((section) => section.key)) {
       final rule = binding[section] as Map<String, Object?>?;
       final required = rule?['required'] as List<Object?>? ?? const [];
       final complete = scans.any(
@@ -90,11 +94,10 @@ declarationDiagnostics(
     require(
       index >= 0 &&
           row['file'] != null &&
-          [
-            'dependencies',
-            'dev_dependencies',
-            'dependency_overrides',
-          ].contains(row['section']) &&
+          bindingFormat(
+            policy,
+            bindings[index],
+          ).declarationSections.containsKey(row['section']) &&
           (placements.isNotEmpty ||
               bindings[index].containsKey(row['section'])),
       'finite declaration requires an explicit selected binding/section',
@@ -104,9 +107,13 @@ declarationDiagnostics(
     final constraints = rule['constraints'] as Map<String, Object?>?;
     final constraint = constraints?[row['name']] as Map<String, Object?>?;
     final pathPointer =
-        '/external_dependencies/packages/$index/${row['section']}/constraints/${row['name']}';
+        '/external_dependencies/packages/$index/${row['section']}/constraints/${escapePointerSegment(row['name'] as String)}';
     if (constraint != null) pathScopes.add(pathPointer);
-    final allowed = placements['package:${row['name']}'] as List<Object?>?;
+    final key = bindingFormat(
+      policy,
+      bindings[index],
+    ).packageKey(row['name'] as String);
+    final allowed = placements[key] as List<Object?>?;
     if (allowed != null &&
         !allowed.cast<Map<String, Object?>>().any(
           (reference) =>
@@ -115,7 +122,7 @@ declarationDiagnostics(
         )) {
       violations.add([
         'PACKAGE_DEPENDENCY_WRONG_ROOT',
-        '/external_dependencies/declarations/package:${row['name']}',
+        '/external_dependencies/declarations/${escapePointerSegment(key)}',
         row['file'],
         null,
         row['project'],

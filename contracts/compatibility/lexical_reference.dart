@@ -10,7 +10,7 @@ String normalize(Object? raw) {
     throw const FormatException('absolute');
   }
   if (value.runes.any((c) => c < 32 || c == 127) ||
-      value.contains(RegExp(r'[:*?"<>|\[\]{}]'))) {
+      value.contains(RegExp(r'[:*?"<>|{}]'))) {
     throw const FormatException('reserved');
   }
   final parts = <String>[];

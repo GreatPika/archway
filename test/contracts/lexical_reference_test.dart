@@ -10,6 +10,7 @@ void main() {
     for (final (raw, expected) in [
       ('src/A.ts', 'src/A.ts'),
       ('src/a.ts', 'src/a.ts'),
+      ('src/[a].ts', 'src/[a].ts'),
     ]) {
       test('lexical-positive-$raw', () => expect(normalize(raw), expected));
     }
@@ -50,7 +51,6 @@ void main() {
         'a/\x7fb',
         'a/*.ts',
         'https://a/b',
-        'src/[a].ts',
         'src/{a}.ts',
       ]) {
         expect(() => normalize(value), throwsFormatException, reason: value);

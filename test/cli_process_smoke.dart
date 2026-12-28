@@ -98,7 +98,7 @@ class _CliProbe {
     const name = 'selected.yaml';
     final policy = File(p.join(root.path, name));
     const header = """
-version: 4
+version: 5
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [ui/, billing/]
 exclude: []
@@ -178,83 +178,87 @@ examples:
   // Explicit Dart preview, creation, byte identity, validation and conflict form one bootstrap lifecycle with default and unsupported-template controls.
   // ignore: source-lines-of-code, halstead-volume, maintainability-index
   Future<List<int>> checkBootstrap() async {
-    final root = Directory(p.join(base.path, 'dart root café'))..createSync();
-    final preview = await invoke([
-      '--root',
-      root.path,
-      'init',
-      '--template',
-      'dart',
-      '--dry-run',
-    ], 0);
-    _check(root.listSync().isEmpty, 'dart: dry-run wrote files');
-    final created = await invoke([
-      'init',
-      '--template=dart',
-      '--root=${root.path}',
-    ], 0);
-    _check(
-      jsonObject(created['payload'])['outcome'] == 'created',
-      'dart: init outcome',
-    );
-    final names =
-        root.listSync().map((entry) => p.basename(entry.path)).toList()..sort();
-    _check(
-      sameJson(names, ['.agents', 'architecture.yaml']),
-      'dart: unexpected bootstrap files: $names',
-    );
-    for (final file in jsonObjects(
-      jsonObject(preview['payload'])['planned_files'],
-    )) {
+    for (final template in ['dart', 'typescript']) {
+      final root = Directory(p.join(base.path, '$template root café'))
+        ..createSync();
+      final preview = await invoke([
+        '--root',
+        root.path,
+        'init',
+        '--template',
+        template,
+        '--dry-run',
+      ], 0);
+      _check(root.listSync().isEmpty, '$template: dry-run wrote files');
+      final created = await invoke([
+        'init',
+        '--template=$template',
+        '--root=${root.path}',
+      ], 0);
+      _check(
+        jsonObject(created['payload'])['outcome'] == 'created',
+        '$template: init outcome',
+      );
+      final names =
+          root.listSync().map((entry) => p.basename(entry.path)).toList()
+            ..sort();
+      _check(
+        sameJson(names, ['.agents', 'architecture.yaml']),
+        '$template: unexpected bootstrap files: $names',
+      );
+      for (final file in jsonObjects(
+        jsonObject(preview['payload'])['planned_files'],
+      )) {
+        _check(
+          sameJson(
+            File(p.join(root.path, file['path'] as String)).readAsBytesSync(),
+            utf8.encode(file['content'] as String),
+          ),
+          '$template: preview differs from written bytes',
+        );
+      }
+      await invoke(['skill', 'sync', '--root', root.path, '--check'], 0);
+      final validated = await invoke(['validate', '--root', root.path], 0);
+      final policy = File(p.join(root.path, 'architecture.yaml'))
+          .readAsBytesSync();
+      _check(
+        validated['policy_hash'] == 'sha256:${sha256.convert(policy)}',
+        '$template: policy hash differs from exact bytes',
+      );
+      _check(
+        sameJson(validated['payload'], {
+          'policy_valid': true,
+          'projects': 1,
+          'nodes': 0,
+        }),
+        '$template: validation payload',
+      );
       _check(
         sameJson(
-          File(p.join(root.path, file['path'] as String)).readAsBytesSync(),
-          utf8.encode(file['content'] as String),
+          jsonObjects(validated['diagnostics']).map((d) => d['code']).toList(),
+          <Object?>[],
         ),
-        'dart: preview differs from written bytes',
+        '$template: explicit starter has no warnings',
+      );
+      final conflict = await invoke([
+        'init',
+        '--root',
+        root.path,
+        '--template',
+        template,
+        '--dry-run',
+      ], 2);
+      _check(
+        jsonObject(conflict['payload'])['outcome'] == 'conflict',
+        '$template: expected conflict',
+      );
+      _check(
+        (jsonObject(conflict['payload'])['planned_files'] as List<Object?>)
+                .length ==
+            2,
+        '$template: conflict must retain both planned files',
       );
     }
-    await invoke(['skill', 'sync', '--root', root.path, '--check'], 0);
-    final validated = await invoke(['validate', '--root', root.path], 0);
-    final policy = File(p.join(root.path, 'architecture.yaml'))
-        .readAsBytesSync();
-    _check(
-      validated['policy_hash'] == 'sha256:${sha256.convert(policy)}',
-      'dart: policy hash differs from exact bytes',
-    );
-    _check(
-      sameJson(validated['payload'], {
-        'policy_valid': true,
-        'projects': 1,
-        'nodes': 0,
-      }),
-      'dart: validation payload',
-    );
-    _check(
-      sameJson(
-        jsonObjects(validated['diagnostics']).map((d) => d['code']).toList(),
-        <Object?>[],
-      ),
-      'dart: explicit starter has no warnings',
-    );
-    final conflict = await invoke([
-      'init',
-      '--root',
-      root.path,
-      '--template',
-      'dart',
-      '--dry-run',
-    ], 2);
-    _check(
-      jsonObject(conflict['payload'])['outcome'] == 'conflict',
-      'dart: expected conflict',
-    );
-    _check(
-      (jsonObject(conflict['payload'])['planned_files'] as List<Object?>)
-              .length ==
-          2,
-      'dart: conflict must retain both planned files',
-    );
     final defaultRoot = Directory(p.join(base.path, 'default Dart'))
       ..createSync();
     final defaultInit = await invoke(['--root', defaultRoot.path, 'init'], 0);
@@ -262,7 +266,7 @@ examples:
       jsonObject(defaultInit['payload'])['template'] == 'dart',
       'Default template must be Dart',
     );
-    for (final unsupported in ['typescript', 'mixed']) {
+    for (final unsupported in ['go', 'mixed']) {
       await invoke(['init', '--template', unsupported], 64);
     }
     return File(p.join(defaultRoot.path, 'architecture.yaml'))

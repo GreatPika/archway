@@ -53,6 +53,8 @@ void _setVersion(Directory root, String name, String field, int value) {
 }
 
 void main() {
+  _catalogProjectionTests();
+
   test('generation repairs stale outputs once and preserves authored text', () async {
     final root = _fixture();
     final docs = File('${root.path}/contracts/json/public-contract.md');
@@ -320,7 +322,7 @@ void _policyProjectionTests() {
     expect(text, isNot(contains('"examples"')));
   });
 
-  test('policy projection follows the public use selector pattern', () {
+  test('public selector changes keep the Dart projection narrow', () {
     final schema = jsonObject(
       jsonDecode(File(policySchemaSource).readAsStringSync()),
     );
@@ -333,7 +335,7 @@ void _policyProjectionTests() {
     final source = jsonEncode(schema);
     final rendered = renderPolicyPatterns(source);
     expect(renderPolicyPatterns(source), rendered);
-    expect(rendered[dartSelectorsDerivative]!, contains(r'"^future:only\$"'));
+    expect(rendered[dartSelectorsDerivative]!, isNot(contains('future:only')));
   });
 
   test('policy projection rejects unsupported root and selector shapes', () {
@@ -364,6 +366,8 @@ void _policyProjectionTests() {
 }
 
 void _selectorGenerationTests() {
+  _formatSelectorShapeTests();
+
   for (final (name, referenced, supported) in [
     ('supported unreferenced selector', false, true),
     ('unsupported referenced selector', true, false),
@@ -469,3 +473,57 @@ Map<String, List<int>> _fileBytes(Directory root) => {
   for (final file in root.listSync(recursive: true).whereType<File>())
     file.path: file.readAsBytesSync(),
 };
+
+void _catalogProjectionTests() {
+  test(
+    'generation restores the schema builtin catalog from its supplier',
+    () async {
+      final root = _selectorGenerationFixture(
+        referenced: true,
+        supported: true,
+      );
+      final file = File('${root.path}/$policySchemaSource');
+      final schema = jsonObject(jsonDecode(file.readAsStringSync()));
+      final selector = jsonObject(jsonObject(schema[r'$defs'])['useSelector']);
+      selector['pattern'] = (selector['pattern'] as String).replaceFirst(
+        '|node:test|',
+        '|node:invented|',
+      );
+      file.writeAsStringSync(jsonEncode(schema));
+      final result = await _run(root);
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      final actual =
+          jsonObject(
+                jsonObject(
+                  jsonObject(jsonDecode(file.readAsStringSync()))[r'$defs'],
+                )['useSelector'],
+              )['pattern']
+              as String;
+      expect(actual, contains('|node:test|'));
+      expect(actual, isNot(contains('node:invented')));
+    },
+  );
+}
+
+void _formatSelectorShapeTests() {
+  for (final name in [
+    'dartUseSelector',
+    'dartPackageSelector',
+    'npmPackageSelector',
+  ]) {
+    test(
+      'policy projection rejects unsupported native selector shape $name',
+      () {
+        final schema = jsonObject(
+          jsonDecode(File(policySchemaSource).readAsStringSync()),
+        );
+        final selector = jsonObject(jsonObject(schema[r'$defs'])[name]);
+        selector['maxLength'] = 7;
+        expect(
+          () => renderPolicyPatterns(jsonEncode(schema)),
+          throwsFormatException,
+        );
+      },
+    );
+  }
+}

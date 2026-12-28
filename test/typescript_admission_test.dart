@@ -52,7 +52,7 @@ void main() {
     Object? structure,
   }) => File('${root.path}/architecture.yaml').writeAsString(
     jsonEncode({
-      'version': 4,
+      'version': 5,
       'projects': projects,
       'scope': ['src/'],
       'exclude': <String>[],

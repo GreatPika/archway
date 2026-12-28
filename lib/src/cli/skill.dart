@@ -16,6 +16,7 @@ Run from the project root with root-relative paths. Planned files work too.
 - Before importing, use `allows --paths` from consumer to target. Module grants alone do not guarantee file access. Use `--dependency` for named dependencies.
 - Queries evaluate policy only. Run `check` after changes on a prepared project for actual and transitive dependencies. Request full evidence only as needed.
 - Validate policy edits. Do not relax boundaries to bypass violations.
+- Projects support Dart and TypeScript. Prepare Dart packages or npm/pnpm installations before checks. TypeScript inspection needs the authenticated paired distribution; queries need no compiler. Never run project code or install dependencies during inspection.
 
 ```text
 ${commandGrammar.join('\n')}

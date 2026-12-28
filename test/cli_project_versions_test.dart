@@ -20,7 +20,7 @@ void main() {
     );
     addTearDown(() => root.delete(recursive: true));
     await File('${root.path}/architecture.yaml').writeAsString('''
-version: 4
+version: 5
 projects:
   - {id: z, adapter: dart, package_roots: [./]}
   - {id: a, adapter: dart, package_roots: [./]}

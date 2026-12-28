@@ -1,4 +1,4 @@
-"""Run installed archive checks, separately from Git installation and public TS adoption."""
+"""Run installed archive checks, through the public default CLI and independent native controls."""
 
 import argparse
 import json
@@ -48,11 +48,13 @@ def corpus(root):
     nodes = [{"id": name, "responsibility": name, "owns": [path], "allows": [], "public": "all"}
              for name, path in (("ts_a", "ts/a/"), ("ts_b", "ts/b/"),
                                 ("dart_a", "dart/lib/a/"), ("dart_b", "dart/lib/b/"))]
-    common = {"version": 4, "scope": ["ts/", "dart/lib/"], "exclude": [], "subsystems": [], "nodes": nodes}
+    common = {"version": 5, "scope": ["ts/", "dart/lib/"], "exclude": [], "subsystems": [], "nodes": nodes}
     dart = {"id": "dart", "adapter": "dart", "package_roots": ["dart/"]}
     write(root, "mixed.yaml", dict(common, projects=[dart, {"id": "ts", "adapter": "typescript",
                           "package_roots": ["ts/"], "tsconfig": "ts/tsconfig.json"}]))
     write(root, "dart.yaml", dict(common, scope=["dart/lib/"], projects=[dart]))
+    write(root, "typescript.yaml", dict(common, scope=["ts/"], projects=[{"id": "ts", "adapter": "typescript",
+          "package_roots": ["ts/"], "tsconfig": "ts/tsconfig.json"}]))
 
 
 class InstalledCommands:
@@ -66,19 +68,21 @@ class InstalledCommands:
         return result.stdout
 
 
-def check(executable, commands, mixed=True, complete=True):
-    value = json.loads(commands.run(executable, ["check", "--policy", "mixed.yaml" if mixed else "dart.yaml",
+def check(executable, commands, mixed=True, complete=True, typescript_only=False):
+    value = json.loads(commands.run(executable, ["check", "--policy", "typescript.yaml" if typescript_only else "mixed.yaml" if mixed else "dart.yaml",
                                        "--detail", "full"], 1 if complete else 2))
+    assert value["schema_version"] == 7, value
     payload = value["payload"]
     assert payload["analysis_complete"] is complete, value
     local = {(edge["source"], edge["resolution"]["path"])
              for edge in payload["facts"]["edges"] if edge["resolution"]["kind"] == "local"}
-    assert ("dart/lib/a/main.dart", "dart/lib/b/value.dart") in local, value
+    if not typescript_only:
+        assert ("dart/lib/a/main.dart", "dart/lib/b/value.dart") in local, value
     if mixed and complete:
         assert ("ts/a/main.ts", "ts/b/value.ts") in local, value
         assert any(edge["resolution"] == {"kind": "builtin", "identity": "es2015.promise"}
                    for edge in payload["facts"]["edges"]), value
-        assert len(payload["violations"]) == 2, value
+        assert len(payload["violations"]) == (1 if typescript_only else 2), value
     elif not mixed:
         assert len(payload["violations"]) == 1, value
     else:
@@ -117,7 +121,8 @@ def predecessor(root, dart, value, files):
                               urljoin(config_path.as_uri(), package["rootUri"]))
     write(source, ".dart_tool/package_config.json", config)
     launcher = root / archive.executable_names(value["target"])[0]
-    subprocess.run([str(dart), "--suppress-analytics", "compile", "exe", str(source / "bin/archway.dart"),
+    subprocess.run([str(dart), "--suppress-analytics", "compile", "exe", "-DARCHWAY_COMPILER_SHA256=" + value["compiler"]["sha256"],
+                    "-DARCHWAY_COMPILER_TARGET=" + value["compiler"]["target"], str(source / "bin/archway.dart"),
                     "-o", str(launcher)], check=True, capture_output=True)
     write(source, "tripwire.dart", "import 'dart:io'; void main() { "
           "File('untrusted-process-started').writeAsStringSync('started'); exit(97); }")
@@ -193,7 +198,8 @@ def exercise(args, root):
     assert len(cancellation['exits']) == 1 and cancellation['exits'][0] != 0, cancellation
     assert cancellation['cleanup'] is None, cancellation
     verify_helper(probe, commands, helper, True)
-    control = check(probe, commands)
+    control = check(launcher, commands)
+    check(launcher, commands, typescript_only=True)
     original = helper.read_bytes()
     mutations = (None, bytes([original[0] ^ 1]) + original[1:])
     for mutation in mutations:
@@ -203,7 +209,7 @@ def exercise(args, root):
             helper.write_bytes(mutation)
             helper.chmod(0o755)
         verify_helper(probe, commands, helper, False)
-        check(probe, commands, complete=False)
+        check(launcher, commands, complete=False)
         check(launcher, commands, mixed=False)
     helper.write_bytes(original)
     helper.chmod(0o755)
@@ -212,7 +218,7 @@ def exercise(args, root):
     helper.unlink()
     helper.symlink_to(escaped)
     verify_helper(probe, commands, helper, False)
-    check(probe, commands, complete=False)
+    check(launcher, commands, complete=False)
     helper.unlink()
     helper.write_bytes(original)
     helper.chmod(0o755)
@@ -221,11 +227,13 @@ def exercise(args, root):
     verify_helper(foreign, commands, helper, False)
     check(foreign, commands, complete=False)
     foreign.unlink()
-    assert check(probe, commands) == control
+    assert check(launcher, commands) == control
     probe.unlink()
     archive.install(args.archive, args.sha256, installed)
     assert {name: archive.digest((installed / name).read_bytes()) for name in files} == snapshot
     check(launcher, commands, mixed=False)
+    assert check(launcher, commands) == control
+    check(launcher, commands, typescript_only=True)
     archive.remove(installed)
     assert not installed.exists()
     assert not list(root.glob(".archway-install-*"))
@@ -235,9 +243,9 @@ def exercise(args, root):
                                  for name in ('observe_operations.py', 'windows_operations.py')},
             "private_composition_sha256": archive.digest(args.private_probe.read_bytes()),
             "installed_cancellation": cancellation,
-            "host": build.host_target(), "source": "private composition; default launcher retains Dart selection",
+            "host": build.host_target(), "source": "public default CLI; private probes supplement native trust controls",
             "checks": ["prior identity", "whole-pair update", "outer rejection", "Dart default",
-                       "private mixed facts", "embedded library", "missing helper", "mutated helper",
+                       "public TypeScript and mixed facts", "embedded library", "missing helper", "mutated helper",
                        "runtime environment refusal", "reinstall", "remove"]}
 
 

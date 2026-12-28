@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/cli/cli_output.dart' show CliStatus;
+import 'package:archway/src/adapters/typescript/use_catalogs.g.dart';
 import 'package:archway/src/cli/invocation.dart';
 
 import '../../contracts/run_tests.dart' show contractHashes;
@@ -231,14 +232,50 @@ void _projectNamedSelector(_Json result, _Json policySchema) {
   target['dependency'] = (policySchema[r'$defs'] as _Json)['useSelector'];
 }
 
+// Closed use vocabularies are projections of the supplier's pinned catalogs.
+// Regeneration updates every consumer while Dart keeps its own narrow patterns.
+void _projectPublicSelectors(_Json schema) {
+  final definitions = schema[r'$defs'] as _Json;
+  final npm = _selectorBody(definitions, 'npmPackageSelector');
+  final node = nodeBuiltinSpecifiers.values.toSet().toList()..sort();
+  final use = [
+    _selectorBody(definitions, 'dartUseSelector'),
+    npm,
+    ...node.map(RegExp.escape),
+    'ts_lib:(?:${typescriptLibraryNames.map(RegExp.escape).join('|')})',
+  ];
+  (definitions['useSelector'] as _Json)['pattern'] =
+      '^(?:${use.join('|')})(?![\\s\\S])';
+  (definitions['directPackageSelector'] as _Json)['pattern'] =
+      '^(?:${_selectorBody(definitions, 'dartPackageSelector')}|$npm)(?![\\s\\S])';
+}
+
+String _selectorBody(_Json definitions, String name) {
+  final selector = definitions[name] as _Json;
+  final pattern = selector['pattern'] as String;
+  final end = pattern.endsWith(r'$') ? r'$' : r'(?![\s\S])';
+  if (!pattern.startsWith('^') || !pattern.endsWith(end)) {
+    throw const FormatException('Expected an anchored selector pattern.');
+  }
+  // Checked ASCII delimiters bound both cuts; no Unicode text is split.
+  // ignore: avoid-substring
+  return pattern.substring(1, pattern.length - end.length);
+}
+
+// Validate and publish one coherent schema, reference and compiled-version set.
+// Splitting this transaction would obscure its no-publication-before-validation guard.
+// ignore: halstead-volume
 void _generate(bool check) {
   const docs = 'contracts/json/public-contract.md';
   const export = 'contracts/json/export-diagnostics.schema.json';
   const resultPath = 'contracts/json/public-result.schema.json';
   final result = _read(resultPath);
   _projectResults(result);
-  final policy = File(policySchemaSource).readAsStringSync();
-  final policySchema = jsonDecode(policy) as _Json;
+  final policySchema = _read(policySchemaSource);
+  // Validate the supplied shapes before any projected value can replace them.
+  renderPolicyPatterns(_json(policySchema));
+  _projectPublicSelectors(policySchema);
+  final policy = _json(policySchema);
   _projectNamedSelector(result, policySchema);
   final policyVersion = _version(policySchema, 'version');
   final responseVersion = _version(result, 'schema_version');
@@ -246,6 +283,7 @@ void _generate(bool check) {
   // Bootstrap cannot depend on Core under the existing grants. Both compiled
   // copies derive from this schema; --check verifies that invariant.
   final outputs = {
+    policySchemaSource: policy,
     'lib/src/bootstrap/policy_version.g.dart':
         '// Generated from $policySchemaSource. Do not edit.\n'
         'const policyVersion = $policyVersion;\n',

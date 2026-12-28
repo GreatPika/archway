@@ -333,7 +333,7 @@ void main() {
     await Directory('$root/lib/app').create(recursive: true);
     await File('$root/lib/app/main.dart').writeAsString('import "dart:io";');
     await File('$root/architecture.yaml').writeAsString('''
-version: 4
+version: 5
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [lib/]
 exclude: []
@@ -662,7 +662,7 @@ nodes: [{id: app, responsibility: App, owns: [lib/], public: [], allows: []}]
         ),
       ]) {
         await File('${root.path}/architecture.yaml').writeAsString('''
-version: 4
+version: 5
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [lib/]
 exclude: []

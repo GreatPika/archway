@@ -1,5 +1,5 @@
 // Real native facts are judged by the existing shared Inspection boundary.
-// ignore_for_file: number-of-imports, number-of-external-imports
+// ignore_for_file: number-of-imports
 import 'dart:convert';
 import 'dart:io';
 
@@ -68,7 +68,7 @@ void main() {
           'files': files.keys.toList(),
         });
         await fixture.write('architecture.yaml', {
-          'version': 4,
+          'version': 5,
           'projects': [
             {
               'id': 'ts',
@@ -327,7 +327,7 @@ void main() {
               'files': ['packages/app/main.ts', 'packages/app/private.ts'],
             });
             await fixture.write('architecture.yaml', {
-              'version': 4,
+              'version': 5,
               'projects': [
                 {
                   'id': 'ts',
@@ -723,7 +723,7 @@ void main() {
               ],
             });
             await fixture.write('architecture.yaml', {
-              'version': 4,
+              'version': 5,
               'projects': [
                 {
                   'id': 'ts',
@@ -1001,7 +1001,7 @@ void main() {
                 'files': ['packages/app/main.ts', 'packages/app/private.ts'],
               });
               await fixture.write('architecture.yaml', {
-                'version': 4,
+                'version': 5,
                 'projects': [
                   {
                     'id': 'ts',
@@ -1280,7 +1280,7 @@ function local(require: any) { require("ignored"); }
             'files': ['packages/app/main.ts'],
           });
           await fixture.write('architecture.yaml', {
-            'version': 4,
+            'version': 5,
             'projects': [
               {
                 'id': 'ts',

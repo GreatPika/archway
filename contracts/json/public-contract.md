@@ -26,15 +26,19 @@ Use each option once. Single values accept `--name=value`. The `--` delimiter en
 `--root` can follow the command. The default is `architecture.yaml` without parent lookup.
 Help and version print text and exit 0 without loading policy. Usage errors stay JSON.
 
-Policies require at least one explicit Dart project with an ID and package roots.
-`init` creates `app` at `./` with empty scope, exclusions, subsystems and nodes.
+Policies require at least one project with an ID, adapter and nonempty package roots.
+Dart projects use `adapter: dart`; TypeScript projects additionally require a
+repository-relative `tsconfig` file. Both adapters share one permission graph.
+`init` defaults to Dart; `--template typescript` declares `tsconfig.json` and the
+root package. Both starters create `app` at `./` with empty scope, exclusions,
+subsystems and nodes. They create policy and skill files, not project inputs.
 Prepare packages before `check`, even with empty scope; queries need no preparation.
 
 ## Exact status/exit mapping
 
 ```text
-Policy version: 4
-JSON schema version: 6
+Policy version: 5
+JSON schema version: 7
 
 ok: 0
 negative: 1
@@ -45,8 +49,9 @@ usage_error: 64
 ```
 
 By default read one JSON object from stdout. For export, read diagnostics
-from stderr and the document from stdout or `--out`. Policy and response
-versions evolve independently. Check defaults to compact findings; `--detail full`
+from stderr and the document from stdout or `--out`. Policy 5 and result 7 replace policy 4 and result 6 together. Migrate a Dart
+policy by changing only `version: 4` to `version: 5`; update result consumers
+together. Old policies fail before any project opens. Check defaults to compact findings; `--detail full`
 adds coverage, facts and input identity. Equivalent failed assignments in compact
 unknowns share ordered `paths`; full retains individual `path` rows.
 
@@ -71,6 +76,58 @@ parsing. Use a rootless URI without authority. Correct mismatches in the command
 (`usage_error`) or at the original example's specifier (`invalid_policy`). Other spellings,
 including relative paths and `file:`, remain independent. Literal rules compare
 the original string. No specifier proves package origin or the physical target.
+
+## Prepared inspection and recovery
+
+Dart inspection requires an external supported Dart SDK and prepared package
+configuration. A Git installation supports Dart and every policy-only command.
+TypeScript inspection requires the authenticated paired platform distribution
+with its pinned TypeScript 7.1.2 compiler and embedded standard libraries.
+No local Node, Go or TypeScript installation is required or selected. Missing,
+changed, linked or wrong-target helpers produce localized incomplete evidence;
+restore the complete matching distribution and rerun. Independent Dart facts and
+proved violations remain visible. `tool_versions.projects[].runtime_version`
+reports the compiler version when known and `null` otherwise.
+
+TypeScript selects `.ts`, `.tsx`, `.mts` and `.cts`, including declarations.
+Configs, extends and project references define effective contexts; full coverage
+reports config, ordered references, option digest and compiler version for each.
+Prepare `node_modules` with npm or pnpm before checking. Supported provenance is
+npm package-lock schema 3 and pnpm lock schema 9, including workspaces, hoists,
+aliases, peer snapshots, registry, immutable Git, path and workspace dependencies.
+`package.json` declarations map `devDependencies`, `peerDependencies` and
+`optionalDependencies` to snake case policy sections; overrides constrain versions
+and never satisfy a missing direct declaration. Unsupported or ambiguous demanded
+proof stays incomplete. Correct the prepared metadata, then rerun.
+
+Dependencies include imports, exports, type queries, literal dynamic imports,
+unshadowed CommonJS `require`, import equals and triple-slash references.
+Type-only operands retain `type_only`; a mixed binding list remains a value use.
+A single TypeScript choice has `branch: null`; conditional outcomes retain their
+context. Dart branch numbering and part semantics are unchanged.
+Computed or unresolved operands, damaged syntax, missing context membership and
+unsupported compiler options or required plugins leave explicit gaps, while
+independent facts survive. `strict_modules` reports implementation scripts and
+noncanonical relative or proved builtin spellings; ambient declarations are valid.
+
+`npm:` keys identify an exact bare package head, optionally `@scope/name`;
+subpath imports retain that head. Components start with ASCII letters, digits or
+hyphen and may then contain dots or underscores. Dart's alphabet is unchanged.
+`node:` keys use the closed Node v26.15.0 Linux x64 default builtin catalog,
+including full subpaths and prefix-only names. Aliases and compiler-selected
+packages keep their local or package identity. `ts_lib:` keys use canonical
+lowercase names from the pinned compiler catalog, only for explicit library
+references. Neither namespace admits declarations or entry files. Matching a
+specifier never proves physical identity. Literal paths, including square
+brackets, compare literally; only stars have wildcard meaning in supported globs.
+
+Inspection reads prepared inputs only. It never installs packages, runs project
+code, loaders, generators or scripts, downloads a compiler, or invokes Node.
+Yarn and Plug'n'Play provenance, alternate compilers, a Go adapter and implicit
+framework runtime edges are unsupported. Prepare supported inputs or narrow the
+requested proof; an incomplete result never certifies a missing dependency.
+Policy validation, planned queries and graph exports read no project configs and
+launch no compiler, including when the helper is absent.
 
 ## Layers
 

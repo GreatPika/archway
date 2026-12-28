@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:archway:export-diagnostics:6",
+  "$id": "urn:archway:export-diagnostics:7",
   "type": "object",
   "properties": {
     "command": {
       "const": "export"
     },
     "schema_version": {
-      "const": 6
+      "const": 7
     },
     "tool_versions": {
       "$ref": "#/$defs/versions"
@@ -348,7 +348,8 @@
             "require",
             "dynamic_import",
             "part",
-            "part_of"
+            "part_of",
+            "reference"
           ]
         },
         "branch": {
@@ -392,12 +393,38 @@
             }
           },
           "else": {
-            "properties": {
-              "branch": {
-                "type": "integer",
-                "minimum": 0
+            "if": {
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "pattern": "\\.(?:ts|tsx|mts|cts)(?![\\s\\S])"
+                }
               }
-            }
+            },
+            "then": {
+              "properties": {
+                "branch": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "branch": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "$comment": "This adapterless diagnostic projection admits null for a single TypeScript choice; Dart imports retain numeric branches and Dart parts retain null."
           }
         }
       ]

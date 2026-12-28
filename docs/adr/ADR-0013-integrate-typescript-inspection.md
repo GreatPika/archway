@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-26
-- Implementation state: partially implemented
+- Implementation state: implemented
 - Current owners:
   - lib/src/cli
   - lib/src/policy_loading
@@ -58,5 +58,7 @@ obligation remains binding.
 
 [Native build checks](../../tool/typescript/build.py) establish private compiler
 delivery. The [accepted contract](../planning/plans/2026-12-26-typescript-adapter-and-distribution.md)
-owns staged integration and evidence; public integration remains pending.
+owns integration and release evidence. Public CLI composition captures Dart and
+TypeScript together under policy 5 and result 7; the paired distribution supplies
+the trusted compiler while Git retains Dart and policy-only support.
 Validate history with `python3 tool/validation/verify_adr.py`.

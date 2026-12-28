@@ -155,7 +155,7 @@ Future<void> main(List<String> arguments) async {
       ['owner'],
       ['owner', '../escape'],
       ['owner', 'C:relative'],
-      ['owner', 'src/[x]'],
+      ['owner', 'src/{x}'],
       ['node', 'app', '--path', 'src/app/a'],
       ['node', '--path'],
       ['node', 'app', '--limit', '1'],

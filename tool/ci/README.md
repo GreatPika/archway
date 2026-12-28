@@ -9,8 +9,7 @@ Release tags run these workflows regardless of paths.
 The [distribution workflow](../../.github/workflows/distribution.yml) calls the
 [native compiler workflow](../../.github/workflows/typescript.yml) once on
 Linux x64, macOS arm64 and Windows x64, then checks each paired archive.
-Git installation remains a separate package job. Candidates do not enable
-public TypeScript selection. [Build pins](../typescript/pins.json) bind the
+Git installation remains a separate package job. The public CLI selects Dart and TypeScript from the same captured bindings. [Build pins](../typescript/pins.json) bind the
 Microsoft source archive, unmodified compiler version, Go toolchain, module
 inputs and every embedded default library. [Dependency checksums](../typescript/dependencies.sum)
 retain all upstream entries and add the transitive tool graph's missing sums;
@@ -65,12 +64,10 @@ python3 tool/distribution/install.py remove --destination /canonical/parent/arch
 python3 tool/distribution/lifecycle.py --archive ARCHIVE --sha256 TRUSTED_SHA256 --private-probe PRIVATE_PROBE --foreign-probe FOREIGN_PROBE --dart /absolute/dart-sdk/bin/dart --compiler-work /absolute/compiler-build --evidence /absolute/lifecycle.json
 ```
 
-The two private acceptance executables remain outside the ZIP. They exercise
-compiled helper pins and actual mixed inspection beside the installed pair;
-the packaged default currently exercises its existing Dart and policy routes.
-Its unused TypeScript defines can be removed by tree shaking; the
-[contract's coordinated public switch](../../docs/planning/plans/2026-12-26-typescript-adapter-and-distribution.md#execution-units)
-owns default composition and final public artifact acceptance. Runtime commands
+The two private acceptance executables remain outside the ZIP. They supplement
+public acceptance with native protocol and foreign-target controls. The actual
+packaged default consumes its compile-time helper pins and exercises TypeScript
+and mixed inspection, replacement, refusal and reinstall offline. Runtime commands
 never import the installer, unpack archives or choose helper pins from environment.
 The lifecycle builds a synthetic prior AOT package identity, verifies full-directory
 update, trust refusals with retained Dart evidence, reinstall and removal with an

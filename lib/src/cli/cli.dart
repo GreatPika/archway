@@ -7,6 +7,8 @@ import '../bootstrap/bootstrap.dart';
 import '../inspection/inspection.dart';
 import '../inspection/inspection_adapter_binding.dart';
 import '../adapters/dart/dart_adapter.dart';
+import '../adapters/typescript/compiler_build.dart';
+import '../adapters/typescript/typescript_adapter.dart';
 import '../io/physical_paths.dart';
 import '../core/plan/plan.dart';
 import '../core/plan/policy_definition.dart';
@@ -28,7 +30,12 @@ class CLI {
   final Future<void>? cancelled;
   final void Function(InputRecheck)? onCheckedInputs;
   CLI({InspectionBindings? bindings, this.cancelled, this.onCheckedInputs})
-    : bindings = bindings ?? InspectionBindings([dartAdapterBinding]);
+    : bindings =
+          bindings ??
+          InspectionBindings([
+            dartAdapterBinding,
+            typescriptAdapterBinding(CompilerBuild.distribution()),
+          ]);
 
   // Admission must finish before routes acquire policy or write output.
   // keeping its failure precedence here makes the public run seam auditable.

@@ -52,10 +52,10 @@
     "base": "fixtures/validate-ok.json",
     "rejection": {
       "stage": "schema",
-      "rule": "Public result uses JSON schema version 6",
+      "rule": "Public result uses JSON schema version 7",
       "schema_paths": ["/schema_version", "/properties/schema_version"],
       "changes": [
-        {"at": ["schema_version"], "before": 2, "after": 6}
+        {"at": ["schema_version"], "before": 2, "after": 7}
       ]
     }
   },
@@ -259,7 +259,7 @@
       "stage": "schema",
       "rule": "Dry-run includes policy content",
       "changes": [
-        {"at": ["payload", "planned_files"], "before": [], "after": [{"path": "architecture.yaml", "content": "version: 4\nsubsystems: []\nprojects:\n  - id: app\n    adapter: dart\n    package_roots: [./]\nscope: []\nexclude: []\nnodes: []\n"}]}
+        {"at": ["payload", "planned_files"], "before": [], "after": [{"path": "architecture.yaml", "content": "version: 5\nsubsystems: []\nprojects:\n  - id: app\n    adapter: dart\n    package_roots: [./]\nscope: []\nexclude: []\nnodes: []\n"}]}
       ]
     }
   },
@@ -406,10 +406,10 @@
     "base": "fixtures/policy-mixed.json",
     "rejection": {
       "stage": "schema",
-      "rule": "Only policy version 4 is accepted",
+      "rule": "Only policy version 5 is accepted",
       "schema_paths": ["/version", "/properties/version"],
       "changes": [
-        {"at": ["version"], "before": 1, "after": 4}
+        {"at": ["version"], "before": 1, "after": 5}
       ]
     }
   },
@@ -441,8 +441,8 @@
     "file": "fixtures/policy-invalid-unknown-adapter.json",
     "rejection": {
       "stage": "schema",
-      "rule": "Project adapter must be dart, not python",
-      "schema_paths": ["/projects/0/adapter", "/properties/projects/items/properties/adapter"],
+      "rule": "Project adapter must be dart or typescript, not python",
+      "schema_paths": ["/projects/0", "/properties/projects/items/oneOf"],
       "observed": {"at": ["projects", 0, "adapter"], "value": "python"}
     }
   },
@@ -498,7 +498,7 @@
     "rejection": {
       "stage": "schema",
       "rule": "Dart project roots cannot be empty",
-      "schema_paths": ["/projects/1/package_roots", "/properties/projects/items/properties/package_roots"],
+      "schema_paths": ["/projects/1", "/properties/projects/items/oneOf"],
       "changes": [
         {"at": ["projects", 1, "package_roots"], "before": [], "after": ["dart_app/"]}
       ]
@@ -512,7 +512,7 @@
       "rule": "Policy version is an integer, not a string",
       "schema_paths": ["/version", "/properties/version"],
       "changes": [
-        {"at": ["version"], "before": "3", "after": 4}
+        {"at": ["version"], "before": "3", "after": 5}
       ]
     }
   },
@@ -956,8 +956,8 @@
     "file": "fixtures/policy-invalid-typescript.json",
     "rejection": {
       "stage": "schema",
-      "rule": "Project adapter must be dart, not typescript",
-      "schema_paths": ["/projects/0/adapter", "/properties/projects/items/properties/adapter"],
+      "rule": "TypeScript projects require package roots as well as tsconfig",
+      "schema_paths": ["/projects/0", "/properties/projects/items/oneOf"],
       "observed": {"at": ["projects", 0, "adapter"], "value": "typescript"}
     }
   },

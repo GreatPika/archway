@@ -10,6 +10,113 @@ import '../../tool/validation/json_schema.dart';
 // Malformed and valid literal schemas stay together at the same constructor/validation boundary.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
+  test('dependency branches distinguish TypeScript single choices from Dart branches', () {
+    final source = jsonObject(
+      jsonDecode(
+        File('contracts/json/public-result.schema.json').readAsStringSync(),
+      ),
+    );
+    final schema = ContractSchema({
+      r'$defs': source[r'$defs'],
+      r'$ref': '#/\$defs/dependency',
+    });
+    final dependency = <String, Object?>{
+      'source': 'src/main.ts',
+      'target': 'src/value.ts',
+      'source_module_id': 'app',
+      'target_module_id': 'core',
+      'kind': 'import',
+      'branch': null,
+    };
+    for (final suffix in ['ts', 'tsx', 'mts', 'cts']) {
+      expect(
+        schema.errors({...dependency, 'source': 'src/main.$suffix'}),
+        isEmpty,
+      );
+    }
+    expect(
+      schema.errors({...dependency, 'source': 'src/main.dart'}),
+      isNotEmpty,
+    );
+    expect(
+      schema.errors({...dependency, 'source': 'src/main.dart', 'branch': 0}),
+      isEmpty,
+    );
+    expect(schema.errors({...dependency, 'branch': -1}), isNotEmpty);
+    expect(
+      schema.errors({...dependency, 'source': 'src/main.dart', 'kind': 'part'}),
+      isEmpty,
+    );
+    expect(
+      schema.errors({
+        ...dependency,
+        'source': 'src/main.dart',
+        'kind': 'part',
+        'branch': 0,
+      }),
+      isNotEmpty,
+    );
+  });
+
+  test(
+    'init result admits both public templates and rejects other suppliers',
+    () {
+      final schema = ContractSchema(
+        jsonDecode(
+          File('contracts/json/public-result.schema.json').readAsStringSync(),
+        ),
+      );
+      final frame = jsonObject(
+        jsonDecode(
+          File('contracts/json/fixtures/init-created.json').readAsStringSync(),
+        ),
+      );
+      final payload = jsonObject(frame['payload']);
+      for (final template in ['dart', 'typescript']) {
+        payload['template'] = template;
+        expect(schema.errors(frame), isEmpty, reason: template);
+      }
+      payload['template'] = 'go';
+      expect(schema.errors(frame), isNotEmpty);
+    },
+  );
+
+  test(
+    'result coverage discriminates TypeScript and Dart context descriptors',
+    () {
+      final source = jsonObject(
+        jsonDecode(
+          File('contracts/json/public-result.schema.json').readAsStringSync(),
+        ),
+      );
+      final schema = ContractSchema({
+        r'$defs': source[r'$defs'],
+        r'$ref': '#/\$defs/project_coverage',
+      });
+      final row = <String, Object?>{
+        'project_id': 'web',
+        'adapter': 'typescript',
+        'status': 'complete',
+        'files': 1,
+        'analyzed_files': 1,
+        'contexts': [
+          {
+            'context_id': 'web-context',
+            'descriptor': {
+              'config': 'tsconfig.json',
+              'references': ['packages/core/tsconfig.json'],
+              'options_digest': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+              'compiler_version': '7.1.2',
+            },
+          },
+        ],
+      };
+      expect(schema.errors(row), isEmpty);
+      expect(schema.errors({...row, 'adapter': 'dart'}), isNotEmpty);
+      expect(schema.errors({...row, 'adapter': 'go'}), isNotEmpty);
+    },
+  );
+
   test('fails closed on empty enums at root and nested schema positions', () {
     for (final schema in [
       {'enum': <Object?>[]},

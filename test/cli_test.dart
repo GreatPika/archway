@@ -230,7 +230,7 @@ void main() {
     ),
   );
   test(
-    'empty direct rules preserve real query and check fields in JSON v6',
+    'empty direct rules preserve real query and check fields in JSON v7',
     () async {
       final root = await dartFixture();
       final policy = File('${root.path}/architecture.yaml');
@@ -644,7 +644,7 @@ void main() {
     const name = 'chosen.yaml';
     final policy = File('${root.path}/$name');
     const base = """
-version: 4
+version: 5
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [ui/, billing/]
 exclude: []
@@ -785,7 +785,7 @@ examples:
     final policy = File('${root.path}/architecture.yaml');
     final defaultPolicy = '${Directory.current.path}/architecture.yaml';
     await policy.writeAsString(
-      'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
+      'version: 5\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
     );
     var typeRequests = 0, fileRequests = 0;
     final outerZone = Zone.current;
@@ -1099,7 +1099,7 @@ forbidden_reachability:
       expect(out.toString().split('\n'), hasLength(2));
       final value = jsonObject(jsonDecode(out.toString()));
       expect(schema.errors(value), isEmpty);
-      expect(value['schema_version'], 6);
+      expect(value['schema_version'], 7);
       expect(value['exit_code'], expectedExit);
       expect(
         value['status'],
@@ -1183,7 +1183,7 @@ forbidden_reachability:
       );
     }
   });
-  test('CLI selected declarations retain JSON v6 attribution with incomplete precedence', () async {
+  test('CLI selected declarations retain JSON v7 attribution with incomplete precedence', () async {
     final root = await hostedFixture();
     final policy = File('${root.path}/architecture.yaml');
     final original = await policy.readAsString();
@@ -1325,7 +1325,7 @@ forbidden_reachability:
       });
     }
   });
-  test('CLI package deny preserves exact JSON v6 attribution and incomplete precedence', () async {
+  test('CLI package deny preserves exact JSON v7 attribution and incomplete precedence', () async {
     final root = await hostedFixture();
     final policy = File('${root.path}/architecture.yaml');
     final original = await policy.readAsString();
@@ -1381,7 +1381,7 @@ forbidden_reachability:
       expect(out.toString().split('\n'), hasLength(2));
       final value = jsonObject(jsonDecode(out.toString()));
       expect(schema.errors(value), isEmpty);
-      expect(value['schema_version'], 6);
+      expect(value['schema_version'], 7);
       expect(value['status'], incomplete ? 'incomplete' : 'negative');
       final payload = jsonObject(value['payload']);
       expect(payload['observed'], {
@@ -1428,7 +1428,7 @@ forbidden_reachability:
     'CLI check emits its complete report and status on stdout only',
     () async {
       final root = await dartFixture(
-        policy: 'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
+        policy: 'version: 5\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
       );
       final stdout = StringBuffer(), stderr = StringBuffer();
       final exit = await CLI().run([
@@ -1473,7 +1473,7 @@ forbidden_reachability:
     final value = jsonObject(jsonDecode(out.toString()));
     expect(schema.errors(value), isEmpty);
     expect(value['command'], 'init');
-    expect(value['schema_version'], 6);
+    expect(value['schema_version'], 7);
     expect(value['resolved_root'], await root.resolveSymbolicLinks());
     expect(value['policy_path'], isNull);
     expect(value['policy_hash'], isNull);
@@ -1521,7 +1521,7 @@ forbidden_reachability:
     expect(value['policy_path'], 'architecture.yaml');
     expect(
       value['policy_hash'],
-      'sha256:c2bf352af2b9ed4542d6d5497a8c2ed687efc14a870377e270fb190d01fd4df4',
+      'sha256:1794169dde66e0dbaaf35ad6a8e9c7e7cf9870d417bb170110c9de3454dc940b',
     );
     expect(value['payload'], {'policy_valid': true, 'projects': 1, 'nodes': 0});
     expect(value['diagnostics'], isEmpty);
@@ -1625,7 +1625,7 @@ forbidden_reachability:
       addTearDown(() => temp.delete(recursive: true));
       final selected = await Directory('${temp.path}/selected').create();
       await File('${selected.path}/architecture.yaml').writeAsString(
-        'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
+        'version: 5\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
       );
       await File('${temp.path}/file').create();
       for (final (name, target) in [
@@ -1792,7 +1792,7 @@ forbidden_reachability:
       addTearDown(() => parent.delete(recursive: true));
       final root = await Directory('${parent.path}/child').create();
       await File('${parent.path}/architecture.yaml').writeAsString(
-        'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
+        'version: 5\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
       );
       final missingOut = StringBuffer();
       expect(
@@ -1810,7 +1810,7 @@ forbidden_reachability:
         'POLICY_READ_FAILED',
       );
       await File('${root.path}/chosen.yaml').writeAsString(
-        'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
+        'version: 5\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
       );
       final out = StringBuffer();
       final exit = await CLI().run([
@@ -1851,7 +1851,6 @@ forbidden_reachability:
         'C:\\policy.yaml',
         'x*',
         'x?',
-        'a[0]',
         'a{b}',
         'dir/',
         'dir/.',
@@ -1910,7 +1909,7 @@ forbidden_reachability:
     addTearDown(() => root.delete(recursive: true));
     await Directory('${root.path}/café').create();
     await File('${root.path}/café/Policy.yaml').writeAsString(
-      'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
+      'version: 5\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
     );
     final out = StringBuffer();
     final exit = await CLI().run([

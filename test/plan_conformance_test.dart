@@ -9,11 +9,15 @@ import 'dart:io';
 import 'package:archway/src/core/plan/plan.dart';
 import 'package:archway/src/core/plan/project_format.dart';
 import 'package:archway/src/core/plan/policy_definition.dart';
+import 'package:archway/src/core/plan/reachability_glob.dart';
+import 'package:archway/src/core/plan/repository_path.dart';
+import 'package:archway/src/core/assessment/placement.dart';
 import 'package:archway/src/policy_loading/policy_loader.dart';
 import 'package:test/test.dart';
 import 'package:crypto/crypto.dart';
 
 import '../tool/validation/json_schema.dart';
+import 'plan/structure/placement_fixture.dart';
 
 // Independent schema comparisons separate versioned forest and path shape from
 // restricted YAML typing and normalized path semantics. Literal positive and
@@ -623,7 +627,7 @@ void main() {
     );
     addTearDown(() => root.delete(recursive: true));
     final policy = <String, Object?>{
-      'version': 4,
+      'version': 5,
       'projects': [
         {
           'id': 'app',
@@ -1577,7 +1581,7 @@ void main() {
           ),
       ]) {
         final policy = {
-          'version': 4,
+          'version': 5,
           'projects': [
             {
               'id': 'app',
@@ -1619,19 +1623,19 @@ void main() {
     final root = await Directory.systemTemp.createTemp('archway-yaml-');
     addTearDown(() => root.delete(recursive: true));
     const empty =
-        'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n';
+        'version: 5\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n';
     for (final source in [
       '$empty---\n$empty',
-      '${empty}version: 4\n',
-      'version: 4\nsubsystems: []\nprojects: [{id: a, id: b}]\nscope: []\nexclude: []\nnodes: []\n',
+      '${empty}version: 5\n',
+      'version: 5\nsubsystems: []\nprojects: [{id: a, id: b}]\nscope: []\nexclude: []\nnodes: []\n',
       '${empty}1: ignored\n',
       '${empty}extra: {false: ignored}\n',
-      'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: [{id: app, 42: wrong}]\n',
+      'version: 5\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: [{id: app, 42: wrong}]\n',
       '${empty}extra: {<<: ignored}\n',
       '${empty}extra: .nan\n',
       '${empty}extra: .inf\n',
       '${empty}extra: -.Inf\n',
-      'version: 4\nsubsystems: []\nprojects: &empty []\nscope: *empty\nexclude: []\nnodes: []\n',
+      'version: 5\nsubsystems: []\nprojects: &empty []\nscope: *empty\nexclude: []\nnodes: []\n',
       '${empty}extra: &value plain\n',
       '${empty}extra: &value []\n',
       '${empty}extra: &value {}\n',
@@ -1669,7 +1673,7 @@ void main() {
     addTearDown(() => root.delete(recursive: true));
     final cases = <(Map<String, Object?>, String)>[
       ({'version': '2'}, '/version'),
-      ({'version': 4.0, 'subsystems': <Object?>[]}, '/version'),
+      ({'version': 5.0, 'subsystems': <Object?>[]}, '/version'),
       ({'scope': 'src/'}, '/scope'),
       (
         {
@@ -1789,7 +1793,7 @@ void main() {
     for (final (changes, pointer) in cases) {
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 4,
+          'version': 5,
           'subsystems': <Object?>[],
           'projects': [
             {
@@ -1821,7 +1825,7 @@ void main() {
       addTearDown(() => root.delete(recursive: true));
       final file = File('${root.path}/architecture.yaml');
       final policy = <String, Object?>{
-        'version': 4,
+        'version': 5,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -1892,7 +1896,6 @@ void main() {
         'a/\u007fb',
         'a/*.ts',
         'https://a/b',
-        'src/[a].ts',
         'src/{a}.ts',
       ]) {
         expect(
@@ -1910,7 +1913,7 @@ void main() {
       final root = await Directory.systemTemp.createTemp('archway-yaml-valid-');
       addTearDown(() => root.delete(recursive: true));
       await File('${root.path}/architecture.yaml').writeAsString(
-        '%YAML 1.2\n---\nversion: 4 # comment\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: [src/]\nexclude: []\nnodes:\n'
+        '%YAML 1.2\n---\nversion: 5 # comment\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: [src/]\nexclude: []\nnodes:\n'
         '  - id: yes\n    responsibility: |\n      Keep exact text.\n    owns: ["src/"]\n    public: [\'src/future\']\n    allows: []\n',
       );
       final result = await loadPlan(
@@ -1936,7 +1939,7 @@ void main() {
     addTearDown(() => root.delete(recursive: true));
     final file = File('${root.path}/architecture.yaml');
     final empty =
-        'version: 4\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n'
+        'version: 5\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n'
         'subsystems: []\n';
     for (final source in [
       '!!map\n$empty',
@@ -1963,9 +1966,9 @@ void main() {
         '!<tag:yaml.org,2002:int>',
         '!<tag:example.test,2026:value>',
       ])
-        empty.replaceFirst('version: 4', 'version: $tag 2'),
+        empty.replaceFirst('version: 5', 'version: $tag 2'),
       for (final value in ['2', '"2"', "'2'", '|-\n  2', '>-\n  2'])
-        empty.replaceFirst('version: 4', 'version: ! $value'),
+        empty.replaceFirst('version: 5', 'version: ! $value'),
       for (final value in [
         '1',
         '0',
@@ -1981,7 +1984,7 @@ void main() {
         '""',
         '.nan',
       ])
-        empty.replaceFirst('version: 4', 'version: !!float $value'),
+        empty.replaceFirst('version: 5', 'version: !!float $value'),
       for (final directive in [
         '%TAG !! tag:yaml.org,2002:',
         '%TAG !core! tag:yaml.org,2002:',
@@ -1991,7 +1994,7 @@ void main() {
       ])
         '$directive\n---\n$empty',
       '%TAG !core! tag:yaml.org,2002:\n---\n'
-          '${empty.replaceFirst('version: 4', 'version: !core!int 2')}',
+          '${empty.replaceFirst('version: 5', 'version: !core!int 2')}',
     ]) {
       await file.writeAsString(source);
       final result = await loadPlan(
@@ -2028,7 +2031,7 @@ void main() {
     ]) {
       final source =
           '# !<tag:yaml.org,2002:int> malformed comment text\n'
-          '%YAML 1.2\n---\nversion: 4\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes:\n'
+          '%YAML 1.2\n---\nversion: 5\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes:\n'
           '  - id: app\n    responsibility: $scalar\n    owns: []\n    public: []\n    allows: []\n'
           'subsystems: []\n';
       await File('${root.path}/architecture.yaml').writeAsString(source);
@@ -2130,7 +2133,11 @@ Future<void> _expectExternalDependencyShapes(
         selection,
         formats: ProjectFormats([dartProjectFormat]),
       );
-      expect(schema.errors(policy).isEmpty, pointer == null, reason: '$block');
+      expect(
+        schema.errors(policy).isEmpty,
+        pointer == null || _typescriptSchemaCase(block),
+        reason: '$block',
+      );
       expect(
         loaded.status,
         pointer == null ? 'ok' : 'invalid_policy',
@@ -2149,7 +2156,7 @@ Future<void> _expectExternalDependencyShapes(
 
 Map<String, Object?> _externalDependencyPolicy({required bool hierarchical}) =>
     {
-      'version': 4,
+      'version': 5,
       'projects': [
         {
           'id': 'fixture',
@@ -2226,11 +2233,108 @@ void _expectSamePlanQueries(Plan plan, Plan original) {
   );
 }
 
+void _bracketGlobConformance() {
+  test('literal brackets retain glob wildcard boundaries', () {
+    final glob = ReachabilityGlob(normalizeRepositoryGlob('src/[id]/**/*.ts'));
+    for (final path in ['src/[id]/main.ts', 'src/[id]/nested/main.ts']) {
+      expect(glob.matches(path), isTrue, reason: path);
+    }
+    for (final path in [
+      'src/id/main.ts',
+      'src/i/main.ts',
+      'src/d/main.ts',
+      'src/[id]/main.dart',
+      'src/[other]/main.ts',
+    ]) {
+      expect(glob.matches(path), isFalse, reason: path);
+    }
+  });
+}
+
+// Keep admission, prepared address and literal/nonmatch selection in one witness.
+// ignore: halstead-volume
+void _bracketPlacementConformance() {
+  test('literal brackets retain placement selection boundaries', () async {
+    final template = StructuralPathTemplate.parse('src/[id]/{area}/');
+    expect(template?.render({'area': 'a_b'}, null), 'src/[id]/a_b');
+    final fixture = await createPlacementFixture();
+    fixture.route['template'] = 'src/[id]/{area}/{slot}/';
+    final loaded = await fixture.admit(format: dartProjectFormat);
+    expect(loaded.status, 'ok');
+    final profile =
+        loaded.plan?.structure.discovery['workspace'] ??
+        (throw StateError('Missing admitted placement profile'));
+    final group =
+        profile.membership?.placements.single ??
+        (throw StateError('Missing admitted placement group'));
+    final row = group.rows.single;
+    final query = FilePlacementQuery(group, [
+      RenderedFilePlacement(
+        profile,
+        null,
+        group,
+        row,
+        group.preparedAddresses[row] ??
+            (throw StateError('Missing prepared placement address')),
+      ),
+    ], format: dartProjectFormat);
+    for (final (path, matches) in [
+      ('pkg/src/[id]/a_b/main.dart', true),
+      ('pkg/src/id/a_b/main.dart', false),
+      ('pkg/src/i/a_b/main.dart', false),
+      ('pkg/src/[other]/a_b/main.dart', false),
+      ('pkg/src/[id]/a_b/nested/main.dart', false),
+    ]) {
+      expect(
+        query.possible(Ownership(path, 'owned', 'app'), 'src/'),
+        matches ? [row] : isEmpty,
+        reason: path,
+      );
+    }
+  });
+}
+
+void _bracketCollisionConformance() {
+  for (final spelling in ['[é]', '[e\u0301]']) {
+    test('literal brackets retain normalized placement spelling $spelling', () {
+      expect(
+        StructuralPathTemplate.parse('$spelling{package.name}.dart')
+            ?.render({}, 'app'),
+        '[é]app.dart',
+      );
+    });
+  }
+  test('literal brackets retain normalized placement collisions', () async {
+    final fixture = await createPlacementFixture();
+    fixture.row['special_template'] = '[é]{package.name}.dart';
+    fixture.rows.add({
+      ...fixture.row,
+      'special_template': '[e\u0301]{package.name}.dart',
+    });
+    final duplicate = await fixture.admit(format: dartProjectFormat);
+    expect(duplicate.status, 'invalid_policy');
+    expect(
+      duplicate.diagnostics.map(
+        (finding) => (finding.code, finding.rulePointer),
+      ),
+      [
+        ('STRUCTURE_PLACEMENT_COLLISION', firstRowPointer),
+        ('STRUCTURE_PLACEMENT_COLLISION', secondRowPointer),
+      ],
+    );
+    fixture.rows.last['special_template'] = '[other]{package.name}.dart';
+    expect((await fixture.admit(format: dartProjectFormat)).status, 'ok');
+  });
+}
+
 // The full field × input matrix compares loader admission and the
 // independent schema with original diagnostic pointers for each rejected input.
 // Keep the explicit cross-product and literal edge cases as one parity oracle.
 // ignore: source-lines-of-code, halstead-volume
 void _pathShapeConformance() {
+  _bracketGlobConformance();
+  _bracketPlacementConformance();
+  _bracketCollisionConformance();
   test('portable path shape agrees across policy fields', () async {
     final root = await Directory.systemTemp.createTemp('archway-path-shape-');
     addTearDown(() => root.delete(recursive: true));
@@ -2247,7 +2351,10 @@ void _pathShapeConformance() {
         ('a\n', false),
         ('a\r', false),
         ('a\u0000', false),
-        for (final marker in '*?[]{}'.split('')) ('a$marker', false),
+        ('src/[id]/file.ts', true),
+        ('a[', true),
+        ('a]', true),
+        for (final marker in '*?{}'.split('')) ('a$marker', false),
         ('/a', false),
         ('a:b', false),
         ('', false),
@@ -2293,7 +2400,7 @@ String _asPolicyYaml(Map<String, Object?> policy) =>
         .replaceAll('\u2029', r'\u2029');
 
 Map<String, Object?> _pathPolicy(String field, Object? value) => {
-  'version': 4,
+  'version': 5,
   'scope': field == 'scope' ? [value] : ['./'],
   'exclude': field == 'exclude' ? [value] : <Object?>[],
   'projects': [
@@ -2380,7 +2487,7 @@ void _pathBoundaryConformance() {
     final baseline = _pathPolicy('scope', './');
     for (final (policy, code, pointer) in [
       (baseline, null, null),
-      ({...baseline, 'version': 4.0}, 'POLICY_SCHEMA_INVALID', '/version'),
+      ({...baseline, 'version': 5.0}, 'POLICY_SCHEMA_INVALID', '/version'),
       (_pathPolicy('public', 'src/api.dart'), null, null),
       (
         _pathPolicy('public', 'src/a/..'),
@@ -2422,3 +2529,41 @@ Object? _policyPointerValue(Map<String, Object?> policy, String pointer) {
   }
   return value;
 }
+
+// Policy 5's union admits these TypeScript spellings. The same cases must still
+// fail the Dart-only runtime admission above at their original pointers.
+bool _typescriptSchemaCase(Object? block) => switch (block) {
+  {
+    'modules': {
+      'client': {'entrypoints': {'npm:@scope/river': Map<Object?, Object?>()}},
+    },
+  } =>
+    true,
+  {'declarations': {'npm:http': List<Object?>()}} => true,
+  {
+    'packages': [
+      {
+        'dependencies': {
+          'constraints': {'@scope/core': Map<Object?, Object?>()},
+        },
+      },
+    ],
+  } =>
+    true,
+  {'packages': [final Map<Object?, Object?> binding]} => binding.values.any(
+    (section) =>
+        section is Map<Object?, Object?> &&
+        section.values.any(
+          (value) =>
+              value is List<Object?> &&
+              value.length == 1 &&
+              const {
+                '@scope/pkg',
+                '@scope/river',
+                '1bad',
+                'bad-name',
+              }.contains(value.single),
+        ),
+  ),
+  _ => false,
+};

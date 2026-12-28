@@ -729,11 +729,11 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
     final policy = File(p.join(project.path, 'architecture.yaml'));
     final starter = loadYaml(policy.readAsStringSync()) as Map;
     final subsystems = starter['subsystems'];
-    if (starter['version'] != 4 ||
+    if (starter['version'] != 5 ||
         subsystems is! List ||
         subsystems.isNotEmpty) {
       throw StateError(
-        'Installed init must create an explicit Dart project under policy version 4.',
+        'Installed init must create an explicit Dart project under policy version 5.',
       );
     }
     final actualPolicy = await policy.rename(
@@ -1308,7 +1308,7 @@ Future<void> _verifyInstalledHtml(
 Future<void> _prepareLinkedDartCorpus(Directory project) async {
   File file(String relative) => File(p.join(project.path, relative));
   file('architecture.yaml').writeAsStringSync('''
-version: 4
+version: 5
 subsystems: []
 projects:
   - {id: app, adapter: dart, package_roots: [./]}
@@ -1470,7 +1470,7 @@ void _verifyPayload(
 // The first-declared subsystem sorts last. A direct
 // grant follows the order, while the observed reverse import has no grant.
 const _layeredPolicy = '''
-version: 4
+version: 5
 projects:
   - {id: app, adapter: dart, package_roots: [./]}
 scope: [lib/]
