@@ -621,6 +621,7 @@ Future<_ReplayResult> _replay(
         old.operation,
         old.project ?? '',
         old.limits,
+        role: old.role,
       );
       if (fresh.observation.identity != old.identity) changed = true;
       final refusal = fresh.observation.refusal;

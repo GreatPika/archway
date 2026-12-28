@@ -67,6 +67,7 @@ typedef AccessResult = ({
 
 /// Demand-only access and its route brackets share one transaction.
 /// All operations, including failed attempts, produce replayable typed evidence.
+/// Callers classify the input; replay retains that original role.
 // The before/after physical-route brackets, response acquisition and failure
 // evidence form one publication transaction. Splitting these steps would expose
 // a partial proof or lose the route already reached on an unsuccessful read.
@@ -76,8 +77,9 @@ Future<AccessResult> observeAccess(
   String root,
   String operation,
   String project,
-  ({int fileBytes, int responseBytes}) limits,
-) async {
+  ({int fileBytes, int responseBytes}) limits, {
+  required String role,
+}) async {
   final hops = <Map<String, String>>[];
   String? canonical;
   var routeHopCount = 0;
@@ -153,9 +155,7 @@ Future<AccessResult> observeAccess(
     observedFileUri(native),
     canonical,
     hash,
-    operation == 'read_file'
-        ? (_sourcePath(native) ? 'source' : 'config')
-        : 'resolution',
+    role,
     project,
     hops,
   );
@@ -282,9 +282,6 @@ Future<Map<String, Object?>> _accessResponse(
       throw const FormatException('Unknown read-only operation');
   }
 }
-
-bool _sourcePath(String path) =>
-    const ['.ts', '.tsx', '.mts', '.cts'].any(path.endsWith);
 
 Future<Map<String, Object?>> _readAccessFile(
   PhysicalPathTrace route,

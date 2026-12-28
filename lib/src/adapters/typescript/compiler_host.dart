@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import '../../core/assessment/input_observation.dart';
 import '../../observations/observed_access.dart';
 import 'compiler_wire.dart';
+import 'project_format.dart';
 
 /// One project-local read-only host, with bounded admission comparison copies.
 class CompilerHost {
@@ -32,6 +33,9 @@ class CompilerHost {
   /// Join its journal publication before releasing or merging original inputs.
   Future<void> drain() => _pending ?? Future<void>.value();
 
+  // Admission, issued I/O, journal-before-projection and comparison share one
+  // transaction, including the late release guard.
+  // ignore: halstead-volume
   Future<Map<String, Object?>> _call(Map<String, Object?> request) async {
     if (_closed) throw StateError('Compiler host is released.');
     final admitted = _hostOperation(request);
@@ -48,10 +52,17 @@ class CompilerHost {
     }
     final (operation, path) = admitted;
     final native = p.joinAll([root, ...path.split('/').skip(2)]);
-    final fresh = await observeAccess(native, root, operation, project, (
-      fileBytes: CompilerTraffic.fileLimit,
-      responseBytes: CompilerTraffic.frameLimit,
-    ));
+    final fresh = await observeAccess(
+      native,
+      root,
+      operation,
+      project,
+      (
+        fileBytes: CompilerTraffic.fileLimit,
+        responseBytes: CompilerTraffic.frameLimit,
+      ),
+      role: _hostRole(operation, native),
+    );
     // Journal before projecting a false result or rejecting changed evidence.
     observations.add(fresh.observation);
     final refusal = fresh.observation.refusal;
@@ -116,6 +127,10 @@ class CompilerHost {
     _clear();
   }
 }
+
+String _hostRole(String operation, String native) => operation == 'read_file'
+    ? (hasTypeScriptSourceSuffix(native) ? 'source' : 'config')
+    : 'resolution';
 
 bool _virtualPath(String path) =>
     (path == '/project' || path.startsWith('/project/')) &&

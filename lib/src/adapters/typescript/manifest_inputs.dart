@@ -5,6 +5,7 @@ import 'package:yaml/yaml.dart';
 
 import '../../core/assessment/input_observation.dart';
 import '../../observations/observed_access.dart';
+import 'project_format.dart';
 
 class TypeScriptManifestDocument {
   final Map<Object?, Object?>? value;
@@ -48,6 +49,7 @@ class TypeScriptManifestInputs {
       'realpath',
       project,
       (fileBytes: 8 * 1024 * 1024, responseBytes: 16 * 1024 * 1024),
+      role: 'resolution',
     );
     observations.add(access.observation);
     final status = access.response['status'] as String;
@@ -74,12 +76,14 @@ class TypeScriptManifestInputs {
     if (_documents.length >= 16384 || _inputBytes > 128 * 1024 * 1024) {
       return const TypeScriptManifestDocument(null, 'input limit', null);
     }
+    final native = p.joinAll([root, ...path.split('/')]);
     final access = await observeAccess(
-      p.joinAll([root, ...path.split('/')]),
+      native,
       root,
       'read_file',
       project,
       (fileBytes: 8 * 1024 * 1024, responseBytes: 16 * 1024 * 1024),
+      role: hasTypeScriptSourceSuffix(native) ? 'source' : 'config',
     );
     observations.add(access.observation);
     final canonical = access.observation.canonical;

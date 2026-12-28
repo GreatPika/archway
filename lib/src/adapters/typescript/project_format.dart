@@ -43,3 +43,7 @@ final typescriptProjectFormat = ProjectFormat(
   },
   structureOption: 'strict_modules',
 );
+
+/// Native read roles use suffixes, including a bare extension.
+bool hasTypeScriptSourceSuffix(String path) =>
+    typescriptProjectFormat.sourceExtensions.any(path.endsWith);
