@@ -27,6 +27,57 @@ void main() {
     'native npm instance proof',
     skip: build == null ? 'Requires authenticated native build' : false,
     () {
+      test('unsafe numeric prereleases stay unresolved beside safe registry evidence', () async {
+        final results = <Object?>[];
+        for (final example in [
+          (
+            version: '1.2.3-9007199254740992',
+            constraint: '<1.2.3-9007199254740993',
+          ),
+          (
+            version: '1.2.3-9007199254740991',
+            constraint: '<1.2.3-9007199254740993',
+          ),
+          (
+            version: '1.2.3-9007199254740990',
+            constraint: '<1.2.3-9007199254740991',
+          ),
+          (version: '1.2.3-alpha.1', constraint: '^1.2.3-alpha.0'),
+          (version: '1.2.3+9007199254740993', constraint: '1.2.3'),
+        ]) {
+          await fixture.prepare({'pkg': example.constraint, 'kept': '^1'});
+          await fixture.install('node_modules/pkg', 'pkg', example.version);
+          await fixture.install('node_modules/kept', 'kept', '1.0.0');
+          await fixture.saveLock();
+          final selected = await fixture.resolve(build, ['pkg', 'kept']);
+          final result = await fixture.prove('pkg', selected['pkg']!);
+          results.add([result.proof.value?.provenance, result.proof.causes]);
+          expect(
+            (await fixture.prove(
+              'kept',
+              selected['kept']!,
+            )).proof.value?.provenance,
+            'registry',
+          );
+          expect(result.source.mainNamePresence('pkg'), (
+            present: true,
+            complete: true,
+          ));
+        }
+        expect(results, [
+          [
+            null,
+            ['version'],
+          ],
+          [
+            null,
+            ['constraint'],
+          ],
+          ['registry', <String>[]],
+          ['registry', <String>[]],
+          ['registry', <String>[]],
+        ]);
+      });
       test('ambiguous wildcard constraints retain declarations and independent registry proof', () async {
         await fixture.prepare({'uncertain': '1.x.2', 'kept': '^1'});
         await fixture.install('node_modules/uncertain', 'uncertain', '1.2.3');

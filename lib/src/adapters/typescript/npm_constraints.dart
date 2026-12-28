@@ -7,12 +7,18 @@ RegExpMatch? _matchComparator(String term) => RegExp(
   r'^(\^|~|>=|<=|>|<|=)?v?(0|[1-9][0-9]*|[xX*])(?:\.(0|[1-9][0-9]*|[xX*]))?(?:\.(0|[1-9][0-9]*|[xX*]))?(-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$',
 ).firstMatch(term);
 
+// npm compares numeric prerelease identifiers through ECMAScript numbers.
+// Outside their exact integer domain, retain uncertainty instead of using
+// Dart's different integer ordering for either installed or demanded versions.
 bool _validPrerelease(String? suffix) =>
     suffix == null ||
-    !suffix
-        .replaceFirst('-', '')
-        .split('.')
-        .any((part) => RegExp(r'^0[0-9]+$').hasMatch(part));
+    !suffix.replaceFirst('-', '').split('.').any((part) {
+      if (!RegExp(r'^[0-9]+$').hasMatch(part)) return false;
+      final numeric = int.tryParse(part);
+      return (part.length > 1 && part.startsWith('0')) ||
+          numeric == null ||
+          numeric > _maxVersionComponent;
+    });
 
 /// npm's numeric fields use ECMAScript safe integers and strict SemVer spelling.
 bool npmVersionIsValid(String text) => _parseVersion(text) != null;

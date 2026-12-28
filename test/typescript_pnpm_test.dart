@@ -24,6 +24,72 @@ void main() {
     'native pnpm instance proof',
     skip: build == null ? 'Requires authenticated native build' : false,
     () {
+      test(
+        'unsafe numeric prereleases use the shared constraint boundary',
+        () async {
+          final results = <Object?>[];
+          for (final example in [
+            (
+              version: '1.2.3-9007199254740992',
+              constraint: '<1.2.3-9007199254740993',
+            ),
+            (
+              version: '1.2.3-9007199254740991',
+              constraint: '<1.2.3-9007199254740993',
+            ),
+            (
+              version: '1.2.3-9007199254740990',
+              constraint: '<1.2.3-9007199254740991',
+            ),
+            (version: '1.2.3-alpha.1', constraint: '^1.2.3-alpha.0'),
+          ]) {
+            await fixture.registry();
+            await fixture.prepare({'pkg': example.constraint, 'kept': '^1'});
+            fixture.importers['packages/app'] = {
+              'dependencies': {
+                'pkg': {
+                  'specifier': example.constraint,
+                  'version': example.version,
+                },
+                'kept': {'specifier': '^1', 'version': '1.0.0'},
+              },
+            };
+            fixture.packages['pkg@${example.version}'] = {
+              'resolution': {
+                'integrity': 'sha512-${base64Encode(List.filled(64, 7))}',
+              },
+            };
+            fixture.snapshots['pkg@${example.version}'] = <String, Object?>{};
+            final directory =
+                'node_modules/.pnpm/pkg@${example.version}/node_modules/pkg';
+            await fixture.install(directory, 'pkg', example.version);
+            await fixture.link('packages/app/node_modules/pkg', directory);
+            await fixture.saveLock();
+            final selected = await fixture.resolve(build, ['pkg', 'kept']);
+            final result = await fixture.prove('pkg', selected['pkg']!);
+            results.add([result.proof.value?.provenance, result.proof.causes]);
+            expect(
+              (await fixture.prove(
+                'kept',
+                selected['kept']!,
+              )).proof.value?.provenance,
+              'registry',
+            );
+          }
+          expect(results, [
+            [
+              null,
+              ['version'],
+            ],
+            [
+              null,
+              ['constraint'],
+            ],
+            ['registry', <String>[]],
+            ['registry', <String>[]],
+          ]);
+        },
+      );
       test('two contexts retain exact peer-specific instances and subpath entries', () async {
         await fixture.registry();
         await fixture.write('packages/other/package.json', {
