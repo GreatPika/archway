@@ -22,12 +22,16 @@ Remove the directory and its PATH entry to uninstall. The
 verifying installer and its rollback behavior.
 
 For Dart and all policy-only commands, the Git route requires Git and Dart SDK
-`^3.14.0`:
+`^3.14.0`. From the repository root of a local checkout of this revision, run in
+a Unix shell:
 
 ```sh
-dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.7.1}}'
-archway --help
+dart install "archway@{git: {url: '$(pwd -P)', ref: $(git rev-parse HEAD)}}"
 ```
+
+Add the directory containing the reported `Installed:` launcher to PATH, then run
+`archway --help`. The older `v0.7.1` tag uses policy 4 and JSON result 6; follow
+that tag's README when installing it.
 
 [Release notes](https://github.com/GreatPika/archway/releases)
 
