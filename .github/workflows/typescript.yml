@@ -1,22 +1,26 @@
 name: Private TypeScript compiler
 
 on:
-  push:
-    branches: [main]
-    tags: ['v*']
-    paths: &inputs
-      - 'tool/typescript/**'
-      - tool/ci/README.md
-      - .github/workflows/typescript.yml
-  pull_request:
-    paths: *inputs
+  workflow_call:
+    inputs:
+      archives:
+        type: boolean
+        default: false
+      hosts:
+        type: string
+        default: '["ubuntu-24.04","macos-15","windows-2025"]'
   workflow_dispatch:
+    inputs:
+      hosts:
+        description: Native hosts as a JSON array; use local macOS evidence for candidate review
+        type: string
+        default: '["ubuntu-24.04","macos-15","windows-2025"]'
 
 permissions:
   contents: read
 
 concurrency:
-  group: typescript-${{ github.ref }}
+  group: typescript-${{ github.ref }}-${{ inputs.archives }}
   cancel-in-progress: true
 
 jobs:
@@ -24,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
+        os: ${{ fromJSON(inputs.hosts) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -34,6 +38,21 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+      - name: Prepare operation observer on Linux
+        if: inputs.archives && runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes strace
+          if ($LASTEXITCODE -ne 0) { throw 'Operation observer preparation failed.' }
+      - name: Calibrate operation observer before native build
+        if: inputs.archives
+        run: |
+          python tool/distribution/test_archive.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Archive admission controls failed.' }
+          python tool/ci/test_operation_observer.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Operation decoder controls failed.' }
+          python tool/ci/observe_operations.py preflight --output "$env:RUNNER_TEMP/archway-observer-preflight"
+          if ($LASTEXITCODE -ne 0) { throw 'Operation observer is not calibrated.' }
       - name: Authenticate compiler and toolchain
         run: python tool/typescript/build.py prepare --work "$env:RUNNER_TEMP/archway-typescript"
       - name: Review locked dependency graph and checksums
@@ -48,3 +67,45 @@ jobs:
         run: python tool/typescript/build.py test --work "$env:RUNNER_TEMP/archway-typescript"
       - name: Embedded libraries and offline peer identity
         run: python tool/typescript/build.py verify --work "$env:RUNNER_TEMP/archway-typescript"
+      - name: Prepare archive build SDK
+        if: inputs.archives
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: stable
+      - name: Prepare locked archive dependencies
+        if: inputs.archives
+        run: |
+          dart --suppress-analytics pub get --enforce-lockfile
+          if ($LASTEXITCODE -ne 0) { throw 'Archive dependencies failed.' }
+      - name: Assemble paired archive and private acceptance controls
+        if: inputs.archives
+        id: archive
+        run: |
+          $dart = (Get-Command dart).Source
+          python tool/distribution/build.py --compiler-work "$env:RUNNER_TEMP/archway-typescript" --dart $dart --output "$env:RUNNER_TEMP/archway-candidate"
+          if ($LASTEXITCODE -ne 0) { throw 'Paired archive build failed.' }
+          $receipt = Get-Content "$env:RUNNER_TEMP/archway-candidate/candidate.json" -Raw | ConvertFrom-Json
+          "sha256=$($receipt.sha256)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "archive=$($receipt.archive)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      - name: Verify authenticated installed archive lifecycle
+        if: inputs.archives
+        env:
+          EXPECTED_ARCHIVE_SHA256: ${{ steps.archive.outputs.sha256 }}
+          CANDIDATE_ARCHIVE: ${{ steps.archive.outputs.archive }}
+        run: |
+          $suffix = if ($IsWindows) { '.exe' } else { '' }
+          $dart = (Get-Command dart).Source
+          python tool/distribution/lifecycle.py --archive "$env:RUNNER_TEMP/archway-candidate/$env:CANDIDATE_ARCHIVE" --sha256 $env:EXPECTED_ARCHIVE_SHA256 --private-probe "$env:RUNNER_TEMP/archway-candidate/private-composition$suffix" --foreign-probe "$env:RUNNER_TEMP/archway-candidate/foreign-target-composition$suffix" --dart $dart --compiler-work "$env:RUNNER_TEMP/archway-typescript" --evidence "$env:RUNNER_TEMP/archway-candidate/lifecycle.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Installed archive lifecycle failed.' }
+      - name: Retain unpublished paired candidate and trusted workflow receipts
+        if: always() && inputs.archives
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: paired-candidate-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/archway-candidate/*.zip
+            ${{ runner.temp }}/archway-candidate/candidate.json
+            ${{ runner.temp }}/archway-candidate/lifecycle.json
+            ${{ runner.temp }}/archway-candidate/lifecycle.operations/**
+            ${{ runner.temp }}/archway-observer-preflight/**
+          if-no-files-found: error

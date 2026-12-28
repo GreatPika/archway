@@ -1,0 +1,45 @@
+name: Paired distribution candidates
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: &inputs
+      - 'bin/**'
+      - 'lib/**'
+      - 'contracts/**'
+      - 'tool/typescript/**'
+      - 'tool/distribution/**'
+      - tool/ci/observe_operations.py
+      - tool/ci/windows_operations.py
+      - tool/ci/test_operation_observer.py
+      - 'test/support/distribution/**'
+      - test/typescript_distribution_test.dart
+      - tool/installed_package_smoke.dart
+      - pubspec.yaml
+      - pubspec.lock
+      - tool/ci/README.md
+      - .github/workflows/typescript.yml
+      - .github/workflows/distribution.yml
+  pull_request:
+    paths: *inputs
+  workflow_dispatch:
+    inputs:
+      hosts:
+        description: Native hosts as a JSON array; candidate macOS runs locally
+        type: string
+        default: '["ubuntu-24.04","macos-15","windows-2025"]'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: distribution-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  candidates:
+    uses: ./.github/workflows/typescript.yml
+    with:
+      archives: true
+      hosts: ${{ inputs.hosts || '["ubuntu-24.04","macos-15","windows-2025"]' }}

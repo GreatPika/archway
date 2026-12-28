@@ -521,10 +521,18 @@ final class InstallationSandbox {
   }
 }
 
-// Admit one CLI descriptor and candidate, bracket installation/probes with remote
-// tag checks, and dispose the sandbox through one finally block.
+// Admit a Git descriptor or an installed archive. Keep remote tag checks and
+// sandbox disposal on the Git route; both routes use the same installed probes.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 Future<void> main(List<String> args) async {
+  if (args.length == 2 && args.first == '--archive') {
+    final repository = File.fromUri(Platform.script).parent.parent
+        .resolveSymbolicLinksSync();
+    final binary = sdkExecutable(args[1]);
+    await probe([binary]);
+    await _verifyInstalledProcessSuites(repository, binary);
+    return;
+  }
   if (args.length == 4 || args.length == 6) {
     if (args[0] != '--install-git' ||
         args[2] != '--ref' ||

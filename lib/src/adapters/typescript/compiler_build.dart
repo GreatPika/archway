@@ -14,6 +14,13 @@ class CompilerBuild {
     : directory = p.join(p.dirname(launcher), 'private'),
       _launcher = launcher;
 
+  /// Release builds supply constants, never runtime environment overrides.
+  factory CompilerBuild.distribution() => CompilerBuild.installed(
+    Platform.resolvedExecutable,
+    const String.fromEnvironment('ARCHWAY_COMPILER_SHA256'),
+    const String.fromEnvironment('ARCHWAY_COMPILER_TARGET'),
+  );
+
   Future<String> verify(List<String> inspectedRoots) async {
     try {
       return await _verify(inspectedRoots);

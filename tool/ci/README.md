@@ -6,8 +6,10 @@ run on three hosts. [Explorer](../../.github/workflows/explorer.yml) and
 Update each filter when its inputs change, including ADR owners outside `lib/`.
 Release tags run these workflows regardless of paths.
 
-The separate [private TypeScript compiler workflow](../../.github/workflows/typescript.yml)
-checks native Go on Linux x64, macOS arm64 and Windows x64. It does not enable
+The [distribution workflow](../../.github/workflows/distribution.yml) calls the
+[native compiler workflow](../../.github/workflows/typescript.yml) once on
+Linux x64, macOS arm64 and Windows x64, then checks each paired archive.
+Git installation remains a separate package job. Candidates do not enable
 public TypeScript selection. [Build pins](../typescript/pins.json) bind the
 Microsoft source archive, unmodified compiler version, Go toolchain, module
 inputs and every embedded default library. [Dependency checksums](../typescript/dependencies.sum)
@@ -35,6 +37,66 @@ and Go build information; `dependencies.json` records the resolved graph.
 Keep these outputs outside source and policy scope. The pipe check runs with
 an empty toolchain PATH and decoy project libraries; native semantics load
 embedded Promise declarations through the real compiler without disk fallback.
+
+## Paired archive candidates
+
+After the native gates above, use an absolute external Dart executable and a
+fresh output outside the checkout:
+
+```sh
+python3 tool/distribution/build.py --compiler-work /absolute/compiler-build --dart /absolute/dart-sdk/bin/dart --output /absolute/candidate
+```
+
+The ZIP contains `archway` (`archway.exe` on Windows), its fixed `private/`
+compiler, license files, derived dependency `NOTICES` and `distribution.json`.
+`candidate.json` outside the
+ZIP binds the entire archive, both executable digests, target, compiler pins
+and source inputs. Obtain its expected SHA-256 through an authenticated workflow
+or release channel; an untrusted adjacent checksum is not authentication.
+The installer requires that digest explicitly, verifies all members and modes
+before staging, replaces the complete directory and retains the prior copy if
+restoration itself fails. Its error identifies the recovery path.
+[Archive admission](../distribution/archive.py) owns the private layout. Changes
+to pins, members or permissions require the installed lifecycle checks below.
+
+```sh
+python3 tool/distribution/install.py install --archive ARCHIVE --sha256 TRUSTED_SHA256 --destination /canonical/parent/archway
+python3 tool/distribution/install.py remove --destination /canonical/parent/archway
+python3 tool/distribution/lifecycle.py --archive ARCHIVE --sha256 TRUSTED_SHA256 --private-probe PRIVATE_PROBE --foreign-probe FOREIGN_PROBE --dart /absolute/dart-sdk/bin/dart --compiler-work /absolute/compiler-build --evidence /absolute/lifecycle.json
+```
+
+The two private acceptance executables remain outside the ZIP. They exercise
+compiled helper pins and actual mixed inspection beside the installed pair;
+the packaged default currently exercises its existing Dart and policy routes.
+Its unused TypeScript defines can be removed by tree shaking; the
+[contract's coordinated public switch](../../docs/planning/plans/2026-12-26-typescript-adapter-and-distribution.md#execution-units)
+owns default composition and final public artifact acceptance. Runtime commands
+never import the installer, unpack archives or choose helper pins from environment.
+The lifecycle builds a synthetic prior AOT package identity, verifies full-directory
+update, trust refusals with retained Dart evidence, reinstall and removal with an
+SDK-only tool PATH plus executable decoys, and drains a real issued native child
+on cancellation before the next trusted launch. Python is build/verification tooling,
+not an installed-command dependency. Candidate workflow dispatch can select hosts;
+final release evidence requires all three, with macOS normally checked locally
+before independent review and remaining remote checks only after review closes.
+
+[Operation evidence](observe_operations.py) calibrates successful, missing and
+denied reads, a real descendant and loopback network before archive builds.
+macOS applies inherited kernel source/network denials; Linux requires `strace`.
+Windows uses a private sequential ETW logger and `tracerpt`. Each capture saves
+current OS `ProviderMetadata` beside its trace; manifest file/network/image payloads
+must match that schema. Classic process/thread rundown supplies lifetime identity.
+`Cleanup`/`Close` are validated release metadata; each `Close` retires FileObject
+state. Acquisitions and I/O retain attribution to the observed actor tree.
+Only the console host at `GetSystemDirectoryW`'s exact path joins the
+trusted executables; project/PATH/environment names cannot select it.
+Raw traces, manifest digests and operation completions remain in the CI artifact.
+The logger collects file/process/network evidence, not CPU samples or benchmarks.
+Loss, unsupported event attribution, a size cap, missing terminal events or an
+unpopulated STOP statistic leaves evidence incomplete. Windows schema and API
+capability must pass actual runner calibration; portable decoder tests alone
+cannot certify it. The lifecycle temporarily moves its owned compiler work out
+of reach and restores it in `finally`; keep that directory idle during the run.
 
 If the [published revision](https://greatpika.github.io/archway/revision.txt) trails `main`,
 wait for the scheduled refresh or run [Architecture Pages](../../.github/workflows/architecture.yml) on `main`.
