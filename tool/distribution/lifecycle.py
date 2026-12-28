@@ -21,7 +21,7 @@ import build
 def write(root, name, value):
     path = root / name
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(value if isinstance(value, str) else json.dumps(value))
+    path.write_text(value if isinstance(value, str) else json.dumps(value), encoding="utf-8")
 
 
 def partial_candidate(path, destination, helper_name):
