@@ -539,6 +539,211 @@ void main() {
           ],
         );
       });
+      test('Git resolution validates every supplied identity claim', () async {
+        const revision = '0123456789abcdef0123456789abcdef01234567';
+        const repo = 'https://github.com/example/pkg.git';
+        const tarball =
+            'https://codeload.github.com/example/pkg/tar.gz/$revision';
+        const git = 'git+$repo#$revision';
+        await fixture.registry();
+        await fixture.prepare({'pkg': git, 'kept': '^1'});
+        fixture.importers['packages/app'] = {
+          'dependencies': {
+            'pkg': {'specifier': git, 'version': tarball},
+            'kept': {'specifier': '^1', 'version': '1.0.0'},
+          },
+        };
+        const key = 'pkg@$tarball';
+        fixture.snapshots[key] = <String, Object?>{};
+        const directory =
+            'node_modules/.pnpm/pkg@https+++codeload.github.com+example+pkg+tar.gz+$revision/node_modules/pkg';
+        await fixture.install(directory, 'pkg', '1.0.0');
+        await fixture.link('packages/app/node_modules/pkg', directory);
+        final selected = await fixture.resolve(build, ['pkg', 'kept']);
+        final results = <Object?>[];
+        final expected = <Object?>[];
+        for (final example
+            in <({String name, Map<String, Object?> claims, bool valid})>[
+              (name: 'tarball-only', claims: {'tarball': tarball}, valid: true),
+              (
+                name: 'all-matching',
+                claims: {
+                  'tarball': tarball,
+                  'repo': repo,
+                  'commit': revision,
+                  'type': 'git',
+                },
+                valid: true,
+              ),
+              (
+                name: 'repo-only-matching',
+                claims: {'tarball': tarball, 'repo': repo},
+                valid: true,
+              ),
+              (
+                name: 'commit-only-matching',
+                claims: {'tarball': tarball, 'commit': revision},
+                valid: true,
+              ),
+              (
+                name: 'type-only-matching',
+                claims: {'tarball': tarball, 'type': 'git'},
+                valid: true,
+              ),
+              (
+                name: 'normalized-matching',
+                claims: {
+                  'tarball': tarball,
+                  'repo': 'git+ssh://git@github.com/example/pkg',
+                  'commit': revision.toUpperCase(),
+                  'type': 'git',
+                },
+                valid: true,
+              ),
+              (
+                name: 'repo-commit-route',
+                claims: {'repo': repo, 'commit': revision, 'type': 'git'},
+                valid: true,
+              ),
+              (
+                name: 'other-repository',
+                claims: {
+                  'tarball': tarball,
+                  'repo': 'https://github.com/other/pkg.git',
+                  'commit': revision,
+                  'type': 'git',
+                },
+                valid: false,
+              ),
+              (
+                name: 'other-revision',
+                claims: {
+                  'tarball': tarball,
+                  'repo': repo,
+                  'commit': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+                  'type': 'git',
+                },
+                valid: false,
+              ),
+              (
+                name: 'other-type',
+                claims: {'tarball': tarball, 'type': 'directory'},
+                valid: false,
+              ),
+              (
+                name: 'moving-commit',
+                claims: {'tarball': tarball, 'commit': 'main'},
+                valid: false,
+              ),
+              (
+                name: 'repo-with-fragment',
+                claims: {'tarball': tarball, 'repo': '$repo#main'},
+                valid: false,
+              ),
+              (
+                name: 'repo-wrong-type',
+                claims: {'tarball': tarball, 'repo': 7},
+                valid: false,
+              ),
+              (
+                name: 'commit-wrong-type',
+                claims: {
+                  'tarball': tarball,
+                  'commit': [revision],
+                },
+                valid: false,
+              ),
+              (
+                name: 'type-wrong-type',
+                claims: {'tarball': tarball, 'type': true},
+                valid: false,
+              ),
+              (
+                name: 'repo-null',
+                claims: {'tarball': tarball, 'repo': null},
+                valid: false,
+              ),
+              (
+                name: 'commit-null',
+                claims: {'tarball': tarball, 'commit': null},
+                valid: false,
+              ),
+              (
+                name: 'type-null',
+                claims: {'tarball': tarball, 'type': null},
+                valid: false,
+              ),
+              (
+                name: 'tarball-null',
+                claims: {
+                  'tarball': null,
+                  'repo': repo,
+                  'commit': revision,
+                  'type': 'git',
+                },
+                valid: false,
+              ),
+              (
+                name: 'tarball-wrong-type',
+                claims: {
+                  'tarball': 7,
+                  'repo': repo,
+                  'commit': revision,
+                  'type': 'git',
+                },
+                valid: false,
+              ),
+              (
+                name: 'tarball-other-revision',
+                claims: {
+                  'tarball': tarball.replaceFirst('01234567', 'deadbeef'),
+                  'repo': repo,
+                  'commit': revision,
+                  'type': 'git',
+                },
+                valid: false,
+              ),
+              (
+                name: 'repo-route-missing-type',
+                claims: {'repo': repo, 'commit': revision},
+                valid: false,
+              ),
+              (
+                name: 'repo-route-missing-commit',
+                claims: {'repo': repo, 'type': 'git'},
+                valid: false,
+              ),
+              (name: 'no-claims', claims: {}, valid: false),
+            ]) {
+          fixture.packages[key] = {
+            'name': 'pkg',
+            'version': '1.0.0',
+            'resolution': example.claims,
+          };
+          await fixture.saveLock();
+          final proof = (await fixture.prove('pkg', selected['pkg']!)).proof;
+          final kept = (await fixture.prove('kept', selected['kept']!)).proof;
+          final actual = [
+            proof.value?.provenance,
+            proof.causes,
+            kept.value?.provenance,
+          ];
+          results.add(actual);
+          expected.add([
+            example.valid ? 'git' : null,
+            example.valid ? <String>[] : ['origin'],
+            'registry',
+          ]);
+          print(
+            jsonEncode({
+              'case': example.name,
+              'valid': example.valid,
+              'actual': actual,
+            }),
+          );
+        }
+        expect(results, expected);
+      });
       test('immutable Git requires exact repository revision and rejects moving refs', () async {
         const revision = '0123456789abcdef0123456789abcdef01234567';
         const git = 'git+https://github.com/example/pkg.git#$revision';

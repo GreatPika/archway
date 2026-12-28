@@ -585,14 +585,33 @@ Map<String, String>? _peerReferences(String key) {
   return depth == 0 ? result : null;
 }
 
+// A resolution supplies one identity; all present claims must agree before it escapes.
+// Keep presence, native type and equivalence guards together at this boundary.
+// ignore: cyclomatic-complexity
 String? _gitResolution(Map<Object?, Object?> resolution) {
   final tarball = resolution['tarball'];
-  if (tarball is String) return _gitUrl(tarball);
   final repo = resolution['repo'];
   final commit = resolution['commit'];
-  return repo is String && commit is String && resolution['type'] == 'git'
-      ? immutableGitIdentity('$repo#$commit')
-      : null;
+  final identity = resolution.containsKey('tarball')
+      ? (tarball is String ? _gitUrl(tarball) : null)
+      : (repo is String && commit is String && resolution['type'] == 'git'
+            ? immutableGitIdentity('$repo#$commit')
+            : null);
+  if (identity == null) return null;
+  final revision = identity.split('#').last;
+  if (resolution.containsKey('repo') &&
+      (repo is! String ||
+          immutableGitIdentity('$repo#$revision') != identity)) {
+    return null;
+  }
+  if (resolution.containsKey('commit') &&
+      (commit is! String || commit.toLowerCase() != revision)) {
+    return null;
+  }
+  if (resolution.containsKey('type') && resolution['type'] != 'git') {
+    return null;
+  }
+  return identity;
 }
 
 // Codeload URI restrictions and immutable repository identity must agree.
