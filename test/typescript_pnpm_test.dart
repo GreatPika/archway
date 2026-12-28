@@ -24,6 +24,47 @@ void main() {
     'native pnpm instance proof',
     skip: build == null ? 'Requires authenticated native build' : false,
     () {
+      for (final qualified in [false, true]) {
+        for (final reversed in [false, true]) {
+          test(
+            'native overlapping overrides qualified=$qualified reversed=$reversed',
+            () async {
+              await fixture.registry();
+              final overrides = qualified
+                  ? {'pkg@^1': '^2', 'pkg': '^1'}
+                  : {'app>pkg': '^1', 'pkg': '^2'};
+              await fixture.workspace(
+                'pnpm',
+                manifest: {
+                  'pnpm': {
+                    'overrides': Map.fromEntries(
+                      reversed
+                          ? overrides.entries.toList().reversed
+                          : overrides.entries,
+                    ),
+                  },
+                },
+              );
+              await fixture.saveLock();
+              final selected = await fixture.resolve(build, ['pkg', 'kept']);
+              final affected = (await fixture.prove(
+                'pkg',
+                selected['pkg']!,
+              )).proof;
+              final sibling = (await fixture.prove(
+                'kept',
+                selected['kept']!,
+              )).proof;
+              expect(
+                affected.value?.provenance,
+                qualified ? isNull : 'registry',
+              );
+              expect(sibling.value?.provenance, 'registry');
+            },
+          );
+        }
+      }
+
       test(
         'unsafe numeric prereleases use the shared constraint boundary',
         () async {

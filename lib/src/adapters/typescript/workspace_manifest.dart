@@ -313,7 +313,13 @@ Map<String, TypeScriptOverride> _effectiveOverrides(
     );
   }
 
-  void select(String selector, Object? value, {bool uncertain = false}) {
+  final selectedParents = <String>{};
+  void select(
+    String selector,
+    Object? value, {
+    bool uncertain = false,
+    bool parent = false,
+  }) {
     final name = _overrideName(selector);
     if (name == null) return;
     if (uncertain || name.qualified) {
@@ -323,7 +329,14 @@ Map<String, TypeScriptOverride> _effectiveOverrides(
             'Version-qualified override for ${name.name} requires instance proof.',
       );
     } else {
+      if (manager == 'pnpm') {
+        // Unsupported applicable selectors stay unknown; supported parent rules
+        // precede generic replacements independently of manifest key order.
+        if (result[name.name]?.failure != null) return;
+        if (!parent && selectedParents.contains(name.name)) return;
+      }
       add(name.name, value);
+      if (parent) selectedParents.add(name.name);
     }
   }
 
@@ -334,7 +347,12 @@ Map<String, TypeScriptOverride> _effectiveOverrides(
       final parts = key.split('>');
       final parent = _overrideName(parts.first);
       if (parts.length == 2 && parent?.name == source['name']) {
-        select(parts.last, entry.value, uncertain: parent?.qualified ?? true);
+        select(
+          parts.last,
+          entry.value,
+          uncertain: parent?.qualified ?? true,
+          parent: true,
+        );
       }
     } else {
       select(key, entry.value);

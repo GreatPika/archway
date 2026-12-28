@@ -173,6 +173,87 @@ void main() {
     },
   );
 
+  for (final example
+      in <({String name, Map<String, String> overrides, String? expected})>[
+        (
+          name: 'matching parent beats generic',
+          overrides: {'app>present': '^2', 'present': '^3'},
+          expected: '^2',
+        ),
+        (
+          name: 'qualified dependency stays unknown',
+          overrides: {'present@^1': '^2', 'present': '^3'},
+          expected: null,
+        ),
+        (
+          name: 'qualified parent stays unknown',
+          overrides: {'app@^1>present': '^2', 'present': '^3'},
+          expected: null,
+        ),
+        (
+          name: 'qualified dependency competes with matching parent',
+          overrides: {'present@^1': '^3', 'app>present': '^2'},
+          expected: null,
+        ),
+        (
+          name: 'irrelevant parent does not constrain',
+          overrides: {'other>present': '^2', 'present': '^3'},
+          expected: '^3',
+        ),
+        (
+          name: 'irrelevant qualified parent does not constrain',
+          overrides: {'other@^1>present': '^2', 'present': '^3'},
+          expected: '^3',
+        ),
+        (name: 'generic alone', overrides: {'present': '^3'}, expected: '^3'),
+        (
+          name: 'parent alone',
+          overrides: {'app>present': '^2'},
+          expected: '^2',
+        ),
+      ]) {
+    for (final reversed
+        in example.overrides.length > 1 ? [false, true] : [false]) {
+      test(
+        'pnpm overlapping overrides ${example.name} reversed=$reversed',
+        () async {
+          final entries = example.overrides.entries;
+          await fixture.workspace(
+            'pnpm',
+            manifest: {
+              'pnpm': {
+                'overrides': Map.fromEntries(
+                  reversed ? entries.toList().reversed : entries,
+                ),
+              },
+            },
+          );
+          await fixture.write('packages/app/package.json', {
+            'name': 'app',
+            'dependencies': {'present': '^1', 'kept': '^4'},
+          });
+          final result = await fixture.read();
+          final names =
+              result.index['packages/app/']!.collections['dependencies']!.names;
+          final present = names['present']!.single as TypeScriptDependency;
+          final kept = names['kept']!.single as TypeScriptDependency;
+          expect([
+            present.effectiveConstraint,
+            present.constraintFailure == null,
+          ], example.expected == null ? ['', false] : [example.expected, true]);
+          expect(
+            [kept.effectiveConstraint, kept.constraintFailure],
+            ['^4', null],
+          );
+          expect(
+            result.issues.map((i) => i['rule_pointer']),
+            example.expected == null ? ['/binding/dependencies'] : isEmpty,
+          );
+        },
+      );
+    }
+  }
+
   test(
     'unsupported manager lock leaves workspace authority unproved',
     () async {
