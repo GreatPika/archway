@@ -31,6 +31,7 @@ nodes:
 // verdicts and repaired shape controls; splitting callbacks would hide each setup.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
+  _formatTests();
   test('direct example uncertainty preserves independent external denials', () async {
     final root = await Directory.systemTemp.createTemp(
       'archway-direct-priority-',
@@ -949,4 +950,137 @@ examples:
       }
     }
   });
+}
+
+ProjectFormat _configured(String key, {bool extended = false}) => ProjectFormat(
+  adapterId: 'fixture',
+  adapterLabel: 'Fixture',
+  sourceExtensions: {'.unit'},
+  mainManifestBasename: 'fixture.json',
+  configField: key,
+  declarationSections: {},
+  nativeNames: extended
+      ? NativeNameAlphabet(
+          starters: 'aA1-'.split(''),
+          continuations: 'aA1-.'.split(''),
+          allowsScopes: true,
+        )
+      : dartProjectFormat.nativeNames,
+  packageNamespace: 'unit',
+  additionalUseNamespaces: {},
+  specifierComparison: SpecifierComparison.literal,
+);
+
+// Keep the valid policy, each one-field mutation and the original pointer
+// together at loadPlan. Separate helpers would hide the contrasting domains.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
+void _formatTests() {
+  test('config field cannot shadow project fields or escape token syntax', () {
+    for (final key in [
+      'id',
+      'adapter',
+      'package_roots',
+      '',
+      '1config',
+      'cfg-file',
+      'Config',
+      '_cfg',
+    ]) {
+      expect(() => _configured(key), throwsArgumentError, reason: key);
+    }
+  });
+  test('only a parsed root version selects the extended generation', () async {
+    for (final (source, expected) in [
+      ('version: 5\nunknown: true', true),
+      ('version: 5\nversion: 5', false),
+      ('version: 5\n[', false),
+      ('nested: {version: 5}', false),
+      ('version: "5"', false),
+      ('version: 6', false),
+    ]) {
+      final result = await _readFormat(source);
+      expect(result.status, 'invalid_policy');
+      expect(result.usesV5, expected, reason: source);
+    }
+  });
+  test(
+    'project configuration binds only its declared repository file',
+    () async {
+      final source = _base
+          .replaceFirst('version: 4', 'version: 5')
+          .replaceFirst(
+            'adapter: dart',
+            'adapter: fixture, cfg_1: ./a/../config.json',
+          );
+      final loaded = await _readFormat(source);
+      expect(loaded.status, 'ok');
+      expect(loaded.usesV5, isTrue);
+      expect(loaded.plan?.projectsById['app']?.configFile, 'config.json');
+      for (final (bad, pointer) in [
+        (source.replaceFirst(', cfg_1: ./a/../config.json', ''), 'cfg_1'),
+        (source.replaceFirst('./a/../config.json', '../config.json'), 'cfg_1'),
+        (source.replaceFirst('./a/../config.json', 'config/'), 'cfg_1'),
+        (source.replaceFirst('fixture', 'dart'), 'cfg_1'),
+        (source.replaceFirst('cfg_1', 'other'), 'other'),
+      ]) {
+        final invalid = await _readFormat(bad);
+        expect(
+          invalid.diagnostics.single.rulePointer,
+          '/projects/0/$pointer',
+          reason: bad,
+        );
+        expect(invalid.usesV5, isTrue);
+      }
+    },
+  );
+  test('only extended names pass their own named selector domain', () async {
+    final source = _base
+        .replaceFirst('version: 4', 'version: 5')
+        .replaceFirst('adapter: dart', 'adapter: fixture, cfg_1: cfg');
+    for (final key in [
+      'unit:1a.a',
+      'unit:-a',
+      'unit:@1a/-a.a',
+      'unit:.a',
+      'unit:a/a',
+      'package:1a',
+      'package:-a',
+      'package:a.a',
+      'package:a',
+    ]) {
+      final policy = key.startsWith('unit:') ? source : _base;
+      final result = await _readFormat(
+        '${policy}examples: [{from: ui/a.unit, to: {dependency: "$key"}, expect: allowed}]',
+        extended: true,
+      );
+      if ([
+        'unit:1a.a',
+        'unit:-a',
+        'unit:@1a/-a.a',
+        'package:a',
+      ].contains(key)) {
+        expect(result.status, 'ok', reason: key);
+      } else {
+        expect(
+          result.diagnostics.single.rulePointer,
+          '/examples/0/to/dependency',
+          reason: key,
+        );
+      }
+    }
+  });
+}
+
+Future<PlanLoad> _readFormat(String source, {bool extended = false}) async {
+  final root = await Directory.systemTemp.createTemp('archway-formats-');
+  addTearDown(() => root.delete(recursive: true));
+  await File('${root.path}/architecture.yaml').writeAsString(source);
+  return loadPlan(
+    RepositorySelection(root.path),
+    formats: ProjectFormats([
+      dartProjectFormat,
+      _configured('cfg_1', extended: extended),
+    ]),
+    allowV5: true,
+  );
 }

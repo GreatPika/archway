@@ -4,7 +4,7 @@ import '../../../tool/validation/json_values.dart'
     show compareUnicode, sameJson;
 import 'policy.dart' show ownership;
 import 'edges.dart' show finiteDependency;
-import 'validation.dart' show require;
+import 'validation.dart' show require, graphRelation;
 
 const _moduleCycleCode = 'MODULE_DEPENDENCY_CYCLE';
 const _fileCycleCode = 'INTRA_MODULE_FILE_CYCLE';
@@ -107,7 +107,7 @@ Map<(String, String), Map<String, Object?>> _pairs(
     final resolution = edge['resolution'] as Map<String, Object?>;
     if (resolution['kind'] != 'local' ||
         resolution['path'] is! String ||
-        !['import', 'export', 'part'].contains(edge['kind'])) {
+        !graphRelation(edge['kind'], extended: policy['version'] == 5)) {
       continue;
     }
     final source = ownership(policy, edge['source'] as String).$1;

@@ -19,10 +19,12 @@ Map<String, Object?> assign(Map<String, Object?> file) {
   final conflicts = (file['conflicted_project_ids'] as List<Object?>? ?? []);
   final unresolved = <String>{};
   final pairs = <(String, String)>{};
+  final plural = <String>{};
   var supported = false;
   for (final project in projects) {
     supported = true;
     final id = project['id'] as String;
+    if (project['allows_multiple_contexts'] == true) plural.add(id);
     final matching = observations.where((item) => item['project_id'] == id);
     if (matching.isEmpty ||
         matching.any((item) => item['discovery_complete'] != true) ||
@@ -51,7 +53,9 @@ Map<String, Object?> assign(Map<String, Object?> file) {
         ? 'failed'
         : candidates.isEmpty
         ? 'missing'
-        : candidates.length == 1
+        : candidates.length == 1 ||
+              (plural.contains(candidates.first.$1) &&
+                  candidates.every((pair) => pair.$1 == candidates.first.$1))
         ? 'assigned'
         : 'ambiguous',
     'candidates': [

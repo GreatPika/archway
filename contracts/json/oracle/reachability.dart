@@ -5,7 +5,7 @@ import '../../../tool/validation/json_values.dart'
 
 import 'dart:convert';
 
-import 'validation.dart' show require;
+import 'validation.dart' show require, graphRelation;
 
 /// Authored canonical endpoint; named endpoints are terminal, never local files.
 typedef ReachabilityEndpoint = ({String? path, String? key, String? uri});
@@ -21,7 +21,7 @@ class ReachabilityFact {
   });
   final Map<String, Object?> wire;
   final String? provedKey;
-  final int branch;
+  final int? branch;
   final String? sourceOwner;
   final String? targetOwner;
 }
@@ -76,7 +76,10 @@ void verifyReachability(
     'reachability inventory differs from independently authored facts',
   );
   _verifyState(result, inventory.complete);
-  final pairs = _pairs(inventory.facts);
+  final pairs = _pairs(
+    inventory.facts,
+    extended: result['schema_version'] == extendedResponseSchemaVersion,
+  );
   final expected = <Map<String, Object?>>[];
   for (final rule in inventory.rules) {
     final chain = _shortestProof(rule, pairs);
@@ -147,11 +150,14 @@ bool isReachabilityDiagnostic(Map<String, Object?> diagnostic) =>
 
 ReachabilityEndpoint _local(String path) => (path: path, key: null, uri: null);
 
-Map<_Pair, Map<String, Object?>> _pairs(List<ReachabilityFact> facts) {
+Map<_Pair, Map<String, Object?>> _pairs(
+  List<ReachabilityFact> facts, {
+  required bool extended,
+}) {
   final pairs = <_Pair, Map<String, Object?>>{};
   for (final fact in facts) {
     final edge = {...fact.wire, 'branch': fact.branch};
-    if (!['import', 'export', 'part'].contains(edge['kind'])) continue;
+    if (!graphRelation(edge['kind'], extended: extended)) continue;
     final resolution = edge['resolution'] as Map<String, Object?>;
     final target = _target(resolution, fact.provedKey);
     if (target == null) continue;
@@ -346,7 +352,10 @@ void _verifyAttribution(Map<String, Object?> edge) {
 void _verifyState(Map<String, Object?> result, bool complete) {
   final payload = result['payload'] as Map<String, Object?>;
   require(
-    result['schema_version'] == responseSchemaVersion,
+    [
+      responseSchemaVersion,
+      extendedResponseSchemaVersion,
+    ].contains(result['schema_version']),
     'reachability requires the current response schema',
   );
   require(

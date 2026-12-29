@@ -29,6 +29,7 @@ final _exportRelation = DependencyRelation('export', participatesInGraph: true);
 // and context assignments so both supplier orders exercise the same boundary.
 // ignore: cyclomatic-complexity, halstead-volume, maximum-nesting-level, source-lines-of-code, maintainability-index
 void main() {
+  _pluralAssignments();
   test(
     'repeated votes reject operands attributed to a different admitted cell',
     () {
@@ -2489,3 +2490,76 @@ Map<String, Object?> _repeatUnknown() => {
     'Rerun check against stable source inputs and a consistent analysis context so repeated directive evidence agrees.',
   ],
 };
+
+// Each permutation shares a plan, both discovery states and the complete
+// ordered wire expectation. Splitting the table would obscure failed precedence.
+// ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
+void _pluralAssignments() {
+  final format = ProjectFormat(
+    adapterId: 'fixture',
+    adapterLabel: 'Fixture',
+    sourceExtensions: {'.dart'},
+    mainManifestBasename: 'fixture.json',
+    declarationSections: {},
+    nativeNames: dartProjectFormat.nativeNames,
+    packageNamespace: 'unit',
+    additionalUseNamespaces: {},
+    specifierComparison: SpecifierComparison.literal,
+    allowsMultipleContextsPerSource: true,
+  );
+  for (final reverse in [true, false]) {
+    test('assignment preserves every opted-in context, reverse=$reverse', () {
+      for (final state in ['default', 'cross', 'failed', 'opted']) {
+        final selected = state == 'default' ? dartProjectFormat : format;
+        final (base, original, _) = _repeatFixture(format: selected);
+        const path = 'lib/app/main.dart';
+        final ids = reverse ? ['z', 'a'] : ['a', 'z'];
+        final projects = {
+          ...base.projectsById,
+          if (state == 'cross')
+            'other': PlanProject('other', selected, ['./'], 1),
+        };
+        final plan = Plan.validated(
+          PlanVocabulary(projects),
+          ['lib/'],
+          [],
+          base.nodes,
+        );
+        final evidence = {
+          for (final project in projects.values)
+            project.id: ProjectEvidence(
+              ProjectRequest(
+                original.request.selection,
+                project,
+                CanonicalCorpus.fromAdmitted({path})
+                    .sourceViews([selected])[selected]!,
+                adapterLabel: 'Fixture',
+                repeatedEvidenceCode: 'FAILED',
+                contextDescriptorRecovery: 'Retry',
+                contextMembershipRecovery: 'Retry',
+              ),
+              [
+                for (final id in ids)
+                  ContextAdmission(id, _descriptor(), [SourceCell(path, id)]),
+              ],
+              [],
+              [],
+              discoveryComplete: state != 'failed',
+            ),
+        };
+        final row = assignEvidence(plan, [path], evidence).files.single;
+        expect(row['candidates'], [
+          for (final key in projects.keys)
+            for (final id in ['a', 'z']) {'project_id': key, 'context_id': id},
+        ]);
+        expect(row['context_id'], isNull);
+        expect(row['assignment'], switch (state) {
+          'opted' => 'assigned',
+          'failed' => 'failed',
+          _ => 'ambiguous',
+        }, reason: state);
+        expect(row['project_id'], state == 'opted' ? 'app' : null);
+      }
+    });
+  }
+}

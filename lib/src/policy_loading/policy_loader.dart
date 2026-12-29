@@ -11,15 +11,22 @@ import '../core/plan/project_format.dart';
 import 'policy_admission.dart';
 import '../core/plan/policy_definition.dart';
 
+// Keep cancellation, generation opt-in and example evaluation separately
+// selectable without replacing existing named arguments during migration.
+// ignore: number-of-parameters
 Future<PlanLoad> loadPlan(
   RepositorySelection selection, {
   required ProjectFormats formats,
   Future<void>? cancelled,
   bool evaluateExamples = false,
+  bool allowV5 = false,
 }) async {
   final cancellation = _LoadCancellation(cancelled);
   try {
-    return await _loadPlan(selection, cancellation, formats, evaluateExamples);
+    return await _loadPlan(selection, cancellation, formats, (
+      evaluateExamples: evaluateExamples,
+      allowV5: allowV5,
+    ));
   } finally {
     cancellation.close();
   }
@@ -28,12 +35,12 @@ Future<PlanLoad> loadPlan(
 // Finish pure validation and construction before any local contract probes.
 // Keep native policy and reference waits in the same cancellation transaction,
 // without adding yield boundaries inside semantic admission.
-// ignore: source-lines-of-code, cyclomatic-complexity, halstead-volume
+// ignore: source-lines-of-code, halstead-volume
 Future<PlanLoad> _loadPlan(
   RepositorySelection selection,
   _LoadCancellation cancellation,
   ProjectFormats formats,
-  bool evaluateExamples,
+  ({bool evaluateExamples, bool allowV5}) options,
 ) async {
   String? hash;
   // Give an already-completed signal its delivery turn before starting I/O.
@@ -61,66 +68,80 @@ Future<PlanLoad> _loadPlan(
       PolicyDiagnostic('POLICY_READ_FAILED', 'error', error.toString()),
     ]);
   }
+  var usesV5 = false;
   try {
     final (:plan, :localContracts) = admitPolicy(
       bytes,
       formats: formats,
-      evaluateExamples: evaluateExamples,
+      evaluateExamples: options.evaluateExamples,
+      onV5: options.allowV5 ? () => usesV5 = true : null,
     );
-    final warnings = <PolicyDiagnostic>[];
-    for (final reference in localContracts) {
-      if (cancellation.cancelled) return _cancelledLoad(hash);
-      final exists = await cancellation.wait(
-        () => File('${selection.root}/${reference.value}').exists(),
-      );
-      if (cancellation.cancelled) return _cancelledLoad(hash);
-      if (!(exists as bool)) {
-        warnings.add(
-          PolicyDiagnostic(
-            'CONTRACT_NOT_FOUND',
-            'warning',
-            'Contract reference does not exist.',
-            reference.pointer,
-            reference.value,
-          ),
-        );
-      }
-    }
-    return _completedLoad(plan, hash, warnings, cancellation);
+    return await _completeLoad(plan, localContracts, cancellation, (
+      root: selection.root,
+      hash: hash,
+      usesV5: usesV5,
+    ));
   } on PolicyAdmissionError catch (error) {
     return PlanLoad('invalid_policy', hash, null, [
       error.diagnostic,
       ...error.related,
-    ]);
+    ], usesV5: usesV5);
   }
 }
 
-PlanLoad _cancelledLoad(String? hash) => PlanLoad('error', hash, null, const [
-  PolicyDiagnostic(
-    'POLICY_LOAD_CANCELLED',
-    'error',
-    'Policy loading was cancelled.',
-  ),
-]);
-
-// Publish only the fully validated plan, after the final cancellation boundary.
-PlanLoad _completedLoad(
+Future<PlanLoad> _completeLoad(
   Plan plan,
-  String? hash,
-  List<PolicyDiagnostic> warnings,
+  List<({String value, String pointer})> localContracts,
   _LoadCancellation cancellation,
-) {
+  ({String root, String? hash, bool usesV5}) loaded,
+) async {
+  final (:root, :hash, :usesV5) = loaded;
+  final warnings = <PolicyDiagnostic>[];
+  for (final reference in localContracts) {
+    if (cancellation.cancelled) return _cancelledLoad(hash, usesV5);
+    final exists = await cancellation.wait(
+      () => File('$root/${reference.value}').exists(),
+    );
+    if (cancellation.cancelled) return _cancelledLoad(hash, usesV5);
+    if (!(exists as bool)) {
+      warnings.add(
+        PolicyDiagnostic(
+          'CONTRACT_NOT_FOUND',
+          'warning',
+          'Contract reference does not exist.',
+          reference.pointer,
+          reference.value,
+        ),
+      );
+    }
+  }
   warnings.addAll(_cycleWarnings(plan.nodes));
-  if (cancellation.cancelled) return _cancelledLoad(hash);
-  return PlanLoad('ok', hash, plan, warnings);
+  if (cancellation.cancelled) return _cancelledLoad(hash, usesV5);
+  return PlanLoad('ok', hash, plan, warnings, usesV5: usesV5);
 }
+
+PlanLoad _cancelledLoad(String? hash, [bool usesV5 = false]) =>
+    PlanLoad('error', hash, null, const [
+      PolicyDiagnostic(
+        'POLICY_LOAD_CANCELLED',
+        'error',
+        'Policy loading was cancelled.',
+      ),
+    ], usesV5: usesV5);
 
 class PlanLoad {
   final String status;
   final String? policyHash;
   final Plan? plan;
   final List<PolicyDiagnostic> diagnostics;
-  const PlanLoad(this.status, this.policyHash, this.plan, this.diagnostics);
+  final bool usesV5;
+  const PlanLoad(
+    this.status,
+    this.policyHash,
+    this.plan,
+    this.diagnostics, {
+    this.usesV5 = false,
+  });
 }
 
 // Cancellation signals may outlive their load; retain only this holder.

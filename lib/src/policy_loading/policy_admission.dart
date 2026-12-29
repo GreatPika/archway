@@ -26,11 +26,17 @@ admitPolicy(
   List<int> bytes, {
   required ProjectFormats formats,
   bool evaluateExamples = false,
+  void Function()? onV5,
 }) {
   // Shape checks visit every template field in order. Keep one parsed value
   // per original text for semantic admission, then release the lookup.
   final templates = <String, StructuralPathTemplate>{};
-  final (:policy, :vocabulary) = _checkedPolicy(bytes, templates, formats);
+  final (:policy, :vocabulary) = _checkedPolicy(
+    bytes,
+    templates,
+    formats,
+    onV5,
+  );
   final occupiedNodes = _occupiedNodes(policy);
   final originalOwnsNodes = _occupancySelection(policy, 'owns').toSet();
   final routes = _structuralRoutes(policy, templates);
@@ -84,6 +90,7 @@ admitPolicy(
   List<int> bytes,
   Map<String, StructuralPathTemplate> templates,
   ProjectFormats formats,
+  void Function()? onV5,
 ) {
   final Object? parsed;
   try {
@@ -100,6 +107,7 @@ admitPolicy(
     parsed,
     formats: formats,
     templates: templates,
+    onV5: onV5,
   );
   final policy = parsed as Map<Object?, Object?>;
   _validateUniqueIds(policy);

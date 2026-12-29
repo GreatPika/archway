@@ -1,0 +1,19 @@
+{
+  "policy": {
+    "version": 5,
+    "projects": [{"id":"web","adapter":"typescript","package_roots":["./"],"tsconfig":"tsconfig.json"}],
+    "scope":["src/"], "exclude":[], "subsystems":[],
+    "nodes":[
+      {"id":"app","responsibility":"App","owns":["src/app/"],"allows":["pricing"],"public":[]},
+      {"id":"pricing","responsibility":"Pricing","owns":["src/pricing/"],"allows":[],"public":"all"}
+    ],
+    "forbidden_dependencies":{"types":{"from":[{"module":"app"}],"to":[{"module":"pricing"},{"dependency":"npm:@org/1-lib.js"}],"type_only":true}},
+    "examples":[{"from":"src/app/main.ts","to":{"dependency":"npm:@org/1-lib.js"},"expect":"denied","reason":"not_allowed"}]
+  },
+  "contexts": [
+    {"context_id":"a","descriptor":{"config_path":"tsconfig.json","options_hash":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+    {"context_id":"b","descriptor":{"config_path":"test/tsconfig.json","options_hash":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}
+  ],
+  "exports":[["negative",1],["incomplete",2],["error",2],["invalid_policy",2]],
+  "setup":{"language":"typescript","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+}

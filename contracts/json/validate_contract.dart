@@ -19,7 +19,7 @@ void invariants(Map<String, Object?> result) {
   if (p is! Map<String, Object?>) return;
   if (command == 'node') _nodeInvariants(p);
   if (command == 'subsystem') _subsystemInvariants(p);
-  if (command == 'allows') _allowsInvariants(p);
+  if (command == 'allows') _allowsInvariants(p, result['schema_version'] == 7);
   if (command == 'init') _initInvariants(p);
   if (command == 'check') _checkInvariants(result, p);
   _visitRanges(result);
@@ -99,7 +99,7 @@ void _nodeInvariants(Map<String, Object?> p) {
   }
 }
 
-void _allowsInvariants(Map<String, Object?> p) {
+void _allowsInvariants(Map<String, Object?> p, bool extended) {
   if (p['mode'] == 'dependency') return;
   final from = p['from'] as Map<String, Object?>?;
   final to = p['to'] as Map<String, Object?>?;
@@ -107,6 +107,16 @@ void _allowsInvariants(Map<String, Object?> p) {
       ? p['from_id'] == p['to_id']
       : (from as Map<String, Object?>)['owner_id'] != null &&
             from['owner_id'] == (to as Map<String, Object?>)['owner_id'];
+  if (extended &&
+      p['mode'] == 'paths' &&
+      same &&
+      p['policy_decision'] != 'allowed') {
+    _require(
+      ['use_kind_unknown', 'not_allowed'].contains(p['reason']),
+      'same-owner direct prohibition',
+    );
+    return;
+  }
   if (same && p['policy_decision'] != 'allowed') {
     throw const ContractInvariantFailure(
       ContractInvariant.sameOwnerIsAllowed,
@@ -294,14 +304,36 @@ void _completenessInvariants(
       .cast<Map<String, Object?>>();
   final projects = (coverage['projects'] as List<Object?>)
       .cast<Map<String, Object?>>();
-  _selectedCandidateInvariants(files);
+  _selectedCandidateInvariants(files, {
+    if (result['schema_version'] == 7)
+      for (final project in projects)
+        if (project['adapter'] == 'typescript') project['project_id'],
+  });
   _completeAnalysisInvariants(p, files, projects);
   _incompleteStatusInvariant(result, p);
 }
 
-void _selectedCandidateInvariants(List<Map<String, Object?>> files) {
+void _selectedCandidateInvariants(
+  List<Map<String, Object?>> files,
+  Set<Object?> plural,
+) {
   for (final file in files) {
     if (file['assignment'] == 'assigned') {
+      final candidates = (file['candidates'] as List<Object?>)
+          .cast<Map<String, Object?>>();
+      if (candidates.length > 1 && plural.contains(file['project_id'])) {
+        _require(
+          file['context_id'] == null &&
+              candidates.every(
+                (pair) => pair['project_id'] == file['project_id'],
+              ),
+          'single selected project',
+        );
+        _sortedUnique([
+          for (final pair in candidates) pair['context_id'],
+        ], 'sorted plural contexts');
+        continue;
+      }
       _require(
         sameJson(file['candidates'], [
           {'project_id': file['project_id'], 'context_id': file['context_id']},

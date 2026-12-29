@@ -35,6 +35,7 @@ Prepare packages before `check`, even with empty scope; queries need no preparat
 ```text
 Policy version: 4
 JSON schema version: 6
+Extended policy / JSON schema: 5 / 7
 
 ok: 0
 negative: 1
@@ -71,6 +72,37 @@ parsing. Use a rootless URI without authority. Correct mismatches in the command
 (`usage_error`) or at the original example's specifier (`invalid_policy`). Other spellings,
 including relative paths and `file:`, remain independent. Literal rules compare
 the original string. No specifier proves package origin or the physical target.
+
+## Extended readers
+
+The [v5 policy](policy-v5.schema.json), [v7 results](public-result-v7.schema.json)
+and [v7 export diagnostics](export-diagnostics-v7.schema.json) define private reader
+contracts pending CLI enablement. Public commands still use v4/v6.
+[Conformance samples](fixtures-v7.json) exercise the new readers independently.
+
+Only a parsed, unique integer root version 5 selects v7, including subsequent
+validation failures. Earlier failures retain v6. Actual export selects v7
+after grammar admission for either policy version. An admitted setup or
+TypeScript initialization also selects v7. Setup returns success with the
+installed digest or an error, with no project versions.
+
+V5 admits Dart, TypeScript or both. Each TypeScript project requires one
+repository-relative `tsconfig` file. Dart forbids this field. TypeScript package selectors
+use `npm:`, including scoped names, and builtins use `node:`.
+A TypeScript context identifies a config path and effective options hash.
+An assigned file can have several sorted candidates within one TypeScript
+project. Only a single selection sets `context_id`. Failed discovery takes
+precedence over ambiguity, including across projects.
+
+A direct rule can constrain `type_only` to true or false. Omission covers both.
+Path and named queries with differing possible verdicts return undetermined
+with `use_kind_unknown`. Retain only common pointers. A denial with uncertain
+reason or priority sets `priority_unknown`. Uncertain decisions and uncertain
+pinned reasons make examples unevaluable.
+
+Actual export writes a document on ok, negative or incomplete. Non-ok results
+require explanatory stderr diagnostics with the corresponding status and exit.
+Clean success emits no diagnostics. Ordinary v6 export retains its own schema.
 
 ## Layers
 

@@ -63,11 +63,18 @@ class _FileAssessment {
       final project = comparePlanText(a.projectId, b.projectId);
       return project != 0 ? project : comparePlanText(a.contextId, b.contextId);
     });
+    final coherentContexts =
+        candidates.length > 1 &&
+        candidates.first.projectId == candidates.last.projectId &&
+        plan
+            .projectsById[candidates.first.projectId]!
+            .format
+            .allowsMultipleContextsPerSource;
     final assignment = unresolved.isNotEmpty
         ? _Assignment.failed
         : candidates.isEmpty
         ? _Assignment.missing
-        : candidates.length > 1
+        : candidates.length > 1 && !coherentContexts
         ? _Assignment.ambiguous
         : _Assignment.assigned;
     return _FileAssessment(
@@ -174,7 +181,7 @@ class _FileAssessment {
     return {
       'path': path,
       'project_id': selected?.projectId,
-      'context_id': selected?.contextId,
+      'context_id': candidates.length == 1 ? selected?.contextId : null,
       'candidates': List<Map<String, Object?>>.unmodifiable(
         candidates.map(
           (pair) => Map<String, Object?>.unmodifiable({

@@ -2,8 +2,9 @@
 
 - Status: accepted
 - Date: 2026-12-29
-- Implementation state: modeled
+- Implementation state: partially implemented
 - Current owners:
+  - contracts/json
   - lib/src/cli
   - lib/src/policy_loading
   - lib/src/core/plan
