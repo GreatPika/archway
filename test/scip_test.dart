@@ -362,6 +362,8 @@ void _limits() {
 }
 
 void main() {
+  _sharedModule();
+  _outsideScope();
   _physicalBounds();
   _sourcePositions();
   _wireStrings();
@@ -461,3 +463,93 @@ void _sourcePositions() {
     );
   }
 }
+
+void _outsideScope() {
+  test('extra stock documents cannot expand the admitted inventory', () {
+    final stock = Index.fromBuffer(_stock);
+    stock.documents.add(
+      Document(
+        relativePath: 'test/demo.ts',
+        occurrences: [_definition('test/')],
+      ),
+    );
+    final index = _decode(stock.writeToBuffer());
+    expect(index.candidates.keys, unorderedEquals([_file, _target]));
+    expect(index.join(_cell, [_site(18, 33)]).facts, hasLength(1));
+  });
+  test('an unobserved definition cannot make a collision look unique', () {
+    final stock = _duplicateModule('test/demo.ts');
+    final index = _decode(stock.writeToBuffer());
+    expect(index.join(_cell, [_site(18, 33)]).gaps, hasLength(1));
+  });
+}
+
+void _sharedModule() {
+  const other = 'block/value.ts';
+  final second = SourceCell(_file, 'block');
+
+  final sources = {..._sources, other: _source(other)};
+  final cells = [
+    _cell,
+    second,
+    SourceCell(_target, 'demo'),
+    SourceCell(other, 'block'),
+  ];
+  final bytes = _duplicateModule(other).writeToBuffer();
+  for (final (cell, file, wrong) in [
+    (_cell, _target, other),
+    (second, other, _target),
+  ]) {
+    test(
+      'shared module requires independent confirmation in ${cell.contextId}',
+      () {
+        final index = _decode(bytes, sources: sources, cells: cells);
+        _checkTargets(index, cell, file, wrong);
+        final conflict = _decode(
+          bytes,
+          sources: sources,
+          cells: [...cells, SourceCell(wrong, cell.contextId)],
+        );
+        expect(conflict.join(cell, [_confirmed(file)]).gaps, hasLength(1));
+      },
+    );
+  }
+}
+
+Site _confirmed(String file) => _site(
+  18,
+  33,
+  resolved: DirectLocalTarget(
+    canonicalFileUri: '$_root/$file',
+    path: file,
+    viaPath: null,
+  ),
+);
+
+Index _duplicateModule(String other) {
+  final stock = Index.fromBuffer(
+    _index([
+      Occurrence(symbol: 'module/', range: [0, 18, 33]),
+    ]),
+  );
+  stock.documents.add(
+    Document(relativePath: other, occurrences: [_definition('module/')]),
+  );
+  return stock;
+}
+
+void _checkTargets(
+  ScipIndex index,
+  SourceCell cell,
+  String file,
+  String wrong,
+) {
+  final result = index.join(cell, [_confirmed(file)]);
+  expect(result.coverage, WorkCoverage.complete);
+  expect((result.facts.single.target as DirectLocalTarget).path, file);
+  expect(index.join(cell, [_confirmed(wrong)]).gaps, hasLength(1));
+  expect(index.join(cell, [_site(18, 33)]).gaps, hasLength(1));
+}
+
+ScipSource _source(String file) =>
+    (file: file, uri: '$_root/$file', bytes: utf8.encode('block'));

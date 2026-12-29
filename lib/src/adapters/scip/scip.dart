@@ -24,6 +24,7 @@ typedef CellEvidence = ({
 
 final class ScipIndex {
   final _contexts = <String, Set<String>>{};
+  final _byContext = <(String, ByteRange), Map<String, DirectLocalTarget>>{};
   final _coordinates = <String, Coordinates>{};
 
   /// Missing entry means no module proof. Null preserves conflicting evidence.
@@ -43,18 +44,19 @@ final class ScipIndex {
     int maxBytes = 32 << 20,
   }) {
     final index = readIndex(bytes, maxBytes, maxRecords);
-    if (index.metadata.projectRoot != root ||
-        !root.startsWith('file:///') ||
-        index.metadata.textDocumentEncoding > 1) {
-      throw const FormatException('SCIP root or source encoding');
-    }
+    _verifyRoot(index, root);
     _register(cells, sources, maxBytes, root);
     sourcesByFile = Map.unmodifiable({
       for (final s in sources.values) s.file: s,
     });
-    final symbols = _Symbols();
+    final symbols = _Symbols(_contexts, _byContext);
+    final paths = <String>{};
     for (final doc in index.documents) {
-      final source = _source(doc, sources, symbols);
+      final source = _source(doc, sources, paths);
+      if (source == null) {
+        symbols.exclude(doc);
+        continue;
+      }
       symbols.add(
         doc,
         source,
@@ -94,22 +96,19 @@ final class ScipIndex {
     }
   }
 
-  DirectTarget? _target(
-    Site site,
-    Map<ByteRange, DirectLocalTarget?>? table,
-    String? context,
-  ) {
-    final candidate = table?[site.range];
+  DirectTarget? _target(SourceCell cell, Site site, String? context) {
+    final table =
+        candidates[cell.file] ?? const <ByteRange, DirectLocalTarget?>{};
+    final candidate = table[site.range];
     final answer = site.resolved;
-
-    if (candidate == null) {
-      return table?.containsKey(site.range) == true ? null : answer;
-    }
+    if (!table.containsKey(site.range)) return answer;
     if (answer != null) {
-      return _agrees(answer, candidate) ? answer : null;
+      final expected =
+          candidate ?? _byContext[(cell.file, site.range)]?[cell.contextId];
+      return _confirmed(answer, expected);
     }
     return site.allowCandidate &&
-            (_contexts[candidate.path] ?? const <String>{}).contains(context)
+            _contexts[candidate?.path]?.contains(context) == true
         ? candidate
         : null;
   }
@@ -125,7 +124,7 @@ final class ScipIndex {
       final range = site.range;
       if (!seen.add(range)) throw const FormatException('Duplicate site');
       final span = _coordinates[file]!.span(range.start, range.end);
-      final fact = _fact(cell, site, span, _target(site, table, context));
+      final fact = _fact(cell, site, span, _target(cell, site, context));
       if (fact == null || table == null) gaps.add(span);
       if (fact != null) facts.add(fact);
     }
@@ -164,7 +163,24 @@ ByteRange _range(Occurrence occurrence, Coordinates coordinates, int encoding) {
 }
 
 final class _Symbols {
-  final definitions = <String, DirectLocalTarget?>{};
+  final Map<String, Set<String>> contexts;
+  final Map<(String, ByteRange), Map<String, DirectLocalTarget>> byContext;
+  final _partitions = <String, Map<String, DirectLocalTarget>>{};
+  _Symbols(this.contexts, this.byContext);
+
+  final definitions = <String, List<DirectLocalTarget>>{};
+  final excluded = <String>{};
+
+  // Stock indexes the whole config. Outside the frozen inventory, only
+  // collisions matter; these documents cannot contribute a physical target.
+  void exclude(Document doc) {
+    for (final occurrence in doc.occurrences) {
+      if (occurrence.symbolRoles & 1 != 0 && occurrence.symbol.endsWith('/')) {
+        excluded.add(occurrence.symbol);
+      }
+    }
+  }
+
   final uses = <String, Map<ByteRange, Set<String>>>{};
   void add(
     Document doc,
@@ -190,25 +206,61 @@ final class _Symbols {
         continue;
       }
       if (occurrence.symbolRoles & 1 != 0) {
-        definitions.update(symbol, (_) => null, ifAbsent: () => target);
+        (definitions[symbol] ??= []).add(target);
       } else {
         (references[range] ??= {}).add(symbol);
       }
     }
   }
 
-  Map<String, Map<ByteRange, DirectLocalTarget?>> candidates() =>
-      Map.unmodifiable({
-        for (final entry in uses.entries)
-          entry.key: Map<ByteRange, DirectLocalTarget?>.unmodifiable({
-            for (final use in entry.value.entries)
-              if (use.value.length > 1 ||
-                  definitions.containsKey(use.value.single))
-                use.key: use.value.length > 1
-                    ? null
-                    : definitions[use.value.single],
-          }),
-      });
+  Map<String, DirectLocalTarget> _forSymbol(String symbol) => _partitions
+      .putIfAbsent(symbol, () => _partition(definitions[symbol]!, contexts));
+
+  Map<String, Map<ByteRange, DirectLocalTarget?>> candidates() {
+    return Map.unmodifiable(
+      uses.map((file, usesByRange) {
+        final table = <ByteRange, DirectLocalTarget?>{};
+        for (final entry in usesByRange.entries) {
+          if (entry.value.length != 1) {
+            table[entry.key] = null;
+            continue;
+          }
+          final symbol = entry.value.single;
+          final targets = definitions[symbol];
+          if (targets == null) continue;
+          if (excluded.contains(symbol)) {
+            table[entry.key] = null;
+            continue;
+          }
+          table[entry.key] = targets.singleOrNull;
+          if (targets.length > 1 && contexts[file]?.length != 1) {
+            byContext[(file, entry.key)] = _forSymbol(symbol);
+          }
+        }
+        return MapEntry(
+          file,
+          Map<ByteRange, DirectLocalTarget?>.unmodifiable(table),
+        );
+      }),
+    );
+  }
+}
+
+// Only distinct, singly admitted definitions can explain a shared symbol.
+// A partition validates an independent lookup and never permits bypass.
+Map<String, DirectLocalTarget> _partition(
+  List<DirectLocalTarget> targets,
+  Map<String, Set<String>> contexts,
+) {
+  final result = <String, DirectLocalTarget>{};
+  for (final target in targets) {
+    final ids = contexts[target.path];
+    if (ids == null || ids.length != 1 || result.containsKey(ids.single)) {
+      return const {};
+    }
+    result[ids.single] = target;
+  }
+  return result;
 }
 
 List<int>? _typedRange(Occurrence occurrence) {
@@ -230,28 +282,30 @@ List<int>? _typedRange(Occurrence occurrence) {
       : null;
 }
 
-ScipSource _source(
+ScipSource? _source(
   Document doc,
   Map<String, ScipSource> sources,
-  _Symbols symbols,
+  Set<String> paths,
 ) {
   final path = doc.relativePath;
   final source = sources[path];
-  if (source == null ||
-      path.contains(r'\') ||
+  if (path.contains(r'\') ||
       path.contains(':') ||
       path.split('/').any(const {'', '.', '..'}.contains) ||
-      symbols.uses.containsKey(source.file) ||
+      !paths.add(path) ||
       doc.positionEncoding > 3) {
     throw const FormatException('SCIP document');
   }
   return source;
 }
 
-bool _agrees(DirectTarget answer, DirectLocalTarget candidate) =>
-    answer is DirectLocalTarget &&
-    answer.canonicalFileUri == candidate.canonicalFileUri &&
-    answer.path == candidate.path;
+DirectTarget? _confirmed(DirectTarget answer, DirectLocalTarget? candidate) =>
+    candidate != null &&
+        answer is DirectLocalTarget &&
+        answer.canonicalFileUri == candidate.canonicalFileUri &&
+        answer.path == candidate.path
+    ? answer
+    : null;
 
 DirectDependencyFact? _fact(
   SourceCell cell,
@@ -288,4 +342,12 @@ String? _uniqueContext(SourceCell cell, Set<String>? contexts) {
     throw const FormatException('Foreign cell');
   }
   return contexts.length == 1 ? cell.contextId : null;
+}
+
+void _verifyRoot(Index index, String root) {
+  if (index.metadata.projectRoot != root ||
+      !root.startsWith('file:///') ||
+      index.metadata.textDocumentEncoding > 1) {
+    throw const FormatException('SCIP root or source encoding');
+  }
 }
