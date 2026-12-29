@@ -90,9 +90,9 @@ nodes:
     public: [lib/src/runtime/runtime_process.dart]
   - id: typescript_adapter
     parent: adapters
-    responsibility: Run verified TypeScript tools under guarded physical access
+    responsibility: Admit TypeScript projects and run verified tools under guarded access
     owns: [lib/src/adapters/typescript/]
-    allows: [observations, runtime]
+    allows: [assessment, plan, observations, runtime]
     public: []
   - id: scip
     parent: adapters

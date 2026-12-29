@@ -2,7 +2,7 @@ import {build} from 'esbuild'
 import {copyFileSync, globSync} from 'node:fs'
 
 await build({
-  entryPoints: ['guard.ts', 'index.ts'],
+  entryPoints: ['guard.ts', 'index.ts', 'admission.ts'],
   platform: 'node', bundle: true, outdir: 'build',
   outExtension: {'.js': '.cjs'},
   define: {'import.meta.url': 'moduleURL'},
