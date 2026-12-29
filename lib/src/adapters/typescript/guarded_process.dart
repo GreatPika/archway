@@ -2,11 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import '../../observations/guarded_inputs.dart';
 import '../../runtime/runtime_process.dart';
+import '../../setup/component.dart';
 
 enum TypeScriptPhase { admission, indexing, profile }
 
@@ -122,16 +122,7 @@ class GuardedProcess {
         !digests.containsKey('$stage.cjs')) {
       throw const FormatException();
     }
-    final files = Directory(component).listSync(followLinks: false);
-    if (files.length != digests.length) throw const FormatException();
-    for (final file in files) {
-      if (file is! File ||
-          file.lengthSync() > 32 << 20 ||
-          digests[p.basename(file.path)] !=
-              sha256.convert(file.readAsBytesSync()).toString()) {
-        throw const FormatException();
-      }
-    }
+    verifyComponent(Directory(component), digests);
   }
 }
 
@@ -191,7 +182,9 @@ Future<String> preflightNode(GuardedProcess tool, String root) async {
     stderrLimit: 4096,
   );
   final version = ascii.decode(response).trim();
-  if (version != 'v26.15.0') throw const FormatException('Unsupported Node');
+  if (version != requiredNode) {
+    throw FormatException('observed Node $version');
+  }
   return version;
 }
 
@@ -222,4 +215,28 @@ Future<Object?> _response(
   );
   if (processes.cancelled) throw const FormatException();
   return result;
+}
+
+GuardedProcess installedProcess(
+  RuntimeProcesses runtime,
+  String root,
+  String node,
+  String store,
+) {
+  if (!candidateHosts.contains(Platform.operatingSystem)) {
+    throw FormatException('unsupported host ${Platform.operatingSystem}');
+  }
+  final directory = typeScriptComponent.destination(Directory(store), root);
+  if (!typeScriptComponent.installed(directory)) {
+    throw const FormatException('missing component');
+  }
+  if (!File(node).existsSync()) {
+    throw const FormatException('missing Node executable');
+  }
+  return GuardedProcess(
+    runtime,
+    node,
+    directory.path,
+    typeScriptComponent.digests,
+  );
 }

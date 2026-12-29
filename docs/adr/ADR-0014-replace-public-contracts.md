@@ -14,6 +14,7 @@
   - lib/src/adapters/scip
   - lib/src/adapters/typescript
   - tool/typescript
+  - lib/src/setup
   - lib/src/execution
   - lib/src/inspection
   - lib/src/runtime

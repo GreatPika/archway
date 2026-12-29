@@ -8,7 +8,7 @@ exclude: []
 layers:
   - {id: application, members: [executable, cli]}
   - {id: integration, members: [adapters]}
-  - {id: orchestration, members: [inspection, policy_loading, bootstrap]}
+  - {id: orchestration, members: [inspection, policy_loading, bootstrap, setup]}
   - {id: foundation, members: [core, execution, observations, runtime, io]}
 subsystems:
   - id: adapters
@@ -92,7 +92,7 @@ nodes:
     parent: adapters
     responsibility: Admit TypeScript projects and reconcile guarded syntax and resolution with SCIP
     owns: [lib/src/adapters/typescript/]
-    allows: [inspection, assessment, plan, observations, runtime, scip]
+    allows: [inspection, assessment, plan, observations, runtime, scip, setup]
     public: []
   - id: scip
     parent: adapters
@@ -108,6 +108,11 @@ nodes:
     owns: [lib/src/adapters/dart/]
     allows: [execution, inspection, assessment, plan, observations, runtime, io]
     public: [lib/src/adapters/dart/dart_adapter.dart]
+  - id: setup
+    responsibility: Verify and publish release components outside inspected repositories
+    owns: [lib/src/setup/]
+    allows: []
+    public: [lib/src/setup/component.dart, lib/src/setup/installation.dart]
   - id: bootstrap
     responsibility: Create starter files and report conflicts
     contracts:
@@ -180,6 +185,11 @@ external_dependencies:
         package:pub_semver: {specifiers: {allow: [package:pub_semver/pub_semver.dart]}}
         package:unorm_dart: {specifiers: {allow: [package:unorm_dart/unorm_dart.dart]}}
         package:yaml: {specifiers: {allow: [package:yaml/yaml.dart]}}
+    setup:
+      allow: [dart:io, dart:typed_data, package:crypto, package:path]
+      entrypoints:
+        package:crypto: {specifiers: {allow: [package:crypto/crypto.dart]}}
+        package:path: {specifiers: {allow: [package:path/path.dart]}}
     bootstrap:
       allow: [dart:async, dart:convert, dart:io, package:crypto, package:path]
       entrypoints:
@@ -273,6 +283,8 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:io}]
     except_from:
+      - {path: lib/src/setup/component.dart}
+      - {path: lib/src/setup/installation.dart}
       - {path: lib/src/io/guarded_path.dart}
       - {path: lib/src/observations/guarded_inputs.dart}
       - {path: lib/src/adapters/typescript/guarded_process.dart}
@@ -306,6 +318,7 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:typed_data}]
     except_from:
+      - {path: lib/src/setup/installation.dart}
       - {path: lib/src/observations/guarded_inputs.dart}
       - {path: lib/src/adapters/typescript/guarded_process.dart}
       - {path: lib/src/adapters/scip/scip.dart}
@@ -331,8 +344,9 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:crypto}]
     except_from:
+      - {path: lib/src/setup/component.dart}
+      - {path: lib/src/setup/installation.dart}
       - {path: lib/src/observations/guarded_inputs.dart}
-      - {path: lib/src/adapters/typescript/guarded_process.dart}
       - {path: lib/src/adapters/typescript/profile.dart}
       - {path: lib/src/bootstrap/skill_file.dart}
       - {path: lib/src/adapters/dart/dart_adapter.dart}
@@ -348,6 +362,8 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:path}]
     except_from:
+      - {path: lib/src/setup/component.dart}
+      - {path: lib/src/setup/installation.dart}
       - {path: lib/src/io/guarded_path.dart}
       - {path: lib/src/observations/guarded_inputs.dart}
       - {path: lib/src/adapters/typescript/guarded_process.dart}
@@ -394,6 +410,9 @@ forbidden_dependencies:
       - {path: lib/src/adapters/dart/context.dart}
       - {path: lib/src/adapters/dart/provenance_inputs.dart}
       - {path: lib/src/policy_loading/policy_yaml.dart}
+  setup-writes:
+    from: [{subsystem: adapters}]
+    to: [{path: lib/src/setup/installation.dart}]
   cli-callback:
     from: [{module: cli}]
     to: [{path: lib/src/cli/cli.dart}]

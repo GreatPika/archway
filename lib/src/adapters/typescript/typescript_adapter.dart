@@ -2,29 +2,48 @@ import '../../core/assessment/project_evidence.dart';
 import '../../inspection/inspection_adapter_binding.dart';
 import '../../observations/guarded_inputs.dart';
 import '../../runtime/runtime_process.dart';
+import '../../setup/component.dart';
 import '../scip/scip.dart';
 import 'admission.dart';
 import 'guarded_process.dart';
 import 'profile.dart';
 
+InspectionAdapterBinding installedTypeScriptBinding({
+  required String node,
+  required String store,
+}) => _binding((runtime, root) => installedProcess(runtime, root, node, store));
+
 InspectionAdapterBinding typeScriptAdapterBinding({
   required String node,
   required String component,
   required Map<String, String> digests,
-}) => InspectionAdapterBinding(
-  format: typeScriptProjectFormat,
-  adapterVersion: '0.1.0',
-  repeatedEvidenceCode: 'TYPESCRIPT_ANALYSIS_FAILED',
-  contextDescriptorRecovery: 'Check TypeScript configuration identities.',
-  contextMembershipRecovery: 'Check TypeScript project membership.',
-  open: (runtime, _) =>
-      _open(GuardedProcess(runtime, node, component, digests)),
-);
+}) =>
+    _binding((runtime, _) => GuardedProcess(runtime, node, component, digests));
 
-InspectionAdapter _open(GuardedProcess tool) {
-  final runtime = tool.processes;
+typedef _ProcessFactory = GuardedProcess Function(RuntimeProcesses, String);
+
+InspectionAdapterBinding _binding(_ProcessFactory create) =>
+    InspectionAdapterBinding(
+      format: typeScriptProjectFormat,
+      adapterVersion: '0.1.0',
+      repeatedEvidenceCode: 'TYPESCRIPT_ANALYSIS_FAILED',
+      contextDescriptorRecovery: 'Check TypeScript configuration identities.',
+      contextMembershipRecovery: 'Check TypeScript project membership.',
+      open: (runtime, _) => _open(runtime, create),
+    );
+
+Future<(GuardedProcess, String)> _prepare(
+  RuntimeProcesses runtime,
+  _ProcessFactory create,
+  String root,
+) async {
+  final tool = create(runtime, root);
+  return (tool, await preflightNode(tool, root));
+}
+
+InspectionAdapter _open(RuntimeProcesses runtime, _ProcessFactory create) {
   final ledger = <GuardedInputs>[];
-  Future<String>? preflight;
+  Future<(GuardedProcess, String)>? preflight;
   return InspectionAdapter(
     guardedInputs: ledger,
     admit: (request) async {
@@ -32,7 +51,12 @@ InspectionAdapter _open(GuardedProcess tool) {
       ledger.add(inputs);
       String? version;
       try {
-        version = await (preflight ??= preflightNode(tool, inputs.root));
+        final (tool, observed) = await (preflight ??= _prepare(
+          runtime,
+          create,
+          inputs.root,
+        ));
+        version = observed;
         if (runtime.cancelled) throw const FormatException();
         final admission = await admitTypeScript(request, tool, inputs);
         if (runtime.cancelled) throw const FormatException();
@@ -43,21 +67,21 @@ InspectionAdapter _open(GuardedProcess tool) {
           tool,
         );
       } on Exception catch (error, stack) {
-        Error.throwWithStackTrace(
-          InspectionAdapterFailure(
-            observations: [],
-            runtimeVersion: version,
-            toolErrors: _failures(
-              version == null ? 'Node preflight' : 'admission',
-              error,
-            ),
-          ),
-          stack,
-        );
+        Error.throwWithStackTrace(_admissionFailure(version, error), stack);
       }
     },
   );
 }
+
+InspectionAdapterFailure _admissionFailure(String? version, Exception error) =>
+    InspectionAdapterFailure(
+      observations: [],
+      runtimeVersion: version,
+      toolErrors: _failures(
+        version == null ? 'Node preflight' : 'admission',
+        error,
+      ),
+    );
 
 List<Map<String, Object?>> _failures(String stage, Exception error) => [
   if (error is RuntimeFailure) ?error.cleanupDiagnostic,
@@ -65,9 +89,15 @@ List<Map<String, Object?>> _failures(String stage, Exception error) => [
     'code': error is RuntimeFailure && error.limitCode != null
         ? error.limitCode
         : 'TYPESCRIPT_ANALYSIS_FAILED',
-    'message': 'TypeScript $stage failed (${error.runtimeType}).',
+    'message': stage == 'Node preflight'
+        ? 'TypeScript requires system Node $requiredNode. Candidate hosts: ${candidateHosts.join(', ')}. '
+              'Preflight failed: ${error is FormatException ? error.message : error.runtimeType}.'
+        : 'TypeScript $stage failed (${error.runtimeType}).',
     'recovery_hints': [
-      'Check the prepared project and verified TypeScript component.',
+      if (stage == 'Node preflight')
+        'Install Node $requiredNode locally or in CI and run archway setup typescript. Move corrupt components aside first.'
+      else
+        'Check the prepared project and verified TypeScript component.',
     ],
   },
 ];

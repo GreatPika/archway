@@ -6,6 +6,8 @@ import { Language, Parser } from 'web-tree-sitter'
 import { Packages, type PackageInputs } from './packages'
 import { inventory } from './syntax'
 
+declare const grammarAbi: number
+
 type Context = { id: string; options: string; gap: string | null; sources: [string, string, string][] }
 type Document = { file: string; candidates: [number, number, number][]; callees: [number, number, string][] }
 type Request = {
@@ -163,7 +165,7 @@ export async function run({ root, data, resultLimit }: Request) {
       if (!languages.has(name)) {
         const bytes = fs.readFileSync(path.join(__dirname, 'tree-sitter-' + name + '.wasm'))
         const language = await Language.load(bytes)
-        if (language.abiVersion !== 14) throw new Error('Unsupported grammar ABI')
+        if (language.abiVersion !== grammarAbi) throw new Error('Unsupported grammar ABI')
         languages.set(name, language)
       }
       parser.setLanguage(languages.get(name)!)
