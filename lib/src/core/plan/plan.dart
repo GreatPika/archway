@@ -82,7 +82,6 @@ typedef NamedPermission = ({
 // Composed entry values stay with the one immutable policy owner.
 // ignore: weighted-methods-per-class, number-of-methods, response-for-class, coupling-between-object-classes
 class Plan {
-  bool get usesV5 => _vocabulary.usesV5;
   int get projectCount => projects.length;
   final List<PlanProject> projects;
   final Map<String, PlanProject> projectsById;
@@ -272,7 +271,6 @@ class Plan {
   // Extension admission guarantees one format per known extension.
   // Null requests both runtime and type-only projections.
   bool? _possibleKind(String source) {
-    if (!usesV5) return false;
     final format = eligibleProjects(source).firstOrNull?.format;
     final supportsTypes =
         format?.supportsTypeOnly ??
@@ -934,7 +932,6 @@ String? conflictingRequiredDeclaration(DependencyDeclarationRules rules) {
 
 /// Active project vocabulary prepared once during admission and retained by Plan.
 final class PlanVocabulary {
-  final bool usesV5;
   final Map<String, PlanProject> projects;
   final Map<String, List<PlanProject>> extensions;
   final Map<String, ProjectFormat> namespaces;
@@ -942,10 +939,7 @@ final class PlanVocabulary {
   // Exact extension and namespace claims share one ordered conflict transaction.
   // building them together preserves the same later-project attribution.
   // ignore: halstead-volume
-  factory PlanVocabulary(
-    Map<String, PlanProject> projects, {
-    bool usesV5 = false,
-  }) {
+  factory PlanVocabulary(Map<String, PlanProject> projects) {
     final extensions = <String, List<PlanProject>>{};
     final namespaces = <String, ProjectFormat>{};
     final seen = <ProjectFormat>{};
@@ -973,16 +967,10 @@ final class PlanVocabulary {
           entry.key: List<PlanProject>.unmodifiable(entry.value),
       }),
       Map.unmodifiable(namespaces),
-      usesV5,
     );
   }
 
-  PlanVocabulary._(
-    this.projects,
-    this.extensions,
-    this.namespaces,
-    this.usesV5,
-  );
+  PlanVocabulary._(this.projects, this.extensions, this.namespaces);
 
   ProjectFormat? formatFor(Object? selector) =>
       selector is String ? namespaces[selector.split(':').first] : null;

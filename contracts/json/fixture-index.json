@@ -52,10 +52,10 @@
     "base": "fixtures/validate-ok.json",
     "rejection": {
       "stage": "schema",
-      "rule": "Public result uses JSON schema version 6",
+      "rule": "Public result uses JSON schema version 7",
       "schema_paths": ["/schema_version", "/properties/schema_version"],
       "changes": [
-        {"at": ["schema_version"], "before": 2, "after": 6}
+        {"at": ["schema_version"], "before": 2, "after": 7}
       ]
     }
   },
@@ -259,7 +259,7 @@
       "stage": "schema",
       "rule": "Dry-run includes policy content",
       "changes": [
-        {"at": ["payload", "planned_files"], "before": [], "after": [{"path": "architecture.yaml", "content": "version: 4\nsubsystems: []\nprojects:\n  - id: app\n    adapter: dart\n    package_roots: [./]\nscope: []\nexclude: []\nnodes: []\n"}]}
+        {"at": ["payload", "planned_files"], "before": [], "after": [{"path": "architecture.yaml", "content": "version: 5\nsubsystems: []\nprojects:\n  - id: app\n    adapter: dart\n    package_roots: [./]\nscope: []\nexclude: []\nnodes: []\n"}]}
       ]
     }
   },
@@ -406,10 +406,10 @@
     "base": "fixtures/policy-mixed.json",
     "rejection": {
       "stage": "schema",
-      "rule": "Only policy version 4 is accepted",
+      "rule": "Only policy version 5 is accepted",
       "schema_paths": ["/version", "/properties/version"],
       "changes": [
-        {"at": ["version"], "before": 1, "after": 4}
+        {"at": ["version"], "before": 1, "after": 5}
       ]
     }
   },
@@ -512,7 +512,7 @@
       "rule": "Policy version is an integer, not a string",
       "schema_paths": ["/version", "/properties/version"],
       "changes": [
-        {"at": ["version"], "before": "3", "after": 4}
+        {"at": ["version"], "before": "3", "after": 5}
       ]
     }
   },
@@ -861,7 +861,7 @@
       "changes": [
         {"at": ["status"], "before": "ok", "after": "negative"},
         {"at": ["exit_code"], "before": 0, "after": 1},
-        {"at": ["payload", "violations"], "before": [], "after": [{"code": "TARGET_NOT_PUBLIC", "severity": "error", "message": "target not public", "rule_pointer": "/nodes/1/public", "source_range": {"path": "src/app/main.ts", "start": {"line": 1, "column": 1}, "end": {"line": 1, "column": 20}}, "project_id": "web", "path": "src/app/main.ts", "recovery_hints": [], "dependency": {"source": "src/app/main.ts", "target": "src/pricing/internal.ts", "source_module_id": "app", "target_module_id": "pricing", "kind": "import", "branch": 0}}]}
+        {"at": ["payload", "violations"], "before": [], "after": [{"code": "TARGET_NOT_PUBLIC", "severity": "error", "message": "target not public", "rule_pointer": "/nodes/1/public", "source_range": {"path": "src/app/main.ts", "start": {"line": 1, "column": 1}, "end": {"line": 1, "column": 20}}, "project_id": "web", "path": "src/app/main.ts", "recovery_hints": [], "dependency": {"source": "src/app/main.ts", "target": "src/pricing/internal.ts", "source_module_id": "app", "target_module_id": "pricing", "kind": "import", "branch": null}}]}
       ]
     }
   },
@@ -888,7 +888,7 @@
       "changes": [
         {"at": ["status"], "before": "ok", "after": "negative"},
         {"at": ["exit_code"], "before": 0, "after": 1},
-        {"at": ["payload", "violations"], "before": [], "after": [{"code": "TARGET_NOT_PUBLIC", "severity": "error", "message": "target not public", "rule_pointer": "/nodes/1/public", "source_range": {"path": "src/app/main.ts", "start": {"line": 1, "column": 1}, "end": {"line": 1, "column": 20}}, "project_id": "web", "path": "src/app/main.ts", "recovery_hints": [], "dependency": {"source": "src/app/main.ts", "target": "src/pricing/internal.d.ts", "source_module_id": "app", "target_module_id": "pricing", "kind": "import", "branch": 0}}]}
+        {"at": ["payload", "violations"], "before": [], "after": [{"code": "TARGET_NOT_PUBLIC", "severity": "error", "message": "target not public", "rule_pointer": "/nodes/1/public", "source_range": {"path": "src/app/main.ts", "start": {"line": 1, "column": 1}, "end": {"line": 1, "column": 20}}, "project_id": "web", "path": "src/app/main.ts", "recovery_hints": [], "dependency": {"source": "src/app/main.ts", "target": "src/pricing/internal.d.ts", "source_module_id": "app", "target_module_id": "pricing", "kind": "import", "branch": null}}]}
       ]
     }
   },
@@ -953,12 +953,12 @@
     }
   },
   {
-    "file": "fixtures/policy-invalid-typescript.json",
+    "file": "fixtures/policy-invalid-adapter.json",
     "rejection": {
       "stage": "schema",
-      "rule": "Project adapter must be dart, not typescript",
+      "rule": "Unknown project adapters are rejected",
       "schema_paths": ["/projects/0/adapter", "/properties/projects/items/properties/adapter"],
-      "observed": {"at": ["projects", 0, "adapter"], "value": "typescript"}
+      "observed": {"at": ["projects", 0, "adapter"], "value": "unknown"}
     }
   },
   {"file": "fixtures/policy-hierarchy.json"},

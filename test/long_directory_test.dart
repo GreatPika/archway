@@ -43,7 +43,7 @@ void main() {
           expect(await file.readAsString(), contents);
         }
         await File(p.join(root.path, 'architecture.yaml'))
-            .writeAsString('''version: 4
+            .writeAsString('''version: 5
 subsystems: []
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [${explicit ? '$relative/' : 'src/'}]

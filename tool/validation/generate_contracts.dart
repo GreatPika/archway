@@ -6,7 +6,7 @@ import 'package:archway/src/cli/invocation.dart';
 
 import '../../contracts/run_tests.dart' show contractHashes;
 import 'generate_policy_path_pattern.dart'
-    show policySchemaSource, extendedPolicySchemaSource, renderPolicyPatterns;
+    show policySchemaSource, renderPolicyPatterns;
 import 'json_values.dart';
 
 typedef _Json = Map<String, Object?>;
@@ -31,17 +31,11 @@ String _block(String source, String heading, List<String> lines) {
       parts.last.replaceFirst(body, lines.join('\n'));
 }
 
-String _reference(
-  String source,
-  int policy,
-  int response,
-  (int, int) extended,
-) {
+String _reference(String source, int policy, int response) {
   final grammar = _block(source, 'CLI grammar', commandGrammar);
   return _block(grammar, 'Exact status/exit mapping', [
     'Policy version: $policy',
     'JSON schema version: $response',
-    'Extended policy / JSON schema: ${extended.$1} / ${extended.$2}',
     '',
     for (final status in CliStatus.values)
       '${status.wireName}: ${status.exitCode}',
@@ -86,11 +80,11 @@ _Json _outcome(CliStatus status, {Object? commands, _Json? payload}) => {
   },
 };
 
-void _projectResults(_Json result, {bool extended = false}) {
+void _projectResults(_Json result) {
   final commands = Invocation.commands
       .where((name) => name != 'export' && name != 'setup')
       .toList();
-  if (extended) commands.add('setup');
+  commands.add('setup');
   final fields = result['properties'] as _Json;
   result[r'$id'] =
       'urn:archway:public-result:${_version(result, 'schema_version')}';
@@ -101,8 +95,7 @@ void _projectResults(_Json result, {bool extended = false}) {
   result['oneOf'] = _commandOutcomes(commands);
 }
 
-// The closed command/status table is reviewed as a unit. Splitting out setup
-// would hide differences between legacy and extended envelopes.
+// Keep status, payload and command constraints together as one closed table.
 // ignore: halstead-volume
 List<_Json> _commandOutcomes(List<String> commands) {
   final queries = policyCommands.difference({'check', 'export'}).toList();
@@ -127,9 +120,8 @@ List<_Json> _commandOutcomes(List<String> commands) {
         'anyOf': [_payload('init'), _nullPayload],
       },
     ),
-    _outcome(CliStatus.error, commands: 'skill', payload: _nullPayload),
-    if (commands.contains('setup'))
-      _outcome(CliStatus.error, commands: 'setup', payload: _nullPayload),
+    for (final name in ['skill', 'setup'])
+      _outcome(CliStatus.error, commands: name, payload: _nullPayload),
     _outcome(CliStatus.usageError, payload: _nullPayload),
   ];
 }
@@ -139,15 +131,8 @@ _Json _statusFields(List<CliStatus> statuses) => {
   'exit_code': {'enum': statuses.map((s) => s.exitCode).toSet().toList()},
 };
 
-const _exportStatuses = [
-  CliStatus.ok,
-  CliStatus.invalidPolicy,
-  CliStatus.error,
-  CliStatus.usageError,
-];
-
-_Json _exportSchema(_Json result, {bool extended = false}) {
-  final statuses = extended ? CliStatus.values : _exportStatuses;
+_Json _exportSchema(_Json result) {
+  const statuses = CliStatus.values;
   final schema = <String, Object?>{
     r'$schema': result[r'$schema'],
     r'$id':
@@ -227,20 +212,16 @@ _Json _exportDefinitions(_Json schema, _Json definitions) {
 
 const _manifest = 'contracts/manifest.json';
 
-String _receipt(_Json manifest, int policy, int response, (int, int) extended) {
+String _receipt(_Json manifest, int policy, int response) {
   final hashes = contractHashes(Directory('contracts'));
   final changed =
       !sameJson(hashes, manifest['files']) ||
       manifest['policy_version'] != policy ||
-      manifest['public_schema_version'] != response ||
-      manifest['extended_policy_version'] != extended.$1 ||
-      manifest['extended_public_schema_version'] != extended.$2;
+      manifest['public_schema_version'] != response;
   return _json({
     ...manifest,
     'policy_version': policy,
     'public_schema_version': response,
-    'extended_policy_version': extended.$1,
-    'extended_public_schema_version': extended.$2,
     'artifact_revision':
         (manifest['artifact_revision'] as int) + (changed ? 1 : 0),
     'files': {for (final key in hashes.keys.toList()..sort()) key: hashes[key]},
@@ -252,24 +233,22 @@ void _projectNamedSelector(_Json result, _Json policySchema) {
   final named = (result[r'$defs'] as _Json)['allows_dependency'] as _Json;
   final target =
       ((named['properties'] as _Json)['to'] as _Json)['properties'] as _Json;
-  target['dependency'] = (policySchema[r'$defs'] as _Json)['useSelector'];
+  final definitions = policySchema[r'$defs'] as _Json;
+  (result[r'$defs'] as _Json)['dartUseSelector'] =
+      definitions['dartUseSelector'];
+  target['dependency'] = definitions['useSelector'];
 }
 
 typedef _Versions = (int, int);
 
-_Versions _projectPair(
-  Map<String, String> outputs,
-  _Json policy, {
-  required bool extended,
-}) {
-  final suffix = extended ? '-v7' : '';
-  final path = 'contracts/json/public-result$suffix.schema.json';
+_Versions _projectPair(Map<String, String> outputs, _Json policy) {
+  final path = 'contracts/json/public-result.schema.json';
   final result = _read(path);
-  _projectResults(result, extended: extended);
+  _projectResults(result);
   _projectNamedSelector(result, policy);
   outputs[path] = _json(result);
-  outputs['contracts/json/export-diagnostics$suffix.schema.json'] = _json(
-    _exportSchema(result, extended: extended),
+  outputs['contracts/json/export-diagnostics.schema.json'] = _json(
+    _exportSchema(result),
   );
   return (_version(policy, 'version'), _version(result, 'schema_version'));
 }
@@ -278,39 +257,29 @@ void _generate(bool check) {
   const docs = 'contracts/json/public-contract.md';
   final manifest = _read(_manifest);
   final policy = File(policySchemaSource).readAsStringSync();
-  final extendedPolicy = _read(extendedPolicySchemaSource);
-  final outputs = renderPolicyPatterns(policy, extended: extendedPolicy);
+  final outputs = renderPolicyPatterns(policy);
   final (policyVersion, responseVersion) = _projectPair(
     outputs,
     jsonDecode(policy) as _Json,
-    extended: false,
   );
-  final extended = _projectPair(outputs, extendedPolicy, extended: true);
   // Bootstrap cannot import Core. Generate both copies together and compare
   // them with their respective schema inputs in --check.
   outputs['lib/src/bootstrap/policy_version.g.dart'] =
       '// Generated by tool/validation/generate_contracts.dart. Do not edit.\n'
-      'const policyVersion = $policyVersion;\n'
-      'const extendedPolicyVersion = ${extended.$1};\n';
+      'const policyVersion = $policyVersion;\n';
   outputs['lib/src/cli/response_version.g.dart'] =
       '// Generated by tool/validation/generate_contracts.dart. Do not edit.\n'
-      'const responseSchemaVersion = $responseVersion;\n'
-      'const extendedResponseSchemaVersion = ${extended.$2};\n';
+      'const responseSchemaVersion = $responseVersion;\n';
   outputs[docs] = _reference(
     File(docs).readAsStringSync(),
     policyVersion,
     responseVersion,
-    extended,
   );
   for (final entry in outputs.entries) {
     _update(entry.key, entry.value, check);
   }
   // Hash the files after publication so a failed write cannot certify stale bytes.
-  _update(
-    _manifest,
-    _receipt(manifest, policyVersion, responseVersion, extended),
-    check,
-  );
+  _update(_manifest, _receipt(manifest, policyVersion, responseVersion), check);
 }
 
 void _update(String path, String expected, bool check) {

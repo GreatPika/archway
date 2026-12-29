@@ -39,6 +39,7 @@ void verifyLinked(
   List<Map<String, Object?>>? operands,
   ReachabilityInventory? reachabilityInventory,
 }) {
+  require(result['schema_version'] == 7, 'Expected JSON v7.');
   validatePolicy(policy);
   final payload = result['payload'] as Map<String, Object?>;
   if (result['command'] == 'allows') {
@@ -47,9 +48,7 @@ void verifyLinked(
   }
   if (result['command'] == 'node') {
     final node = payload['node'] as Map<String, Object?>?;
-    if (node != null) {
-      _verifyNodeAncestry(node, policy);
-    }
+    if (node != null) _verifyNodeAncestry(node, policy);
   }
   if (result['command'] == 'subsystem') {
     if (payload['mode'] == 'catalogue') {
@@ -283,19 +282,16 @@ void _verifyAllowsDecision(
   Map<String, Object?> payload,
   Map<String, Object?> policy,
 ) {
-  if (payload['mode'] != 'ids' &&
-      (policy['version'] == 5 || payload['mode'] == 'dependency')) {
+  if (payload['mode'] != 'ids') {
     _verifyPossibleKinds(payload, policy);
     return;
   }
-  final mode = payload['mode'] as String;
-  final (source, target) = mode == 'ids'
-      ? (payload['from_id'] as String, payload['to_id'] as String)
-      : (
-          (payload['from'] as Map<String, Object?>)['path'] as String,
-          (payload['to'] as Map<String, Object?>)['path'] as String,
-        );
-  final expected = decide(policy, source, target, mode: mode);
+  final expected = decide(
+    policy,
+    payload['from_id'] as String,
+    payload['to_id'] as String,
+    mode: 'ids',
+  );
   if ((payload['policy_decision'], payload['reason']) !=
       (expected.$1, expected.$2)) {
     throw const EntrypointRuleFailure(
@@ -528,16 +524,18 @@ void _verifyPossibleKinds(
   final expected = _allowsTypeUse(policy, source)
       ? _combine(runtime, evaluate(true))
       : runtime;
-  require(
-    (
-          payload['policy_decision'],
-          payload['reason'],
-          payload['rule_pointer'],
-          payload['priority_unknown'],
-        ) ==
-        expected,
-    'possible kinds differ from linked policy',
-  );
+  if ((
+        payload['policy_decision'],
+        payload['reason'],
+        payload['rule_pointer'],
+        payload['priority_unknown'],
+      ) !=
+      expected) {
+    throw const EntrypointRuleFailure(
+      EntrypointRule.linkedAllowsDecision,
+      'possible kinds differ from linked policy',
+    );
+  }
 }
 
 _Decision _oneKind(
@@ -572,7 +570,6 @@ _Decision _combine(_Decision a, _Decision b) {
 }
 
 bool _allowsTypeUse(Map<String, Object?> policy, String source) {
-  if (policy['version'] != 5) return false;
   final languages = (policy['projects'] as List<Object?>)
       .cast<Map<String, Object?>>()
       .map((p) => p['adapter'])

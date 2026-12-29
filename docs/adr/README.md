@@ -42,3 +42,4 @@ Run `python3 tool/validation/verify_adr.py` from the repository root.
 - [ADR-0011: Share bounded acquisition across private bindings](ADR-0011-share-bounded-acquisition.md)
 - [ADR-0012: Isolate bounded execution](ADR-0012-isolate-bounded-execution.md)
 - [ADR-0013: Admit a guarded TypeScript binding](ADR-0013-admit-guarded-typescript.md)
+- [ADR-0014: Replace public contracts together](ADR-0014-replace-public-contracts.md)

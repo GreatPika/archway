@@ -1,11 +1,11 @@
 {
-  "version": 4,
+  "version": 5,
   "subsystems": [],
   "projects": [
     {
       "id": "web",
-      "adapter": "typescript",
-      "tsconfig": "tsconfig.json"
+      "adapter": "unknown",
+      "package_roots": ["./"]
     }
   ],
   "scope": [],

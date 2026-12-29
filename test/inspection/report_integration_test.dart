@@ -19,7 +19,7 @@ void main() {
     final root = await Directory.systemTemp.createTemp('archway-inspection-');
     addTearDown(() => root.delete(recursive: true));
     await File('${root.path}/architecture.yaml').writeAsString(
-      'version: 4\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\nsubsystems: [{id: loop, responsibility: Loop, parent: loop}]\n',
+      'version: 5\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\nsubsystems: [{id: loop, responsibility: Loop, parent: loop}]\n',
     );
     final report = await Inspection(
       bindings: InspectionBindings([dartAdapterBinding]),

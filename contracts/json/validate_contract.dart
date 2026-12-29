@@ -14,12 +14,13 @@ class ContractInvariantFailure extends FormatException {
 /// Structural JSON Schema validation and these semantic invariants are separate.
 /// This finite specification does not execute Archway or certify compilers.
 void invariants(Map<String, Object?> result) {
+  _require(result['schema_version'] == 7, 'Expected JSON v7.');
   final p = result['payload'];
   final command = result['command'];
   if (p is! Map<String, Object?>) return;
   if (command == 'node') _nodeInvariants(p);
   if (command == 'subsystem') _subsystemInvariants(p);
-  if (command == 'allows') _allowsInvariants(p, result['schema_version'] == 7);
+  if (command == 'allows') _allowsInvariants(p);
   if (command == 'init') _initInvariants(p);
   if (command == 'check') _checkInvariants(result, p);
   _visitRanges(result);
@@ -99,7 +100,7 @@ void _nodeInvariants(Map<String, Object?> p) {
   }
 }
 
-void _allowsInvariants(Map<String, Object?> p, bool extended) {
+void _allowsInvariants(Map<String, Object?> p) {
   if (p['mode'] == 'dependency') return;
   final from = p['from'] as Map<String, Object?>?;
   final to = p['to'] as Map<String, Object?>?;
@@ -107,10 +108,7 @@ void _allowsInvariants(Map<String, Object?> p, bool extended) {
       ? p['from_id'] == p['to_id']
       : (from as Map<String, Object?>)['owner_id'] != null &&
             from['owner_id'] == (to as Map<String, Object?>)['owner_id'];
-  if (extended &&
-      p['mode'] == 'paths' &&
-      same &&
-      p['policy_decision'] != 'allowed') {
+  if (p['mode'] == 'paths' && same && p['policy_decision'] != 'allowed') {
     _require(
       ['use_kind_unknown', 'not_allowed'].contains(p['reason']),
       'same-owner direct prohibition',
@@ -305,9 +303,8 @@ void _completenessInvariants(
   final projects = (coverage['projects'] as List<Object?>)
       .cast<Map<String, Object?>>();
   _selectedCandidateInvariants(files, {
-    if (result['schema_version'] == 7)
-      for (final project in projects)
-        if (project['adapter'] == 'typescript') project['project_id'],
+    for (final project in projects)
+      if (project['adapter'] == 'typescript') project['project_id'],
   });
   _completeAnalysisInvariants(p, files, projects);
   _incompleteStatusInvariant(result, p);

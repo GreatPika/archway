@@ -12,7 +12,6 @@ import '../core/plan/repository_path.dart';
 PlanVocabulary validatePolicySchema(
   Object? policy, {
   required ProjectFormats formats,
-  void Function()? onV5,
   Map<String, StructuralPathTemplate>? templates,
 }) {
   const required = ['version', 'projects', 'scope', 'exclude', 'nodes'];
@@ -26,10 +25,6 @@ PlanVocabulary validatePolicySchema(
       ),
     );
   }
-  final version = policy['version'];
-  final usesV5 =
-      onV5 != null && version is int && version == extendedPolicyVersion;
-  if (usesV5) onV5();
   for (final key in policy.keys) {
     if (!policyRootProperties.contains(key)) {
       throw PolicyAdmissionError(
@@ -57,7 +52,7 @@ PlanVocabulary validatePolicySchema(
       );
     }
   }
-  if (!usesV5 && policy['version'] != policyVersion) {
+  if (policy['version'] != policyVersion) {
     throw const PolicyAdmissionError(
       PolicyDiagnostic(
         'POLICY_VERSION_UNSUPPORTED',
@@ -81,7 +76,6 @@ PlanVocabulary validatePolicySchema(
   return _validateShape(
     policy,
     formats,
-    usesV5,
     (value) => _admitTemplate(value, parsedTemplates),
   );
 }
@@ -110,7 +104,6 @@ bool _schemaPath(Object? value) =>
 PlanVocabulary _validateShape(
   Map<Object?, Object?> policy,
   ProjectFormats formats,
-  bool usesV5,
   bool Function(Object?) admitsTemplate,
 ) {
   if (policy.containsKey('intra_module_file_cycles') &&
@@ -124,7 +117,6 @@ PlanVocabulary _validateShape(
   final vocabulary = _bindProjects(
     policy['projects'] as List<Object?>,
     formats,
-    usesV5,
   );
   final nodes = policy['nodes'] as List<Object?>;
   for (var i = 0; i < nodes.length; i++) {
@@ -145,7 +137,7 @@ PlanVocabulary _validateShape(
       (policy.containsKey('forbidden_dependencies')
           ? _directShapeError(
               policy['forbidden_dependencies'],
-              usesV5 ? extendedDirectShape : policyDirectShape,
+              policyDirectShape,
               '/forbidden_dependencies',
               vocabulary,
             )
@@ -156,24 +148,14 @@ PlanVocabulary _validateShape(
 }
 
 // Project shape, identity and normalized roots are admitted together before
-// any rule can consult this generation's active vocabulary.
+// any rule can consult the active vocabulary.
 // ignore: source-lines-of-code, halstead-volume
-PlanVocabulary _bindProjects(
-  List<Object?> projects,
-  ProjectFormats formats,
-  bool usesV5,
-) {
-  if (projects.length <
-      (usesV5 ? extendedMinimumProjects : policyMinimumProjects)) {
+PlanVocabulary _bindProjects(List<Object?> projects, ProjectFormats formats) {
+  if (projects.length < policyMinimumProjects) {
     throw _invalidShape('/projects');
   }
   for (var i = 0; i < projects.length; i++) {
-    final error = _validateProject(
-      projects[i],
-      '/projects/$i',
-      formats,
-      usesV5,
-    );
+    final error = _validateProject(projects[i], '/projects/$i', formats);
     if (error != null) throw _invalidShape(error);
   }
   final bound = <String, PlanProject>{};
@@ -204,7 +186,7 @@ PlanVocabulary _bindProjects(
   }
   final PlanVocabulary vocabulary;
   try {
-    vocabulary = PlanVocabulary(bound, usesV5: usesV5);
+    vocabulary = PlanVocabulary(bound);
   } on ProjectVocabularyConflict catch (error, stack) {
     Error.throwWithStackTrace(
       _invalidShape('/projects/${error.project.policyIndex}/adapter'),
@@ -552,11 +534,10 @@ String? _validateProject(
   Object? value,
   String pointer,
   ProjectFormats formats,
-  bool usesV5,
 ) {
   if (value is! Map<Object?, Object?>) return pointer;
   final format = formats.byAdapter[value['adapter']];
-  if (format == null || (!usesV5 && format.configField != null)) {
+  if (format == null) {
     return '$pointer/adapter';
   }
   final error = _validateFields(

@@ -9,7 +9,7 @@ import 'package:archway/src/policy_loading/policy_loader.dart';
 import 'package:test/test.dart';
 
 const _base = '''
-version: 4
+version: 5
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [ui/, billing/, unowned/]
 exclude: [ui/excluded/, billing/excluded/]
@@ -991,32 +991,15 @@ void _formatTests() {
       expect(() => _configured(key), throwsArgumentError, reason: key);
     }
   });
-  test('only a parsed root version selects the extended generation', () async {
-    for (final (source, expected) in [
-      ('version: 5\nunknown: true', true),
-      ('version: 5\nversion: 5', false),
-      ('version: 5\n[', false),
-      ('nested: {version: 5}', false),
-      ('version: "5"', false),
-      ('version: 6', false),
-    ]) {
-      final result = await _readFormat(source);
-      expect(result.status, 'invalid_policy');
-      expect(result.usesV5, expected, reason: source);
-    }
-  });
   test(
     'project configuration binds only its declared repository file',
     () async {
-      final source = _base
-          .replaceFirst('version: 4', 'version: 5')
-          .replaceFirst(
-            'adapter: dart',
-            'adapter: fixture, cfg_1: ./a/../config.json',
-          );
+      final source = _base.replaceFirst(
+        'adapter: dart',
+        'adapter: fixture, cfg_1: ./a/../config.json',
+      );
       final loaded = await _readFormat(source);
       expect(loaded.status, 'ok');
-      expect(loaded.usesV5, isTrue);
       expect(loaded.plan?.projectsById['app']?.configFile, 'config.json');
       for (final (bad, pointer) in [
         (source.replaceFirst(', cfg_1: ./a/../config.json', ''), 'cfg_1'),
@@ -1031,14 +1014,14 @@ void _formatTests() {
           '/projects/0/$pointer',
           reason: bad,
         );
-        expect(invalid.usesV5, isTrue);
       }
     },
   );
   test('only extended names pass their own named selector domain', () async {
-    final source = _base
-        .replaceFirst('version: 4', 'version: 5')
-        .replaceFirst('adapter: dart', 'adapter: fixture, cfg_1: cfg');
+    final source = _base.replaceFirst(
+      'adapter: dart',
+      'adapter: fixture, cfg_1: cfg',
+    );
     for (final key in [
       'unit:1a.a',
       'unit:-a',
@@ -1087,13 +1070,11 @@ Future<PlanLoad> _readFormat(
       dartProjectFormat,
       _configured('cfg_1', extended: extended),
     ]),
-    allowV5: true,
     evaluateExamples: examples,
   );
 }
 
-final _dartOnly = _base.replaceFirst('version: 4', 'version: 5');
-final _mixed = _dartOnly.replaceFirst(
+final _mixed = _base.replaceFirst(
   'package_roots: [./]}]',
   'package_roots: [./]}, {id: web, adapter: fixture, cfg_1: cfg, package_roots: [./]}]',
 );
@@ -1106,14 +1087,13 @@ void _kindTests() {
   _actualKinds();
   _plannedKinds();
   _pinnedReasons();
-  test('v5 alone admits boolean type_only filters', () async {
+  test('v5 admits boolean type_only filters', () async {
     const rule = '''
 forbidden_dependencies:
   types: {from: [{module: UI}], to: [{module: Billing}], type_only: true}
 ''';
-    final source = _base.replaceFirst('version: 4', 'version: 5') + rule;
+    const source = _base + rule;
     for (final invalid in [
-      _base + rule,
       source.replaceFirst('true', '"true"'),
       source.replaceFirst('true', 'null'),
     ]) {
@@ -1216,7 +1196,7 @@ forbidden_dependencies:
   for (final (source, policy, path, named) in [
     ('ui/a.unit', '$_mixed$_types', unknown, unknown),
     ('ui/missing', '$_mixed$_types', unknown, unknown),
-    ('ui/missing', '$_dartOnly$_types', allowed, unrestricted),
+    ('ui/missing', '$_base$_types', allowed, unrestricted),
     ('ui/a.dart', '$_mixed$_types', allowed, unrestricted),
     ('ui/a.unit', '$_mixed$split', denied, denied),
     ('ui/a.unit', '$_mixed$pending$specifier', allowed, unknown),

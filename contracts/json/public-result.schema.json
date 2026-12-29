@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:archway:public-result:6",
+  "$id": "urn:archway:public-result:7",
   "type": "object",
   "properties": {
     "command": {
@@ -13,11 +13,12 @@
         "allows",
         "check",
         "skill",
+        "setup",
         null
       ]
     },
     "schema_version": {
-      "const": 6
+      "const": 7
     },
     "tool_versions": {
       "$ref": "#/$defs/versions"
@@ -216,6 +217,10 @@
           "items": {
             "$ref": "#/$defs/witnessEdge"
           }
+        },
+        "context_id": {
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": [
@@ -684,11 +689,15 @@
             "declared_allow",
             "not_allowed",
             "target_not_public",
-            "ownership_unknown"
+            "ownership_unknown",
+            "use_kind_unknown"
           ]
         },
         "rule_pointer": {
           "$ref": "#/$defs/diagnostic/properties/rule_pointer"
+        },
+        "priority_unknown": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -699,7 +708,8 @@
         "policy_decision",
         "decision_scope",
         "reason",
-        "rule_pointer"
+        "rule_pointer",
+        "priority_unknown"
       ],
       "additionalProperties": false,
       "allOf": [
@@ -724,18 +734,17 @@
           },
           "then": {
             "properties": {
-              "policy_decision": {
-                "enum": [
-                  "allowed",
-                  "denied"
-                ]
+              "reason": {
+                "not": {
+                  "const": "ownership_unknown"
+                }
               }
             }
           },
           "else": {
             "properties": {
-              "policy_decision": {
-                "const": "undetermined"
+              "reason": {
+                "const": "ownership_unknown"
               }
             }
           }
@@ -782,7 +791,10 @@
           "if": {
             "properties": {
               "reason": {
-                "const": "ownership_unknown"
+                "enum": [
+                  "ownership_unknown",
+                  "use_kind_unknown"
+                ]
               }
             }
           },
@@ -802,17 +814,13 @@
               }
             }
           },
-          "then": {
-            "properties": {
-              "rule_pointer": {
-                "type": "string"
-              }
-            }
-          },
           "else": {
             "properties": {
               "rule_pointer": {
                 "type": "null"
+              },
+              "priority_unknown": {
+                "const": false
               }
             }
           }
@@ -1055,19 +1063,36 @@
                 "type": "string",
                 "minLength": 1
               },
-              "context_id": {
-                "type": "string",
-                "minLength": 1
-              },
               "candidates": {
-                "minItems": 1,
-                "maxItems": 1
+                "minItems": 1
               },
               "discovery_complete": {
                 "const": true
               },
               "unresolved_project_ids": {
                 "maxItems": 0
+              }
+            },
+            "if": {
+              "properties": {
+                "candidates": {
+                  "minItems": 2
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "context_id": {
+                  "type": "null"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "context_id": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             }
           },
@@ -1124,7 +1149,10 @@
           "minLength": 1
         },
         "adapter": {
-          "const": "dart"
+          "enum": [
+            "dart",
+            "typescript"
+          ]
         },
         "status": {
           "enum": [
@@ -1150,9 +1178,7 @@
                 "type": "string",
                 "minLength": 1
               },
-              "descriptor": {
-                "$ref": "#/$defs/dart_context"
-              }
+              "descriptor": {}
             },
             "required": [
               "context_id",
@@ -1170,7 +1196,40 @@
         "analyzed_files",
         "contexts"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "adapter": {
+            "const": "typescript"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "contexts": {
+            "items": {
+              "properties": {
+                "descriptor": {
+                  "$ref": "#/$defs/typescript_context"
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "contexts": {
+            "items": {
+              "properties": {
+                "descriptor": {
+                  "$ref": "#/$defs/dart_context"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "input": {
       "type": "object",
@@ -1366,7 +1425,8 @@
       "properties": {
         "template": {
           "enum": [
-            "dart"
+            "dart",
+            "typescript"
           ]
         },
         "dry_run": {
@@ -2195,14 +2255,25 @@
       "allOf": [
         {
           "if": {
-            "properties": {
-              "kind": {
-                "enum": [
-                  "part",
-                  "part_of"
-                ]
+            "anyOf": [
+              {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "part",
+                      "part_of"
+                    ]
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "source": {
+                    "pattern": "[^/]\\.(?:tsx?|[mc]ts)$"
+                  }
+                }
               }
-            }
+            ]
           },
           "then": {
             "properties": {
@@ -2278,8 +2349,15 @@
           "type": "object",
           "properties": {
             "dependency": {
-              "type": "string",
-              "pattern": "^(package|dart):[A-Za-z_][A-Za-z0-9_]*$"
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/dartUseSelector"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^(?:npm|node):(?:@[A-Za-z0-9_-][A-Za-z0-9_.-]*/)?[A-Za-z0-9_-][A-Za-z0-9_.-]*(?![\\s\\S])"
+                }
+              ]
             },
             "specifier": {
               "type": "string",
@@ -2310,7 +2388,8 @@
             "external_not_allowed",
             "ownership_unknown",
             "external_specifier_unknown",
-            "external_target_unknown"
+            "external_target_unknown",
+            "use_kind_unknown"
           ]
         },
         "rule_pointer": {
@@ -2374,9 +2453,6 @@
                   "external_denied",
                   "external_not_allowed"
                 ]
-              },
-              "rule_pointer": {
-                "type": "string"
               }
             }
           }
@@ -2395,7 +2471,8 @@
                 "enum": [
                   "ownership_unknown",
                   "external_specifier_unknown",
-                  "external_target_unknown"
+                  "external_target_unknown",
+                  "use_kind_unknown"
                 ]
               },
               "rule_pointer": {
@@ -2419,13 +2496,6 @@
             "properties": {
               "policy_decision": {
                 "const": "denied"
-              },
-              "reason": {
-                "enum": [
-                  "external_owned_by_other",
-                  "external_denied",
-                  "external_not_allowed"
-                ]
               }
             }
           }
@@ -2454,6 +2524,42 @@
         "outcome"
       ],
       "additionalProperties": false
+    },
+    "setup": {
+      "type": "object",
+      "properties": {
+        "language": {
+          "const": "typescript"
+        },
+        "digest": {
+          "$ref": "#/$defs/hash"
+        }
+      },
+      "required": [
+        "language",
+        "digest"
+      ],
+      "additionalProperties": false
+    },
+    "typescript_context": {
+      "type": "object",
+      "properties": {
+        "config_path": {
+          "$ref": "#/$defs/file_path"
+        },
+        "options_hash": {
+          "$ref": "#/$defs/hash"
+        }
+      },
+      "required": [
+        "config_path",
+        "options_hash"
+      ],
+      "additionalProperties": false
+    },
+    "dartUseSelector": {
+      "type": "string",
+      "pattern": "^(package|dart):[A-Za-z_][A-Za-z0-9_]*$"
     }
   },
   "oneOf": [
@@ -2609,6 +2715,22 @@
         },
         "payload": {
           "$ref": "#/$defs/skill"
+        }
+      }
+    },
+    {
+      "properties": {
+        "command": {
+          "const": "setup"
+        },
+        "status": {
+          "const": "ok"
+        },
+        "exit_code": {
+          "const": 0
+        },
+        "payload": {
+          "$ref": "#/$defs/setup"
         }
       }
     },
@@ -2845,6 +2967,22 @@
     },
     {
       "properties": {
+        "command": {
+          "const": "setup"
+        },
+        "status": {
+          "const": "error"
+        },
+        "exit_code": {
+          "const": 2
+        },
+        "payload": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "properties": {
         "status": {
           "const": "usage_error"
         },
@@ -2909,7 +3047,8 @@
           "command": {
             "enum": [
               "init",
-              "skill"
+              "skill",
+              "setup"
             ]
           }
         }
@@ -3811,6 +3950,32 @@
                 ]
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "setup"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "tool_versions": {
+            "properties": {
+              "projects": {
+                "maxItems": 0
+              }
+            }
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "error"
+            ]
           }
         }
       }

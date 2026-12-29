@@ -170,6 +170,7 @@ String? _layerPointer(Map<String, Object?> policy, String a, String b) {
 // transaction before forest/public checks, independent of production Plan.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 void validatePolicy(Map<String, Object?> policy) {
+  require(policy['version'] == 5, 'Expected policy v5.');
   final external = policy['external_dependencies'] as Map<String, Object?>?;
   final modules = external?['modules'] as Map<String, Object?>?;
   final nodes = (policy['nodes'] as List<Object?>).cast<Map<String, Object?>>();
@@ -339,13 +340,11 @@ Map<Object?, Map<String, Object?>> _admittedProjects(
 ) => {
   for (final project
       in (policy['projects'] as List<Object?>).cast<Map<String, Object?>>())
-    if (project['adapter'] == 'dart' ||
-        policy['version'] == 5 && project['adapter'] == 'typescript')
+    if (project['adapter'] == 'dart' || project['adapter'] == 'typescript')
       project['id']: project,
 };
 
 bool isTypeScriptProject(Map<String, Object?> policy, Object? id) =>
-    policy['version'] == 5 &&
     (policy['projects'] as List<Object?>).cast<Map<String, Object?>>().any(
       (project) => project['id'] == id && project['adapter'] == 'typescript',
     );
@@ -621,7 +620,6 @@ String _normalizePublicFile(Object? raw, String pointer) {
 
 /// Finite specification scans original rules, independently of runtime indexes.
 Map<String, Object?> forUseKind(Map<String, Object?> policy, bool typeOnly) {
-  if (policy['version'] != 5) return policy;
   final rules =
       policy['forbidden_dependencies'] as Map<String, Object?>? ?? const {};
   return {

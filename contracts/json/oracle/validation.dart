@@ -5,7 +5,6 @@ void require(bool valid, String message) {
   if (!valid) throw FormatException(message);
 }
 
-bool graphRelation(Object? kind, {required bool extended}) =>
+bool graphRelation(Object? kind) =>
     const {'import', 'export', 'part'}.contains(kind) ||
-    extended &&
-        const {'require', 'dynamic_import', 'import_type'}.contains(kind);
+    const {'require', 'dynamic_import', 'import_type'}.contains(kind);

@@ -624,7 +624,7 @@ forbidden_reachability:
     'pre-completed cancellation cannot publish even an empty Plan',
     () async {
       final root = await dartFixture(
-        policy: 'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
+        policy: 'version: 5\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
       );
       final report = await Inspection(
         cancelled: Future.value(),
@@ -1023,7 +1023,7 @@ forbidden_reachability:
   );
 }
 
-const _twoProjects = '''version: 4
+const _twoProjects = '''version: 5
 subsystems: []
 projects:
   - {id: first, adapter: dart, package_roots: [./]}

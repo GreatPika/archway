@@ -107,7 +107,7 @@ Map<(String, String), Map<String, Object?>> _pairs(
     final resolution = edge['resolution'] as Map<String, Object?>;
     if (resolution['kind'] != 'local' ||
         resolution['path'] is! String ||
-        !graphRelation(edge['kind'], extended: policy['version'] == 5)) {
+        !graphRelation(edge['kind'])) {
       continue;
     }
     final source = ownership(policy, edge['source'] as String).$1;

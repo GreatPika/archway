@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:archway:export-diagnostics:6",
+  "$id": "urn:archway:export-diagnostics:7",
   "type": "object",
   "properties": {
     "command": {
       "const": "export"
     },
     "schema_version": {
-      "const": 6
+      "const": 7
     },
     "tool_versions": {
       "$ref": "#/$defs/versions"
@@ -46,7 +46,9 @@
     "status": {
       "enum": [
         "ok",
+        "negative",
         "invalid_policy",
+        "incomplete",
         "error",
         "usage_error"
       ]
@@ -54,6 +56,7 @@
     "exit_code": {
       "enum": [
         0,
+        1,
         2,
         64
       ]
@@ -230,6 +233,10 @@
           "items": {
             "$ref": "#/$defs/witnessEdge"
           }
+        },
+        "context_id": {
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": [
@@ -375,14 +382,25 @@
       "allOf": [
         {
           "if": {
-            "properties": {
-              "kind": {
-                "enum": [
-                  "part",
-                  "part_of"
-                ]
+            "anyOf": [
+              {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "part",
+                      "part_of"
+                    ]
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "source": {
+                    "pattern": "[^/]\\.(?:tsx?|[mc]ts)$"
+                  }
+                }
               }
-            }
+            ]
           },
           "then": {
             "properties": {
@@ -443,7 +461,27 @@
     {
       "properties": {
         "status": {
+          "const": "negative"
+        },
+        "exit_code": {
+          "const": 1
+        }
+      }
+    },
+    {
+      "properties": {
+        "status": {
           "const": "invalid_policy"
+        },
+        "exit_code": {
+          "const": 2
+        }
+      }
+    },
+    {
+      "properties": {
+        "status": {
+          "const": "incomplete"
         },
         "exit_code": {
           "const": 2

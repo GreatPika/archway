@@ -11,6 +11,11 @@ description: Use for architecture.yaml, file placement, imports, dependency chan
 ---
 
 Run from the project root with root-relative paths. Planned files work too.
+Only Dart is enabled. Init creates a v5 app at ./ with empty scope.
+Save policy, release and readers before upgrading. Adapt readers to JSON v7,
+including path priority_unknown, then set the Dart root version to 5 manually.
+Run archway validate before check. Restore all saved inputs together to roll back.
+Prepare packages before checking. Prepared Dart checks work offline without Node.
 
 - Before creating or moving files, use `owner` or `node --path` for responsibility, public API and grants. Explore layers with `subsystem`.
 - Before importing, use `allows --paths` from consumer to target. Module grants alone do not guarantee file access. Use `--dependency` for named dependencies.

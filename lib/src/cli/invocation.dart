@@ -373,7 +373,9 @@ List<String> get commandGrammar => [
 
 String invocationHelp(String? command) {
   if (command == null) {
-    return '$commandSynopsis\nCommands: ${Invocation.commands.join(', ')}.\nUse COMMAND --help or --version. Operational results use JSON; check accepts --detail full for complete evidence. Mermaid or HTML export with separate JSON diagnostics.';
+    return '$commandSynopsis\nCommands: ${Invocation.commands.join(', ')}.\nUse COMMAND --help or --version. Operational results use JSON; check accepts --detail full for complete evidence. Mermaid or HTML export with separate JSON diagnostics.\n'
+        'Dart only. Init creates policy v5 at ./. Prepare packages before checking offline. No Node required.\n'
+        'Save policy, release and readers. Adapt readers to JSON v7, set version to 5 manually, then validate before check. Restore all three to roll back.';
   }
   return [
     for (final form in _forms(command)) '$_prefix$form',

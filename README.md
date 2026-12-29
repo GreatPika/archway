@@ -7,14 +7,26 @@ See [Archway’s own rules](architecture.yaml) and [interactive graph](https://g
 
 ## Install the preview
 
-Requires Git and Dart SDK `^3.14.0`.
+Requires Dart SDK `^3.14.0`. Install this checkout from its root.
+For offline use, prepare the SDK and dependencies first. Dart needs no Node.js.
 
 ```sh
-dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.7.1}}'
+dart install "archway@{path: '$PWD'}"
 archway --help
 ```
 
 [Release notes](https://github.com/GreatPika/archway/releases)
+
+## Upgrade or roll back
+
+This release requires **policy v5** and emits **JSON v7**, including errors
+and export diagnostics. Save your policy bytes, prior release and consumers
+before installing. Update [readers](contracts/json/public-contract.md) first,
+including `priority_unknown` on path queries. In an existing Dart v4 policy,
+change only the root version to `5` by hand. Run `archway validate`, prepare
+the project, then run `archway check`. Archway never converts policies.
+To roll back, restore the saved policy, release and readers together and
+rerun both commands. Keep any installed components needed by that release.
 
 ## Catch a forbidden import
 
@@ -34,7 +46,7 @@ Save this as `architecture.yaml` beside `pubspec.yaml`. The `allows` lists
 let `app` import `core` and forbid the reverse.
 
 ```yaml
-version: 4
+version: 5
 projects:
   - {id: demo, adapter: dart, package_roots: [./]}
 scope: [lib/]

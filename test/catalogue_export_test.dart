@@ -947,7 +947,7 @@ void main() {
 }
 
 const _graphPolicy = {
-  'version': 4,
+  'version': 5,
   'subsystems': <Object?>[],
   'projects': [
     {
@@ -1032,7 +1032,7 @@ void _expectWriteFailure(
   final frame = jsonObject(jsonDecode(result.$3));
   expect(frame, {
     'command': 'export',
-    'schema_version': 6,
+    'schema_version': 7,
     'tool_versions': {'archway': archwayVersion, 'projects': <Object?>[]},
     'resolved_root': selection.root,
     'policy_path': selection.policyPath,

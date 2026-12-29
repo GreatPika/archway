@@ -33,9 +33,8 @@ Prepare packages before `check`, even with empty scope; queries need no preparat
 ## Exact status/exit mapping
 
 ```text
-Policy version: 4
-JSON schema version: 6
-Extended policy / JSON schema: 5 / 7
+Policy version: 5
+JSON schema version: 7
 
 ok: 0
 negative: 1
@@ -73,22 +72,17 @@ parsing. Use a rootless URI without authority. Correct mismatches in the command
 including relative paths and `file:`, remain independent. Literal rules compare
 the original string. No specifier proves package origin or the physical target.
 
-## Extended readers
+## Policy admission and permissions
 
-The [v5 policy](policy-v5.schema.json), [v7 results](public-result-v7.schema.json)
-and [v7 export diagnostics](export-diagnostics-v7.schema.json) define private reader
-contracts pending CLI enablement. Public commands still use v4/v6.
-[Conformance samples](fixtures-v7.json) exercise the new readers independently.
+Only a unique integer root `version: 5` is valid. Missing, malformed or
+duplicate versions, unknown fields and unavailable adapters fail before
+inspection. Every JSON emission uses v7 even before policy admission.
+See [upgrade and rollback](../../README.md#upgrade-or-roll-back).
 
-Only a parsed, unique integer root version 5 selects v7, including subsequent
-validation failures. Earlier failures retain v6. Actual export selects v7
-after grammar admission for either policy version. An admitted setup or
-TypeScript initialization also selects v7. Setup returns success with the
-installed digest or an error, with no project versions.
-
-V5 admits Dart, TypeScript or both. Each TypeScript project requires one
-repository-relative `tsconfig` file. Dart forbids this field. TypeScript package selectors
-use `npm:`, including scoped names, and builtins use `node:`.
+The schema also describes reserved TypeScript shapes for
+[conformance samples](fixtures-v7.json). The CLI currently admits only Dart,
+which forbids `tsconfig`. TypeScript requires one repository-relative
+`tsconfig` file and uses `npm:` package selectors and `node:` builtins.
 A TypeScript context identifies a config path and effective options hash.
 An assigned file can have several sorted candidates within one TypeScript
 project. Only a single selection sets `context_id`. Failed discovery takes
@@ -100,9 +94,9 @@ with `use_kind_unknown`. Retain only common pointers. A denial with uncertain
 reason or priority sets `priority_unknown`. Uncertain decisions and uncertain
 pinned reasons make examples unevaluable.
 
-Actual export writes a document on ok, negative or incomplete. Non-ok results
-require explanatory stderr diagnostics with the corresponding status and exit.
-Clean success emits no diagnostics. Ordinary v6 export retains its own schema.
+Ordinary export reports warnings or failures on stderr. Negative and
+incomplete export diagnostics are reserved for actual dependencies.
+Neither actual export nor TypeScript setup is available in this build.
 
 ## Layers
 

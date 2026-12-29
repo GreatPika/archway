@@ -30,7 +30,7 @@ void main() {
     final root = await Directory.systemTemp.createTemp('archway-reach-policy-');
     addTearDown(() => root.delete(recursive: true));
     const base =
-        'version: 4\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\nsubsystems: []\n';
+        'version: 5\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\nsubsystems: []\n';
     const valid =
         'forbidden_reachability:\n  UI_Data:\n    from: [{path: "a/"}]\n    to: [{path: "b/file.dart"}]\n    ignore_edges: [{from: "a/one.dart", to: {path: "b/file.dart"}}, {from: \'a\\one.dart\', to: {path: "b/file.dart"}}]\n';
     final file = File('${root.path}/architecture.yaml');
@@ -143,7 +143,7 @@ void main() {
     'structural reachability validates declared kinds at original pointers',
     () async {
       final policy = <String, Object?>{
-        'version': 4,
+        'version': 5,
         'projects': [
           {
             'id': 'app',
@@ -224,7 +224,7 @@ void main() {
     'reachability glob selectors match bounded canonical component paths',
     () async {
       final policy = <String, Object?>{
-        'version': 4,
+        'version': 5,
         'projects': [
           {
             'id': 'app',
@@ -353,7 +353,7 @@ void main() {
       ('file_cycles: true', false, '/file_cycles'),
     ]) {
       await File('${root.path}/architecture.yaml').writeAsString(
-        'version: 4\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\nsubsystems: []\n$setting\n',
+        'version: 5\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\nsubsystems: []\n$setting\n',
       );
       final loaded = await loadPlan(
         RepositorySelection(root.path),
@@ -401,7 +401,7 @@ void main() {
       'exempt': ['packages/a/blocked/allowed.dart'],
     };
     final policy = <String, Object?>{
-      'version': 4,
+      'version': 5,
       'projects': [
         {
           'id': 'app',
@@ -546,7 +546,7 @@ void main() {
   });
   test('selected occupancy admits exact references and reject exact bad references', () async {
     final policy = <String, Object?>{
-      'version': 4,
+      'version': 5,
       'projects': [
         {
           'id': 'app',
@@ -600,7 +600,7 @@ void main() {
     'exact main override name rules are admitted before acquisition',
     () async {
       final policy = <String, Object?>{
-        'version': 4,
+        'version': 5,
         'projects': [
           {
             'id': 'app',
@@ -670,7 +670,7 @@ void main() {
           ]) {
         final attempts = <String>[];
         final policy = <String, Object?>{
-          'version': 4,
+          'version': 5,
           'projects': [
             {
               'id': 'p',
@@ -761,7 +761,7 @@ void main() {
           ('p', 'target/', 'app', '../escape.api', '/entrypoint'),
         ]) {
       final policy = <String, Object?>{
-        'version': 4,
+        'version': 5,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -911,7 +911,7 @@ void main() {
           ),
         ]) {
       final policy = <String, Object?>{
-        'version': 4,
+        'version': 5,
         'projects': [
           {
             'id': 'p',
@@ -995,7 +995,7 @@ void main() {
         },
       ]) {
         final policy = <String, Object?>{
-          'version': 4,
+          'version': 5,
           'projects': [
             {
               'id': 'p',
@@ -1123,7 +1123,7 @@ void main() {
       ),
     ]) {
       final policy = <String, Object?>{
-        'version': 4,
+        'version': 5,
         'projects': [
           for (final id in ['a', 'b'])
             {
@@ -1160,7 +1160,7 @@ void main() {
       }
     }
     final wrongAdapter = await loadPolicy({
-      'version': 4,
+      'version': 5,
       'subsystems': <Object?>[],
       'projects': [
         {
@@ -2487,7 +2487,7 @@ void main() {
     'unlayered hierarchy preserves module ownership and node ancestry',
     () async {
       final result = await loadPolicy({
-        'version': 4,
+        'version': 5,
         'projects': [
           {
             'id': 'root',
@@ -2681,7 +2681,7 @@ void main() {
             ),
           ]) {
         final policy = <String, Object?>{
-          'version': 4,
+          'version': 5,
           'projects': [
             {
               'id': 'app',
@@ -2840,7 +2840,7 @@ void main() {
       );
       addTearDown(() => root.delete(recursive: true));
       final policy =
-          'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\nexamples: [{from: planned/a.dart, to: {path: planned/b.dart}, expect: denied}]\n';
+          'version: 5\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\nexamples: [{from: planned/a.dart, to: {path: planned/b.dart}, expect: denied}]\n';
       final bytes = Uint8List.fromList(utf8.encode(policy));
       await File('${root.path}/architecture.yaml').writeAsBytes(bytes);
       final cancellation = Completer<void>();
@@ -2894,7 +2894,7 @@ void main() {
         );
         addTearDown(() => root.delete(recursive: true));
         final policy =
-            'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: [src/]\nexclude: []\nnodes:\n  - id: app\n    responsibility: App\n    owns: [src/]\n    public: []\n    allows: []\n    contracts: [reference.md]\nexamples: [{from: src/future.dart, to: {path: src/other.dart}, expect: allowed}]\n';
+            'version: 5\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: [src/]\nexclude: []\nnodes:\n  - id: app\n    responsibility: App\n    owns: [src/]\n    public: []\n    allows: []\n    contracts: [reference.md]\nexamples: [{from: src/future.dart, to: {path: src/other.dart}, expect: allowed}]\n';
         final bytes = Uint8List.fromList(utf8.encode(policy));
         await File('${root.path}/architecture.yaml').writeAsBytes(bytes);
         final cancellation = Completer<void>();
@@ -2954,7 +2954,7 @@ void main() {
     addTearDown(() => root.delete(recursive: true));
     final path = await root.resolveSymbolicLinks();
     const policy = '''
-version: 4
+version: 5
 subsystems: []
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [src/]
@@ -3019,7 +3019,7 @@ examples:
     final root = await Directory.systemTemp.createTemp('archway-plan-');
     addTearDown(() => root.delete(recursive: true));
     await File('${root.path}/architecture.yaml').writeAsString(
-      'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
+      'version: 5\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
     );
     final result = await loadPlan(
       RepositorySelection(root.path),
@@ -3036,7 +3036,7 @@ examples:
     expect((result.plan ?? fail('Expected a loaded Plan.')).nodeCount, 0);
     expect(
       result.policyHash,
-      'sha256:b62b533dee2aae494ac88e58eeb4778e44ac88b83d2e61851239af87aaf57582',
+      'sha256:a8ade7e8730bbebd6eccd424c7ea79fb3b666b815bcd0afc36695d457dfde4f1',
     );
     expect(result.diagnostics, isEmpty);
   });
@@ -3044,7 +3044,7 @@ examples:
     'owns future paths lexically with exclusion and scope precedence',
     () async {
       final result = await loadPolicy({
-        'version': 4,
+        'version': 5,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -3171,7 +3171,7 @@ examples:
   });
   test('rejects overlapping future ownership even when excluded', () async {
     final result = await loadPolicy({
-      'version': 4,
+      'version': 5,
       'subsystems': <Object?>[],
       'projects': [
         {
@@ -3207,7 +3207,7 @@ examples:
     'node detail returns normalized direct context without transitive grants',
     () async {
       final result = await loadPolicy({
-        'version': 4,
+        'version': 5,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -3273,7 +3273,7 @@ examples:
     'public declarations reject directory intent before lexical normalization',
     () async {
       final result = await loadPolicy({
-        'version': 4,
+        'version': 5,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -3308,7 +3308,7 @@ examples:
         'src/other/a.ts': 'PUBLIC_PATH_NOT_OWNED',
       }.entries) {
         final result = await loadPolicy({
-          'version': 4,
+          'version': 5,
           'subsystems': <Object?>[],
           'projects': [
             {
@@ -3339,7 +3339,7 @@ examples:
     'invalid nested lexical paths report their original policy pointer',
     () async {
       final result = await loadPolicy({
-        'version': 4,
+        'version': 5,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -3364,7 +3364,7 @@ examples:
     'file permission needs a direct grant and exact target public file',
     () async {
       final result = await loadPolicy({
-        'version': 4,
+        'version': 5,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -3456,7 +3456,7 @@ examples:
     'unknown permission targets fail at the original allows pointer',
     () async {
       final result = await loadPolicy({
-        'version': 4,
+        'version': 5,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -3498,7 +3498,7 @@ examples:
               'allows': <Object?>[],
             };
       final result = await loadPolicy({
-        'version': 4,
+        'version': 5,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -3526,7 +3526,7 @@ examples:
       final requests = <Uri>[];
       final result = await HttpOverrides.runZoned(
         () => loadPolicy({
-          'version': 4,
+          'version': 5,
           'subsystems': <Object?>[],
           'projects': [
             {
@@ -3570,7 +3570,7 @@ examples:
     'declared cycles show actual chains and original grants in admitted layers',
     () async {
       final result = await loadPolicy({
-        'version': 4,
+        'version': 5,
         'subsystems': [
           {
             'id': 's',
@@ -3653,7 +3653,7 @@ examples:
     'unknown mapping keys identify their RFC6901 escaped property',
     () async {
       final result = await loadPolicy({
-        'version': 4,
+        'version': 5,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -3682,7 +3682,7 @@ examples:
   );
   test('selected original owns keeps every normalized declaration beside minimized ownership', () async {
     final result = await loadPolicy({
-      'version': 4,
+      'version': 5,
       'projects': [
         {
           'id': 'app',
@@ -3756,7 +3756,7 @@ examples:
     'normalizes the whole plan before evaluating ownership overlaps',
     () async {
       final result = await loadPolicy({
-        'version': 4,
+        'version': 5,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -3798,7 +3798,7 @@ examples:
   );
   test('normalized path sets are ordered by Unicode code point', () async {
     final result = await loadPolicy({
-      'version': 4,
+      'version': 5,
       'subsystems': <Object?>[],
       'projects': [
         {
@@ -3880,7 +3880,7 @@ examples:
       final root = await Directory.systemTemp.createTemp('archway-not-yet-');
       addTearDown(() => root.delete(recursive: true));
       await File('${root.path}/architecture.yaml').writeAsString(
-        'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: [src/]\nexclude: []\nnodes: []\n',
+        'version: 5\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: [src/]\nexclude: []\nnodes: []\n',
       );
       final result = await loadPlan(
         RepositorySelection(root.path),
@@ -3952,7 +3952,7 @@ class _RecordingHttpClient implements HttpClient {
 }
 
 Map<String, Object?> _flatPolicy(List<String> moduleIds) => {
-  'version': 4,
+  'version': 5,
   'projects': [
     {
       'id': 'app',
@@ -3976,7 +3976,7 @@ Map<String, Object?> _flatPolicy(List<String> moduleIds) => {
 };
 
 Map<String, Object?> layerPolicy() => {
-  'version': 4,
+  'version': 5,
   'projects': [
     {
       'id': 'app',
@@ -4019,7 +4019,7 @@ Map<String, Object?> layerPolicy() => {
 // One declarative fixture expresses the hand-specified within/across moves.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 Map<String, Object?> nestedLayerPolicy(String move) => {
-  'version': 4,
+  'version': 5,
   'projects': [
     {
       'id': 'app',

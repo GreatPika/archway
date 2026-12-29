@@ -19,7 +19,7 @@ Future<Directory> physicalFixture(
   );
   final root = Directory(await temporary.resolveSymbolicLinks());
   addTearDown(() => root.delete(recursive: true));
-  await File('${root.path}/architecture.yaml').writeAsString('''version: 4
+  await File('${root.path}/architecture.yaml').writeAsString('''version: 5
 subsystems: []
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: $scope

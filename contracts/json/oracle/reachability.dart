@@ -1,5 +1,3 @@
-import 'package:archway/src/cli/response_version.g.dart';
-
 import '../../../tool/validation/json_values.dart'
     show compareUnicode, sameJson;
 
@@ -76,10 +74,7 @@ void verifyReachability(
     'reachability inventory differs from independently authored facts',
   );
   _verifyState(result, inventory.complete);
-  final pairs = _pairs(
-    inventory.facts,
-    extended: result['schema_version'] == extendedResponseSchemaVersion,
-  );
+  final pairs = _pairs(inventory.facts);
   final expected = <Map<String, Object?>>[];
   for (final rule in inventory.rules) {
     final chain = _shortestProof(rule, pairs);
@@ -150,14 +145,11 @@ bool isReachabilityDiagnostic(Map<String, Object?> diagnostic) =>
 
 ReachabilityEndpoint _local(String path) => (path: path, key: null, uri: null);
 
-Map<_Pair, Map<String, Object?>> _pairs(
-  List<ReachabilityFact> facts, {
-  required bool extended,
-}) {
+Map<_Pair, Map<String, Object?>> _pairs(List<ReachabilityFact> facts) {
   final pairs = <_Pair, Map<String, Object?>>{};
   for (final fact in facts) {
     final edge = {...fact.wire, 'branch': fact.branch};
-    if (!graphRelation(edge['kind'], extended: extended)) continue;
+    if (!graphRelation(edge['kind'])) continue;
     final resolution = edge['resolution'] as Map<String, Object?>;
     final target = _target(resolution, fact.provedKey);
     if (target == null) continue;
@@ -352,10 +344,7 @@ void _verifyAttribution(Map<String, Object?> edge) {
 void _verifyState(Map<String, Object?> result, bool complete) {
   final payload = result['payload'] as Map<String, Object?>;
   require(
-    [
-      responseSchemaVersion,
-      extendedResponseSchemaVersion,
-    ].contains(result['schema_version']),
+    result['schema_version'] == 7,
     'reachability requires the current response schema',
   );
   require(

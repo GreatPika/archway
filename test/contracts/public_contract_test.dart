@@ -30,6 +30,52 @@ void main() {
     for (final entry in schemas.entries) entry.key: ContractSchema(entry.value),
   };
   final index = readFixtureIndex(directory);
+  for (final (name, sample, key, version, old) in [
+    ('policy', 'policy-entrypoints', 'version', 5, 4),
+    ('public-result', 'validate-ok', 'schema_version', 7, 6),
+    ('export-diagnostics', 'export-error', 'schema_version', 7, 6),
+  ]) {
+    test('$name accepts only the current generation', () {
+      final value = readContractJson(directory, 'fixtures/$sample.json');
+      final schema = validators[name]!;
+      expect(
+        [
+          for (final number in [version, old])
+            schema.errors({...value, key: number}).isEmpty,
+        ],
+        [true, false],
+      );
+    });
+  }
+  test('semantic readers reject obsolete envelopes independently', () {
+    final policy = readContractJson(
+      directory,
+      'fixtures/policy-entrypoints.json',
+    );
+    final frame = readContractJson(
+      directory,
+      'fixtures/allows-same-owner-private.json',
+    );
+    verifyLinked(frame, policy);
+    final accepted = <int>[];
+    for (final (index, verify) in [
+      () => validatePolicy({...policy, 'version': 4}),
+      () => verifyLinked({...frame, 'schema_version': 6}, policy),
+      () => invariants({...frame, 'schema_version': 6}),
+      () => invariants({
+        ...readContractJson(directory, 'fixtures/export-error.json'),
+        'schema_version': 6,
+      }),
+    ].indexed) {
+      try {
+        verify();
+        accepted.add(index);
+      } on FormatException {
+        continue;
+      }
+    }
+    expect(accepted, isEmpty);
+  });
   test('parsed policy admits only closed local examples', () {
     final policy = _cyclePolicy();
     final row = <String, Object?>{
@@ -428,20 +474,20 @@ void main() {
     );
   });
   test(
-    'JSON v6 requires exact query and export shapes and rejects old versions',
+    'JSON v7 requires exact query and export shapes and rejects old versions',
     () async {
       final root = await Directory.systemTemp.createTemp(
         'archway-wire-version-',
       );
       addTearDown(() => root.delete(recursive: true));
       await File('${root.path}/architecture.yaml').writeAsString(
-        'version: 4\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nsubsystems: []\nnodes: []\n',
+        'version: 5\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nsubsystems: []\nnodes: []\n',
       );
       expect(
         jsonObject(
           jsonObject(schemas['policy']!['properties'])['version'],
         )['const'],
-        4,
+        5,
       );
       for (final args in [
         ['validate'],
@@ -461,7 +507,7 @@ void main() {
         expect(exporting ? out.toString() : err.toString(), '');
         final validator =
             validators[exporting ? 'export-diagnostics' : 'public-result']!;
-        expect(frame['schema_version'], 6);
+        expect(frame['schema_version'], 7);
         expect(validator.errors(frame), isEmpty, reason: '$args');
         expect(
           validator.errors({...frame, 'schema_version': 3}),
@@ -1067,7 +1113,7 @@ void main() {
         () => verifyLinked(correct, policy, expectedCycleEdges: edges),
         returnsNormally,
       );
-      // JSON v6 integer-valued decimals retain the same independently authored
+      // JSON v7 integer-valued decimals retain the same independently authored
       // witness, including numeric representative ranking over parallel facts.
       for (final keepParallel in [true, false]) {
         final decimals = jsonObjects(jsonDecode(jsonEncode(_cycleEdges())));
@@ -1175,7 +1221,7 @@ void main() {
         }
         jsonObject(payload['observed'])['edges'] = reported.length;
         // A duplicate fact has its own uniqueness gate; every other corruption
-        // remains a valid standalone JSON v6 report and reaches linked comparison.
+        // remains a valid standalone JSON v7 report and reaches linked comparison.
         expect(validators['public-result']!.errors(value), isEmpty);
         if (change != 'duplicate') {
           expect(() => invariants(value), returnsNormally);
@@ -1199,7 +1245,7 @@ void main() {
       );
     },
   );
-  test('JSON v6 linked allows provenance follows original policy order', () {
+  test('JSON v7 linked allows provenance follows original policy order', () {
     final policy = jsonObject(
       jsonDecode(
         File('${directory.path}/fixtures/policy-entrypoints.json')
@@ -1225,11 +1271,11 @@ void main() {
         payload['from_id'] = 'pricing';
         payload['to_id'] = 'app';
       }
-      value['schema_version'] = 6;
+      value['schema_version'] = 7;
       payload['rule_pointer'] = pointer;
       expect(validators['public-result']!.errors(value), isEmpty);
       expect(() => verifyLinked(value, policy), returnsNormally);
-      value['schema_version'] = 6.0;
+      value['schema_version'] = 7.0;
       expect(validators['public-result']!.errors(value), isEmpty);
       expect(() => verifyLinked(value, policy), returnsNormally);
       payload['rule_pointer'] = '/nodes/1/allows';
@@ -1938,7 +1984,7 @@ void _backingPolicyControls(Map<String, ContractSchema> validators) {
 Map<String, Object?> _backingPolicy({
   List<String> public = const ['src/a.dart'],
 }) => {
-  'version': 4,
+  'version': 5,
   'subsystems': <Object?>[],
   'projects': [
     {
@@ -2030,7 +2076,7 @@ const _absolutePathCase = {
 };
 
 Map<String, Object?> _cyclePolicy() => {
-  'version': 4,
+  'version': 5,
   'subsystems': <Object?>[],
   'projects': [
     {
@@ -2103,7 +2149,7 @@ List<Map<String, Object?>> _cycleEdges() {
   ];
 }
 
-// Keep the literal expected messages beside the complete authored JSON v6 frame.
+// Keep the literal expected messages beside the complete authored JSON v7 frame.
 // Generating expected messages would remove their independent proof value.
 // ignore: source-lines-of-code, halstead-volume
 Map<String, Object?> _cycleReport(
@@ -2189,7 +2235,7 @@ Map<String, Object?> _literalWitness(
   };
 }
 
-// This cross-generation matrix reuses the frozen frames and the same readers
+// This contract matrix reuses the frozen frames and the same readers
 // for positive and isolated malformed controls without shared mutable fixtures.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void _versionedFixtures() {
@@ -2197,10 +2243,9 @@ void _versionedFixtures() {
   Map<String, Object?> read(String name) =>
       readContractJson(directory, '$name.json');
   final fixtures = read('fixtures-v7');
-  final policy = ContractSchema(read('policy-v5.schema'));
-  final result = ContractSchema(read('public-result-v7.schema'));
-  final export = ContractSchema(read('export-diagnostics-v7.schema'));
-  final legacy = ContractSchema(read('export-diagnostics.schema'));
+  final policy = ContractSchema(read('policy.schema'));
+  final result = ContractSchema(read('public-result.schema'));
+  final export = ContractSchema(read('export-diagnostics.schema'));
   for (final kind in ['import', 'require', 'dynamic_import', 'import_type']) {
     for (final cycle in [false, true]) {
       test('versioned $kind needs a graph witness cycle=$cycle', () {
@@ -2276,8 +2321,7 @@ void _versionedFixtures() {
   });
   for (final mode in ['paths', 'dependency']) {
     test('versioned $mode uncertainty links to both possible kinds', () {
-      final value = read('fixtures/allows-paths-denied')
-        ..['schema_version'] = 7;
+      final value = read('fixtures/allows-paths-denied');
       final payload = jsonObject(value['payload'])
         ..addAll({
           'mode': mode,
@@ -2330,8 +2374,7 @@ void _versionedFixtures() {
   test(
     'versioned plural coverage retains context identities and edge spans',
     () {
-      final value = read('fixtures/check-complete-fact')
-        ..['schema_version'] = 7;
+      final value = read('fixtures/check-complete-fact');
       final payload = jsonObject(value['payload']);
       final coverage = jsonObject(payload['coverage']);
       jsonObjects(coverage['projects']).single
@@ -2388,18 +2431,12 @@ void _versionedFixtures() {
         'source_range': _cycleSpan('src/a.ts', 1, 1, 5),
       },
     ];
-    final old = ContractSchema(read('public-result.schema'));
-    expect(old.errors(frame), isNotEmpty);
-    dependency['branch'] = 0;
-    expect(old.errors(frame), isEmpty);
-    dependency['branch'] = null;
-    frame['schema_version'] = 7;
     jsonObjects(jsonObject(payload['coverage'])['projects']).single['adapter'] =
         'typescript';
     expect(result.errors(frame), isEmpty);
   });
   test('versioned component failure identifies the affected project', () {
-    final frame = read('fixtures/check-tool-error')..['schema_version'] = 7;
+    final frame = read('fixtures/check-tool-error');
     final payload = jsonObject(frame['payload']);
     jsonObjects(jsonObject(payload['coverage'])['projects']).single['adapter'] =
         'typescript';
@@ -2415,14 +2452,12 @@ void _versionedFixtures() {
     final value = read('fixtures/validate-ok')
       ..addAll({
         'command': 'setup',
-        'schema_version': 7,
         'policy_hash': null,
         'policy_path': null,
         'payload': fixtures['setup'],
       });
     expect(result.errors(value), isEmpty);
-    final failure = read('fixtures/validate-invalid-policy')
-      ..['schema_version'] = 7;
+    final failure = read('fixtures/validate-invalid-policy');
     jsonObjects(failure['diagnostics']).single.addAll({
       'code': 'POLICY_EXAMPLE_UNEVALUABLE',
       'rule_pointer': '/examples/0',
@@ -2454,11 +2489,6 @@ void _versionedFixtures() {
       () {
         final frame = read('fixtures/export-error')
           ..addAll({'status': row.first, 'exit_code': row.last});
-        expect(
-          legacy.errors(frame).isEmpty,
-          ['error', 'invalid_policy'].contains(row.first),
-        );
-        frame['schema_version'] = 7;
         expect(export.errors(frame), isEmpty);
         expect(
           export.errors({...frame, 'diagnostics': <Object?>[]}),
@@ -2498,7 +2528,7 @@ void _versionedFixtures() {
         },
       },
   ];
-  final frame = _cycleReport(directory, edges)..['schema_version'] = 7;
+  final frame = _cycleReport(directory, edges);
   final payload = jsonObject(frame['payload']);
   final coverage = jsonObject(payload['coverage']);
   jsonObjects(coverage['projects']).single

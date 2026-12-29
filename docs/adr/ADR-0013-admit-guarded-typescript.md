@@ -1,6 +1,6 @@
 # ADR-0013: Admit a guarded TypeScript binding
 
-- Status: accepted
+- Status: superseded
 - Date: 2026-12-29
 - Implementation state: partially implemented
 - Current owners:
@@ -19,7 +19,7 @@
   - lib/src/observations
   - lib/src/io
 - Supersedes: ADR-0012
-- Superseded by: none
+- Superseded by: ADR-0014
 - Retired on: none
 
 ## Context

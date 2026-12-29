@@ -271,7 +271,7 @@ CliOutcome _allowsQuery(
         'mode': 'paths',
         'policy_only': true,
         'decision_scope': 'file',
-        if (plan.usesV5) 'priority_unknown': pair.priorityUnknown,
+        'priority_unknown': pair.priorityUnknown,
         'from': pair.from.toJson(),
         'to': pair.to.toJson(),
       } else ...{

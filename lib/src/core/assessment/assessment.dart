@@ -1302,7 +1302,7 @@ class InspectionAssessment {
     Plan plan,
   ) {
     final supportsTypeOnly =
-        !plan.usesV5 || plan.projectsById[projectId]!.format.supportsTypeOnly;
+        plan.projectsById[projectId]!.format.supportsTypeOnly;
     // Partial coverage is idempotent per source. Remember only rejected sources
     // in this call so repeated invalid facts do not rescan their memberships.
     Set<String>? downgradedSources;

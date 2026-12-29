@@ -338,6 +338,8 @@ Map<String, Object?> finiteDependency(
     'kind': edge['kind'],
     'branch':
         isTypeScriptProject(policy, edge['project_id']) ||
+            RegExp(r'[^/]\.(?:tsx?|[mc]ts)$')
+                .hasMatch(edge['source'] as String) ||
             ['part', 'part_of'].contains(edge['kind'])
         ? null
         : edge['branch'] ?? 0,
