@@ -10,6 +10,7 @@
   - lib/src/core/plan
   - lib/src/core/assessment
   - lib/src/adapters/dart
+  - lib/src/adapters/scip
   - lib/src/execution
   - lib/src/inspection
   - lib/src/runtime

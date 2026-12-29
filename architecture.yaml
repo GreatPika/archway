@@ -88,6 +88,12 @@ nodes:
     owns: [lib/src/runtime/]
     allows: []
     public: [lib/src/runtime/runtime_process.dart]
+  - id: scip
+    parent: adapters
+    responsibility: Decode bounded indexes and join detached sites to physical evidence
+    owns: [lib/src/adapters/scip/]
+    allows: [assessment]
+    public: [lib/src/adapters/scip/scip.dart]
   - id: dart_adapter
     parent: adapters
     responsibility: Resolve Dart projects and collect compiler and package evidence
@@ -150,6 +156,10 @@ external_dependencies:
         package:crypto: {specifiers: {allow: [package:crypto/crypto.dart]}}
         package:path: {specifiers: {allow: [package:path/path.dart]}}
         package:unorm_dart: {specifiers: {allow: [package:unorm_dart/unorm_dart.dart]}}
+    scip:
+      allow: [dart:core, dart:convert, dart:typed_data, package:protobuf]
+      entrypoints:
+        package:protobuf: {specifiers: {allow: [package:protobuf/protobuf.dart]}}
     dart_adapter:
       allow: [dart:async, dart:convert, dart:io, dart:typed_data, package:analyzer, package:crypto, package:package_config, package:path, package:pub_semver, package:unorm_dart, package:yaml]
       entrypoints:
@@ -226,6 +236,8 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:convert}]
     except_from:
+      - {path: lib/src/adapters/scip/coordinates.dart}
+      - {path: lib/src/adapters/scip/index_reader.dart}
       - {path: lib/src/bootstrap/skill_file.dart}
       - {path: lib/src/cli/cli_output.dart}
       - {path: lib/src/cli/explorer_dictionary.dart}
@@ -278,6 +290,9 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:typed_data}]
     except_from:
+      - {path: lib/src/adapters/scip/scip.dart}
+      - {path: lib/src/adapters/scip/coordinates.dart}
+      - {path: lib/src/adapters/scip/index_reader.dart}
       - {path: lib/src/adapters/dart/resources.dart}
       - {path: lib/src/observations/extraction_derivations.dart}
       - {path: lib/src/runtime/runtime_process.dart}
