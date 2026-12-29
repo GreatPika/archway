@@ -1,11 +1,12 @@
 # Working on Archway
 
-Archway checks Dart dependencies. Queries support planned files. Inspection uses prepared
+Archway checks Dart and TypeScript dependencies. Queries support planned files. Inspection uses prepared
 projects without installing dependencies, running generators or executing project code.
 
 Use [policy v5 and JSON v7](README.md#upgrade-or-roll-back). Follow the linked
 backup and rollback procedure before upgrading installed commands or readers.
-Only Dart is enabled. For a local self-check, run `dart pub get --enforce-lockfile` from the repository root, then
+Default init and the current self-check use Dart. See [TypeScript setup](README.md#check-typescript)
+for the optional component and Node requirement. For a local self-check, run `dart pub get --enforce-lockfile` from the repository root, then
 `dart run bin/archway.dart validate`, `dart run bin/archway.dart check` and the [self-check](test/self_check_test.dart) via `dart test test/self_check_test.dart`.
 For CLI help, use `dart run bin/archway.dart --help`.
 

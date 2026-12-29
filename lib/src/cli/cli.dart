@@ -7,6 +7,9 @@ import '../bootstrap/bootstrap.dart';
 import '../inspection/inspection.dart';
 import '../inspection/inspection_adapter_binding.dart';
 import '../adapters/dart/dart_adapter.dart';
+import '../adapters/typescript/typescript_adapter.dart';
+import '../setup/component.dart';
+import '../setup/installation.dart';
 import '../io/physical_paths.dart';
 import '../core/plan/plan.dart';
 import '../core/plan/policy_definition.dart';
@@ -24,11 +27,16 @@ export 'cli_output.dart' show CliStreams, archwayVersion;
 // forwarding service would only move the same dependencies behind another layer.
 // ignore: coupling-between-object-classes
 class CLI {
-  final InspectionBindings bindings;
+  static final _installedBindings = InspectionBindings([
+    dartAdapterBinding,
+    installedTypeScriptBinding,
+  ]);
+  final InspectionBindings? _providedBindings;
+  InspectionBindings get bindings => _providedBindings ?? _installedBindings;
   final Future<void>? cancelled;
   final void Function(InputRecheck)? onCheckedInputs;
   CLI({InspectionBindings? bindings, this.cancelled, this.onCheckedInputs})
-    : bindings = bindings ?? InspectionBindings([dartAdapterBinding]);
+    : _providedBindings = bindings;
 
   // Admission must finish before routes acquire policy or write output.
   // keeping its failure precedence here makes the public run seam auditable.
@@ -63,6 +71,11 @@ class CLI {
         ),
       );
     }
+    if (invocation.command == 'setup') {
+      return renderer.write(
+        await _setup(root, invocation.options['--offline']),
+      );
+    }
     if (invocation.command == 'skill') {
       return renderer.write(syncSkill(invocation, root));
     }
@@ -74,8 +87,8 @@ class CLI {
       invocation.options['--policy'] ?? 'architecture.yaml',
     );
     if (invocation.command == 'check') {
-      final report = await Inspection(
-        bindings: bindings,
+      final report = await Inspection.deferred(
+        () => bindings,
         cancelled: cancelled,
         onCheckedInputs: onCheckedInputs,
       ).check(selection);
@@ -100,9 +113,9 @@ class CLI {
     RepositorySelection selection,
     CliRenderer renderer,
   ) async {
-    final loaded = await loadPlan(
+    final loaded = await loadPlanWithFormats(
       selection,
-      formats: bindings.formats,
+      formats: () => bindings.formats,
       cancelled: cancelled,
       evaluateExamples: invocation.command == 'validate',
     );
@@ -417,6 +430,26 @@ CliOutcome _unknownNode(
   ...diagnostics,
   cliDiagnostic('UNKNOWN_NODE_ID', 'error', 'Unknown node ID: $id.'),
 ]);
+
+Future<CliOutcome> _setup(String root, String? offline) async {
+  final identity = CliIdentity('setup', root);
+  try {
+    await installComponent(
+      typeScriptComponent,
+      userStore(),
+      root,
+      offline: offline == null ? null : File(offline),
+    );
+    return CliOutcome(identity, CliStatus.ok, {
+      'language': 'typescript',
+      'digest': 'sha256:${typeScriptComponent.digest}',
+    }, []);
+  } on Exception catch (error) {
+    return CliOutcome(identity, CliStatus.error, null, [
+      cliDiagnostic('SETUP_FAILED', 'error', error.toString()),
+    ]);
+  }
+}
 
 Future<CliOutcome> _initialize(Invocation invocation, String root) async {
   final identity = CliIdentity('init', root);

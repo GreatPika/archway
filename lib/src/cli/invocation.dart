@@ -1,3 +1,4 @@
+import '../bootstrap/bootstrap.dart';
 import '../core/plan/repository_path.dart';
 import '../core/plan/project_format.dart';
 
@@ -16,6 +17,7 @@ const policyCommands = {
 const _optionGrammar = {
   '--root': (value: true, commands: Invocation.commands),
   '--policy': (value: true, commands: policyCommands),
+  '--offline': (value: true, commands: {'setup'}),
   '--template': (value: true, commands: {'init'}),
   '--check': (value: false, commands: {'skill'}),
   '--dir': (value: true, commands: {'skill'}),
@@ -75,7 +77,7 @@ class Invocation {
   final options = <String, String>{};
   final operands = <String>[];
   static const exportFormats = {'mermaid', 'html'};
-  static const commands = {'init', ...policyCommands, 'skill'};
+  static const commands = {'init', ...policyCommands, 'skill', 'setup'};
 
   Map<String, Object?> get exportPayload {
     String? out;
@@ -104,6 +106,9 @@ class Invocation {
     _admitPagination();
     _normalizeSelection();
     _admitInit();
+    if (command == 'setup' && operands.single != 'typescript') {
+      throw const FormatException('Expected setup typescript.');
+    }
     if (command == 'skill') _admitSkill(operands.single, options);
   }
 
@@ -130,6 +135,7 @@ class Invocation {
         ? 2
         : command == 'owner' ||
               command == 'skill' ||
+              command == 'setup' ||
               ((command == 'node' && !options.containsKey('--path') ||
                       command == 'subsystem') &&
                   operands.isNotEmpty)
@@ -294,8 +300,8 @@ class Invocation {
   void _admitInit() {
     if (command != 'init') return;
     options.putIfAbsent('--template', () => 'dart');
-    if (options['--template'] != 'dart') {
-      throw const FormatException('init supports only --template dart.');
+    if (!Bootstrap.templates.contains(options['--template'])) {
+      throw const FormatException('Expected --template dart or typescript.');
     }
   }
 }
@@ -316,7 +322,11 @@ const commandSynopsis = '${_prefix}COMMAND [OPTIONS] [OPERANDS]';
 final _help = {
   'init': (
     forms: ['[--template TEMPLATE] [--dry-run] [--no-skill]'],
-    description: 'Creates architecture.yaml and the project skill unless --no-skill is set. Never overwrites files. Template: dart.',
+    description: 'Creates architecture.yaml and the project skill unless --no-skill is set. Never overwrites files. Templates: dart (default), typescript.',
+  ),
+  'setup': (
+    forms: ['typescript [--offline FILE]'],
+    description: 'Install the verified TypeScript component in the user store. Use a local archive with --offline. Node is installed separately.',
   ),
   'skill': (
     forms: ['sync [--dir DIR] [--check]'],
@@ -374,7 +384,7 @@ List<String> get commandGrammar => [
 String invocationHelp(String? command) {
   if (command == null) {
     return '$commandSynopsis\nCommands: ${Invocation.commands.join(', ')}.\nUse COMMAND --help or --version. Operational results use JSON; check accepts --detail full for complete evidence. Mermaid or HTML export with separate JSON diagnostics.\n'
-        'Dart only. Init creates policy v5 at ./. Prepare packages before checking offline. No Node required.\n'
+        'Init creates policy v5 at ./ for Dart by default. Prepare packages before checking. Only TypeScript checks need Node and setup typescript.\n'
         'Save policy, release and readers. Adapt readers to JSON v7, set version to 5 manually, then validate before check. Restore all three to roll back.';
   }
   return [

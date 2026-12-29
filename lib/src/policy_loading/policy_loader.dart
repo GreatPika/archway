@@ -16,6 +16,19 @@ Future<PlanLoad> loadPlan(
   required ProjectFormats formats,
   Future<void>? cancelled,
   bool evaluateExamples = false,
+}) => loadPlanWithFormats(
+  selection,
+  formats: () => formats,
+  cancelled: cancelled,
+  evaluateExamples: evaluateExamples,
+);
+
+/// Resolve the installed vocabulary after sampling cancellation and before I/O.
+Future<PlanLoad> loadPlanWithFormats(
+  RepositorySelection selection, {
+  required ProjectFormats Function() formats,
+  Future<void>? cancelled,
+  bool evaluateExamples = false,
 }) async {
   final cancellation = _LoadCancellation(cancelled);
   try {
@@ -32,13 +45,14 @@ Future<PlanLoad> loadPlan(
 Future<PlanLoad> _loadPlan(
   RepositorySelection selection,
   _LoadCancellation cancellation,
-  ProjectFormats formats,
+  ProjectFormats Function() resolveFormats,
   bool evaluateExamples,
 ) async {
   String? hash;
   // Give an already-completed signal its delivery turn before starting I/O.
   await Future<void>.value();
   if (cancellation.cancelled) return _cancelledLoad(hash);
+  final formats = resolveFormats();
   final List<int> bytes;
   try {
     final native = '${selection.root}/${selection.policyPath}';

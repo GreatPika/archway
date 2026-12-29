@@ -26,13 +26,13 @@ nodes:
     allows: [cli]
     public: []
   - id: cli
-    responsibility: Select the Dart binding, compose commands and render results
+    responsibility: Select built-in bindings, compose commands and render results
     contracts:
       - contracts/json/public-contract.md
       - contracts/json/public-result.schema.json
       - contracts/json/export-diagnostics.schema.json
     owns: [lib/src/cli/]
-    allows: [plan, policy_loading, assessment, inspection, dart_adapter, bootstrap, io]
+    allows: [plan, policy_loading, assessment, inspection, dart_adapter, typescript_adapter, bootstrap, setup, io]
     public: [lib/src/cli/cli.dart]
   - id: plan
     parent: core
@@ -93,7 +93,7 @@ nodes:
     responsibility: Admit TypeScript projects and reconcile guarded syntax and resolution with SCIP
     owns: [lib/src/adapters/typescript/]
     allows: [inspection, assessment, plan, observations, runtime, scip, setup]
-    public: []
+    public: [lib/src/adapters/typescript/typescript_adapter.dart]
   - id: scip
     parent: adapters
     responsibility: Decode bounded indexes and join detached sites to physical evidence

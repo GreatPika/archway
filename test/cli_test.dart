@@ -32,6 +32,69 @@ import 'support/dart_package_fixtures.dart'
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, maximum-nesting-level
 void main() {
   _failureVersions();
+  test(
+    'TypeScript init creates an immediately valid policy and skill',
+    () async {
+      final root = await Directory.systemTemp.createTemp('archway-init-');
+      addTearDown(() => root.delete(recursive: true));
+      for (final args in [
+        ['init', '--template', 'typescript'],
+        ['validate'],
+      ]) {
+        final out = StringBuffer(), err = StringBuffer();
+        final exit = await CLI().run([
+          '--root',
+          root.path,
+          ...args,
+        ], CliStreams(out, err));
+        expect(exit, 0, reason: out.toString());
+        expect(err.toString(), isEmpty);
+        final result = jsonObject(jsonDecode(out.toString()));
+        expect(result['schema_version'], 7);
+        if (args.first == 'init') {
+          expect(jsonObject(result['payload'])['created_paths'], [
+            'architecture.yaml',
+            '.agents/skills/archway/SKILL.md',
+          ]);
+        }
+      }
+      final skill = File('${root.path}/.agents/skills/archway/SKILL.md');
+      expect(
+        await skill.readAsString(),
+        contains('setup typescript [--offline FILE]'),
+      );
+    },
+  );
+
+  test(
+    'TypeScript setup reports missing offline archive without publication',
+    () async {
+      final home = await Directory.systemTemp.createTemp('archway-setup-');
+      addTearDown(() => home.delete(recursive: true));
+      final process = await Process.run(
+        Platform.resolvedExecutable,
+        [
+          'bin/archway.dart',
+          'setup',
+          'typescript',
+          '--offline',
+          '${home.path}/missing.bin',
+        ],
+        environment: {'HOME': home.path, 'LOCALAPPDATA': home.path},
+      );
+      expect(process.exitCode, 2, reason: process.stdout.toString());
+      expect(process.stderr, isEmpty);
+      final result = jsonObject(jsonDecode(process.stdout as String));
+      expect(result['schema_version'], 7);
+      expect(result['command'], 'setup');
+      expect(result['status'], 'error');
+      expect(jsonObject(result['tool_versions'])['projects'], isEmpty);
+      expect(result['payload'], isNull);
+      expect(jsonObjects(result['diagnostics']).single['code'], 'SETUP_FAILED');
+      expect(await Directory('${home.path}/.archway').exists(), isFalse);
+    },
+  );
+
   for (final full in [false, true]) {
     for (final denied in [false, true]) {
       test(

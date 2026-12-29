@@ -7,10 +7,30 @@ import 'package:yaml/src/parser.dart';
 // ignore: implementation_imports
 import 'package:yaml/src/event.dart';
 
-// Parser-event admission enumerates the supported YAML subset before loading
-// any values.
-// ignore: cyclomatic-complexity
 Object? parsePolicyYaml(String source) {
+  // Anchors, aliases, explicit tags and directives each require a literal
+  // indicator. Quoted text and comments may trigger a harmless extra pass.
+  final needsEvents =
+      source.contains('&') ||
+      source.contains('*') ||
+      source.contains('!') ||
+      source.contains('%');
+  if (needsEvents) _validateYamlEvents(source);
+  final Object? policy;
+  try {
+    policy = loadYaml(source);
+  } on Object {
+    // Keep parser errors ahead of loader errors even on malformed documents.
+    if (!needsEvents) _validateYamlEvents(source);
+    rethrow;
+  }
+  _validateYamlValues(policy);
+  return policy;
+}
+
+// Check discarded syntax before loading any values when indicators occur.
+// ignore: cyclomatic-complexity
+void _validateYamlEvents(String source) {
   final parser = Parser(source);
   while (!parser.isDone) {
     final event = parser.parse();
@@ -37,9 +57,6 @@ Object? parsePolicyYaml(String source) {
       );
     }
   }
-  final policy = loadYaml(source);
-  _validateYamlValues(policy);
-  return policy;
 }
 
 void _validateYamlValues(Object? value) {

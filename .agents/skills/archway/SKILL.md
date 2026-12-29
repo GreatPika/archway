@@ -4,7 +4,10 @@ description: Use for architecture.yaml, file placement, imports, dependency chan
 ---
 
 Run from the project root with root-relative paths. Planned files work too.
-Only Dart is enabled. Init creates a v5 app at ./ with empty scope.
+Init creates a v5 Dart app at ./ with empty scope. For TypeScript use
+`init --template typescript` and prepare tsconfig.json. Mixed policies can
+declare both adapters. Only TypeScript checks require system Node and
+`setup typescript`. Keep prior components for rollback.
 Save policy, release and readers before upgrading. Adapt readers to JSON v7,
 including path priority_unknown, then set the Dart root version to 5 manually.
 Run archway validate before check. Restore all saved inputs together to roll back.
@@ -31,6 +34,7 @@ allows [--policy PATH] --dependency FROM_PATH KEY [--specifier URI] [--target-fi
 check [--policy PATH] [--detail full]
 export [--policy PATH] --format mermaid|html [--explorer-dictionary PATH] [--out PATH [--overwrite]]
 skill sync [--dir DIR] [--check]
+setup typescript [--offline FILE]
 ```
 
 Use `archway COMMAND --help` for details and `archway --version` for identity.
@@ -40,4 +44,4 @@ ok=0, negative=1, invalid_policy=2, incomplete=2, error=2, usage_error=64
 
 Inspect policy_decision, reason and rule_pointer for permissions. Only allowed confirms permission.
 Review violations and unknowns even when analysis is incomplete.
-<!-- archway:sha256:75b4ad7584292043ce9616d32cc5af2aa14659b50fe21a0ee870637f36f479cf -->
+<!-- archway:sha256:f6ddef8282ea66619e92d42c99a0c4598bb1ec24b8c93f6e798d568f0f495f2f -->

@@ -8,21 +8,21 @@ import 'skill_file.dart';
 import 'policy_version.g.dart';
 
 class Bootstrap {
+  static const templates = {'dart', 'typescript'};
+
   Future<InitResult> initialize(
     String root,
     String template,
     bool dryRun, {
     String? skillBody,
   }) async {
-    if (template != 'dart') {
-      throw UnsupportedError(
-        'Only the Dart initialization template is supported.',
-      );
+    if (!templates.contains(template)) {
+      throw UnsupportedError('Unsupported initialization template: $template.');
     }
     root = await _prepareRoot(root);
     final skill = skillBody == null ? null : SkillFile(skillBody);
     final files = [
-      _policy,
+      _policy(template),
       if (skill != null) PlannedFile(skill.path, skill.content),
     ];
     final conflicts = await _findTargetConflicts(root);
@@ -70,14 +70,14 @@ Future<List<InitDiagnostic>> _findTargetConflicts(String root) async {
       uppercase,
       (match) => (match[0] as String).toLowerCase(),
     );
-    if (folded == _policy.path) matches.add(name);
+    if (folded == _policyPath) matches.add(name);
   }
   return [
     if (matches.isNotEmpty)
       InitDiagnostic(
         'INIT_TARGET_EXISTS',
         'A startup target already exists: ${(matches..sort()).join(', ')}. Init never overwrites or merges it.',
-        _policy.path,
+        _policyPath,
       ),
   ];
 }
@@ -89,7 +89,7 @@ InitResult _createFiles(
   SkillFile? skill,
 ) {
   final created = <String>[];
-  var path = _policy.path;
+  var path = _policyPath;
   try {
     for (final file in files) {
       path = file.path;
@@ -156,9 +156,14 @@ List<InitDiagnostic> _writeDiagnostics(
     ),
 ];
 
-const _policy = PlannedFile(
-  'architecture.yaml',
-  '# Archway: dart template\nversion: $policyVersion\nsubsystems: []\nprojects:\n  - id: app\n    adapter: dart\n    package_roots: [./]\nscope: []\nexclude: []\nnodes: []\n',
+const _policyPath = 'architecture.yaml';
+
+PlannedFile _policy(String template) => PlannedFile(
+  _policyPath,
+  '# Archway: $template template\nversion: $policyVersion\nsubsystems: []\n'
+  'projects:\n  - id: app\n    adapter: $template\n    package_roots: [./]\n'
+  "${template == 'typescript' ? '    tsconfig: tsconfig.json\n' : ''}"
+  'scope: []\nexclude: []\nnodes: []\n',
 );
 
 class PlannedFile {

@@ -20,15 +20,25 @@ allows [--policy PATH] --dependency FROM_PATH KEY [--specifier URI] [--target-fi
 check [--policy PATH] [--detail full]
 export [--policy PATH] --format mermaid|html [--explorer-dictionary PATH] [--out PATH [--overwrite]]
 skill sync [--dir DIR] [--check]
+setup typescript [--offline FILE]
 ```
 
 Use each option once. Single values accept `--name=value`. The `--` delimiter ends option parsing.
 `--root` can follow the command. The default is `architecture.yaml` without parent lookup.
 Help and version print text and exit 0 without loading policy. Usage errors stay JSON.
 
-Policies require at least one explicit Dart project with an ID and package roots.
+Declare one or more Dart or TypeScript projects, each with a unique ID,
+an adapter and nonempty package roots. Policies can mix both languages.
 `init` creates `app` at `./` with empty scope, exclusions, subsystems and nodes.
-Prepare packages before `check`, even with empty scope; queries need no preparation.
+The default template is Dart. `--template typescript` sets `tsconfig: tsconfig.json`.
+Both templates preserve existing files and support `--dry-run` and `--no-skill`.
+Prepare packages before `check`, even with empty scope. Queries need no preparation.
+
+[TypeScript setup](../../README.md#check-typescript) verifies the release archive
+from HTTPS or a local file relative to the working directory. It reuses a
+verified installation. Setup returns `ok` with language and archive digest
+or `error` with null payload. Both use empty project versions and no policy.
+Earlier usage errors have null command identity for setup.
 
 ## Exact status/exit mapping
 
@@ -79,9 +89,7 @@ duplicate versions, unknown fields and unavailable adapters fail before
 inspection. Every JSON emission uses v7 even before policy admission.
 See [upgrade and rollback](../../README.md#upgrade-or-roll-back).
 
-The schema also describes reserved TypeScript shapes for
-[conformance samples](fixtures-v7.json). The CLI currently admits only Dart,
-which forbids `tsconfig`. TypeScript requires one repository-relative
+Dart forbids `tsconfig`. TypeScript requires one repository-relative
 `tsconfig` file and uses `npm:` package selectors and `node:` builtins.
 A TypeScript context identifies a config path and effective options hash.
 An assigned file can have several sorted candidates within one TypeScript
@@ -96,7 +104,7 @@ pinned reasons make examples unevaluable.
 
 Ordinary export reports warnings or failures on stderr. Negative and
 incomplete export diagnostics are reserved for actual dependencies.
-Neither actual export nor TypeScript setup is available in this build.
+Actual export is unavailable in this build.
 
 ## Layers
 

@@ -126,7 +126,8 @@ int cliUsage(
   Map<String, Object?>? exportPayload,
 }) => cliFailure(
   streams,
-  command,
+  // Only admitted setup operations carry setup identity in v7.
+  command == 'setup' ? null : command,
   'USAGE_ERROR',
   message,
   usage: true,

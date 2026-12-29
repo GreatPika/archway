@@ -1,6 +1,6 @@
 # Archway
 
-Archway checks Dart imports against rules you define in YAML. You can let
+Archway checks Dart and TypeScript imports against rules you define in YAML. You can let
 the UI depend on business logic and catch imports that go the other way.
 
 See [Archway’s own rules](architecture.yaml) and [interactive graph](https://greatpika.github.io/archway/).
@@ -83,6 +83,30 @@ echo "import '../core/label.dart';
 const title = label;" > lib/app/title.dart
 archway check
 ```
+
+## Check TypeScript
+
+Use `archway init --template typescript` for a new policy. It points to
+`tsconfig.json` and leaves scope empty. For a mixed project, keep the Dart
+entry and add this item under `projects` with a distinct ID.
+
+```yaml
+  - {id: web, adapter: typescript, package_roots: [./], tsconfig: tsconfig.json}
+```
+
+Set scope and ownership for your sources. Prepare the project, dependencies
+and configuration separately. Run `archway validate` before checking.
+Only TypeScript inspection needs system Node.js `26.15.0` on PATH outside
+the repository and a matching component. No platform is release-qualified yet.
+
+Run `archway setup typescript` to download the release archive or use
+`archway setup typescript --offline FILE` with a matching local archive.
+For a source preview, build it in `tool/typescript` with
+`npm ci --ignore-scripts` and `npm run build -- --release`, then pass the
+resulting `typescript.bin` to the matching CLI. Setup verifies the archive
+and stores it outside the project. Keep earlier digests for rollback.
+`archway check` never installs tools. Missing prerequisites leave TypeScript
+incomplete and preserve independent Dart findings.
 
 ## Check a planned import
 

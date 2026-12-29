@@ -331,6 +331,7 @@ void finalizeInspectionValues(
   List<Map<String, Object?>> values,
   int Function(Map<String, Object?>, Map<String, Object?>) compare,
 ) {
+  if (values.length < 2) return;
   final unique = <String, Map<String, Object?>>{};
   for (final value in values) {
     unique.putIfAbsent(

@@ -217,26 +217,33 @@ Future<Object?> _response(
   return result;
 }
 
-GuardedProcess installedProcess(
-  RuntimeProcesses runtime,
-  String root,
-  String node,
-  String store,
-) {
+GuardedProcess installedProcess(RuntimeProcesses runtime, String root) {
   if (!candidateHosts.contains(Platform.operatingSystem)) {
     throw FormatException('unsupported host ${Platform.operatingSystem}');
   }
-  final directory = typeScriptComponent.destination(Directory(store), root);
+  final directory = typeScriptComponent.destination(userStore(), root);
   if (!typeScriptComponent.installed(directory)) {
     throw const FormatException('missing component');
   }
-  if (!File(node).existsSync()) {
-    throw const FormatException('missing Node executable');
-  }
+  final node = _systemNode(root);
   return GuardedProcess(
     runtime,
     node,
     directory.path,
     typeScriptComponent.digests,
   );
+}
+
+String _systemNode(String root) {
+  final path = Platform.environment['PATH'] ?? '';
+  for (final entry in path.split(Platform.isWindows ? ';' : ':')) {
+    if (!p.isAbsolute(entry)) continue;
+    final file = p.join(
+      p.normalize(entry),
+      Platform.isWindows ? 'node.exe' : 'node',
+    );
+    if (p.isWithin(root, file) || !File(file).existsSync()) continue;
+    return file;
+  }
+  throw const FormatException('missing Node executable');
 }

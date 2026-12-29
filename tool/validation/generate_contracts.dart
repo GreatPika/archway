@@ -82,9 +82,8 @@ _Json _outcome(CliStatus status, {Object? commands, _Json? payload}) => {
 
 void _projectResults(_Json result) {
   final commands = Invocation.commands
-      .where((name) => name != 'export' && name != 'setup')
+      .where((name) => name != 'export')
       .toList();
-  commands.add('setup');
   final fields = result['properties'] as _Json;
   result[r'$id'] =
       'urn:archway:public-result:${_version(result, 'schema_version')}';

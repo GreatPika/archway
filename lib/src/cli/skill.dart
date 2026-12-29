@@ -11,7 +11,10 @@ description: Use for architecture.yaml, file placement, imports, dependency chan
 ---
 
 Run from the project root with root-relative paths. Planned files work too.
-Only Dart is enabled. Init creates a v5 app at ./ with empty scope.
+Init creates a v5 Dart app at ./ with empty scope. For TypeScript use
+`init --template typescript` and prepare tsconfig.json. Mixed policies can
+declare both adapters. Only TypeScript checks require system Node and
+`setup typescript`. Keep prior components for rollback.
 Save policy, release and readers before upgrading. Adapt readers to JSON v7,
 including path priority_unknown, then set the Dart root version to 5 manually.
 Run archway validate before check. Restore all saved inputs together to roll back.

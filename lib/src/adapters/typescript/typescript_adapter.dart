@@ -8,10 +8,7 @@ import 'admission.dart';
 import 'guarded_process.dart';
 import 'profile.dart';
 
-InspectionAdapterBinding installedTypeScriptBinding({
-  required String node,
-  required String store,
-}) => _binding((runtime, root) => installedProcess(runtime, root, node, store));
+final installedTypeScriptBinding = _binding(installedProcess);
 
 InspectionAdapterBinding typeScriptAdapterBinding({
   required String node,

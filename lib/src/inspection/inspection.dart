@@ -47,10 +47,18 @@ class Inspection {
   })?
   startProcess;
   final Future<void>? cancelled;
-  final InspectionBindings bindings;
+  final InspectionBindings Function() _bindings;
+  late final InspectionBindings bindings = _bindings();
   final void Function(InputRecheck)? onCheckedInputs;
   Inspection({
-    required this.bindings,
+    required InspectionBindings bindings,
+    this.startProcess,
+    this.cancelled,
+    this.onCheckedInputs,
+  }) : _bindings = (() => bindings);
+
+  Inspection.deferred(
+    this._bindings, {
     this.startProcess,
     this.cancelled,
     this.onCheckedInputs,
@@ -63,9 +71,9 @@ class Inspection {
   // All admissions precede extraction and returned sessions retire before merge and independent replay; keep that failure bracket together.
   // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
   Future<Report> check(RepositorySelection selection) async {
-    final loaded = await loadPlan(
+    final loaded = await loadPlanWithFormats(
       selection,
-      formats: bindings.formats,
+      formats: () => bindings.formats,
       cancelled: cancelled,
       evaluateExamples: true,
     );
