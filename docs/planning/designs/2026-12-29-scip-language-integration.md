@@ -1,7 +1,7 @@
 ---
 schema: architecture-design/v5
 date: 2026-12-29
-commit: c2ac2b294ab0203e25478076e946954c1fa26a23
+commit: fd44ffe7ab28a5c34aca7a4a4f1d3ca3cf3efbdf
 branch: codex/shared-scip-adapter
 disposition: READY_FOR_CONTRACT
 outcome: R-001
@@ -15,9 +15,9 @@ outcome: R-001
 
 | ID | Kind | Locator | Use |
 | --- | --- | --- | --- |
-| S-001 | user | user request | Request to restrict reuse, bound scope and close import classification, package identity and second-language acceptance gaps. |
+| S-001 | prior_design | `docs/planning/designs/2026-12-29-scip-language-integration.md` | Accepted design at `2ea4edc74ded7fd57de162d82dd4da6a1351ec21` preserves the scope, decisions and assurance outside the revised compatibility requirement. |
 | S-002 | repository | `architecture.yaml` | Self-inspection scope and grants |
-| S-003 | repository | `docs/adr/ADR-0012-isolate-bounded-execution.md` | Current decision |
+| S-003 | repository | `docs/adr/ADR-0012-isolate-bounded-execution.md` | Inherited execution decision |
 | S-004 | repository | `docs/adr/ADR-0011-share-bounded-acquisition.md` | Terms carried forward by ADR-0012 |
 | S-005 | repository | `docs/adr/ADR-0002-recheck-original-inputs.md` | Replay |
 | S-006 | repository | `docs/adr/ADR-0004-share-plan-decisions.md` | Permission authority |
@@ -26,36 +26,39 @@ outcome: R-001
 | S-009 | repository | `contracts/json/public-contract.md` | Current user contract |
 | S-010 | repository | `lib/src/cli/cli.dart` | Composition and export |
 | S-011 | repository | `lib/src/cli/cli_output.dart` | Version projection |
-| S-012 | repository | `lib/src/core/plan/project_format.dart` | Format vocabulary, also compare the same path at the revision in D-002 |
-| S-013 | repository | `lib/src/core/assessment/assessment.dart` | Assignment, same revision comparison |
-| S-014 | repository | `lib/src/core/plan/policy_definition.dart` | Project data, same revision comparison |
-| S-015 | repository | `lib/src/policy_loading/policy_schema.dart` | Admission, same revision comparison |
+| S-012 | repository | `lib/src/core/plan/project_format.dart` | At the D-002 base. Format vocabulary, also compare the same path at the revision in D-002 |
+| S-013 | repository | `lib/src/core/assessment/assessment.dart` | At the D-002 base. Assignment, same revision comparison |
+| S-014 | repository | `lib/src/core/plan/policy_definition.dart` | At the D-002 base. Project data, same revision comparison |
+| S-015 | repository | `lib/src/policy_loading/policy_schema.dart` | At the D-002 base. Admission, same revision comparison |
 | S-016 | repository | `lib/src/core/assessment/project_evidence.dart` | Coverage and detached publication |
 | S-017 | repository | `lib/src/inspection/inspection.dart` | Revalidation interval |
 | S-018 | repository | `lib/src/runtime/runtime_process.dart` | External work |
-| S-019 | repository | `lib/src/core/plan/direct_dependency_rules.dart` | Rule dimensions |
+| S-019 | repository | `lib/src/core/plan/direct_dependency_rules.dart` | At the D-002 base. Rule dimensions |
 | S-020 | repository | `contracts/README.md` | Schema ownership and generated inventory |
 | S-021 | other | `/Users/blackpika/.codex/visualizations/2026/12/28/01a2bcad-9d6f-76e0-b1e9-da243bf1937e/archway-goals.ru.md` | External goal input, sections 1–6. Requirements below are self-contained. |
 | S-022 | other | `/Users/blackpika/.codex/visualizations/2026/12/28/01a2bcad-9d6f-76e0-b1e9-da243bf1937e/stock-scip-v2/README.md` | Scoped experimental baseline and fixed comparison corpus |
 | S-023 | other | `/Users/blackpika/.codex/visualizations/2026/12/28/01a2bcad-9d6f-76e0-b1e9-da243bf1937e/scip-prototype-core-only.diff` | Experimental core changes, no authority over reuse |
-| S-024 | repository | `lib/src/core/plan/plan.dart` | Hypothetical direct decisions |
-| S-025 | repository | `lib/src/policy_loading/policy_examples.dart` | Reason expectations |
+| S-024 | repository | `lib/src/core/plan/plan.dart` | At the D-002 base. Hypothetical direct decisions |
+| S-025 | repository | `lib/src/policy_loading/policy_examples.dart` | At the D-002 base. Reason expectations |
 | S-026 | repository | `lib/src/adapters/dart/directives.dart` | Existing Dart evidence |
 | S-027 | repository | `contracts/json/export-diagnostics.schema.json` | Legacy export outcomes |
 | S-028 | repository | `.github/workflows/dart-package.yml` | Installed host matrix |
 | S-029 | repository | `.github/workflows/explorer.yml` | Explorer job |
 | S-030 | repository | `tool/explorer/package.json` | Build and test entry points |
 | S-031 | repository | `tool/ci/README.md` | Workflow responsibilities |
+| S-032 | user | user request | Removal of compatibility and manual migration for the three existing users |
+| S-033 | repository | `docs/adr/ADR-0013-admit-guarded-typescript.md` | Governing decision and compatibility terms to replace |
+| S-034 | repository | `tool/validation/generate_contracts.dart` | Dual projections to retire |
 
 ### Source Coverage
 
 | Kind | Sources or none |
 | --- | --- |
-| prior_design | none |
+| prior_design | S-001 |
 | research | none |
 | plan | none |
-| user | S-001 |
-| repository | S-002, S-003, S-004, S-005, S-006, S-007, S-008, S-009, S-010, S-011, S-012, S-013, S-014, S-015, S-016, S-017, S-018, S-019, S-020, S-024, S-025, S-026, S-027, S-028, S-029, S-030, S-031 |
+| user | S-032 |
+| repository | S-002, S-003, S-004, S-005, S-006, S-007, S-008, S-009, S-010, S-011, S-012, S-013, S-014, S-015, S-016, S-017, S-018, S-019, S-020, S-024, S-025, S-026, S-027, S-028, S-029, S-030, S-031, S-033, S-034 |
 | other | S-021, S-022, S-023 |
 
 ### Evidence
@@ -63,16 +66,16 @@ outcome: R-001
 | ID | Source | Locator | Observed fact |
 | --- | --- | --- | --- |
 | E-001 | S-002 | `lines 1-15` | The root selects Dart under bin and lib and separates integration from orchestration and foundation. |
-| E-002 | S-002 | `lines 84-98` | Dart consumes Execution, Inspection, Assessment, Plan, Observations, Runtime and IO. |
+| E-002 | S-002 | `lines 103-110` | Dart consumes Execution, Inspection, Assessment, Plan, Observations, Runtime and IO. |
 | E-003 | S-003 | `lines 21-30` | Execution is independent and the remaining ADR-0011 constraints survive. |
-| E-004 | S-004 | `lines 47-60` | Shared owners cannot depend on adapters. Public languages and grammar engines are excluded under the current allocation. |
+| E-004 | S-004 | `lines 47-60` | Shared owners cannot depend on adapters. Public languages and grammar engines are excluded under the predecessor allocation. |
 | E-005 | S-004 | `lines 64-83` | Discovery and admission barriers precede acquisition. Opening and admission failures have different scopes. |
 | E-006 | S-005 | `lines 21-33` | Replay follows original routes and continues after failure without guaranteeing a snapshot. |
 | E-007 | S-006 | `lines 20-21` | Plan supplies the decision, reason and pointer. |
 | E-008 | S-007 | `lines 21-33` | Dart IO targets ordinary working copies with separate checks and opens. |
 | E-009 | S-008 | `lines 18-28` | A change of substance requires a successor and reciprocal status links. |
 | E-010 | S-009 | `lines 29-46` | Public policy v4 requires Dart and results use v6 with distinct negative, incomplete and usage exits. |
-| E-011 | S-009 | `lines 47-68` | Streams, project versions, failure precedence and policy-only named queries are observable. |
+| E-011 | S-009 | `lines 48-69` | Streams, project versions, failure precedence and policy-only named queries are observable. |
 | E-012 | S-010 | `lines 26-31` | CLI defaults to one Dart binding. |
 | E-013 | S-010 | `lines 156-173` | Both document renderers consume Plan. |
 | E-014 | S-011 | `lines 220-231` | One response version is written into the envelope. |
@@ -100,7 +103,7 @@ outcome: R-001
 | E-036 | S-025 | `lines 69-98` | Example expectations can pin a reason. Unknown priority prevents a reason match. |
 | E-037 | S-026 | `line 438` | Dart part evidence carries false for typeOnly. |
 | E-038 | S-026 | `line 489` | Dart directive operands carry false for typeOnly. |
-| E-039 | S-010 | `lines 264-322` | Only the named query currently projects priority_unknown. |
+| E-039 | S-010 | `lines 264-324` | The path query gates priority_unknown on v5 while the named query emits it directly. |
 | E-040 | S-027 | `lines 47-60` | Export diagnostics omit negative, incomplete and exit 1. |
 | E-041 | S-028 | `lines 35-41` | Package checks target Linux, macOS and Windows. |
 | E-042 | S-028 | `lines 133-141` | Installed checks select the candidate Git revision. |
@@ -109,12 +112,15 @@ outcome: R-001
 | E-045 | S-031 | `lines 3-7` | Separate workflows use input filters and run together on release tags. |
 | E-046 | S-016 | `lines 628-642` | A named target carries its identity and dependency key separately from optional entry evidence. |
 | E-047 | S-013 | `lines 2012-2028` | Assessment uses the supplied dependency key for direct rules and handles missing entry evidence separately. |
+| E-048 | S-033 | `lines 31-41` | ADR-0013 inherits execution constraints and requires v4/v6 alongside v5/v7 with readers first. |
+| E-049 | S-009 | `lines 76-87` | Extended readers are private and describe version selection by policy and command. |
+| E-050 | S-034 | `lines 277-298` | The generator projects both schema pairs and writes both versions to Bootstrap and CLI. |
 
 ### Requirements
 
 | ID | Kind | Statement | Basis | Open shape |
 | --- | --- | --- | --- | --- |
-| R-001 | outcome | Reduce the recurring cost of adding languages while enforcing architectural rules on real prepared projects. Ship TypeScript first alongside unchanged Dart, including mixed repositories. | S-001, S-021, E-001, E-012 | Internal subdivision and names |
+| R-001 | outcome | Reduce the recurring cost of adding languages while enforcing architectural rules on real prepared projects. Ship TypeScript first alongside the unchanged Dart adapter, including mixed repositories. | S-001, S-021, E-001, E-012 | Internal subdivision and names |
 | R-002 | user_decision | Write one reusable Dart integration for stock SCIP indexes and Tree-sitter sites. Limit language work to configuration, syntax, evidence interpretation and missing target information. | S-001, S-021, E-020 | Data structures, generated bindings and local helpers |
 | R-003 | user_decision | Preserve direct and transitive checks with witnesses, cycles, public and private entry points, module, subsystem and scope boundaries, external use and declarations independently, including unused declarations. | S-001, S-021, E-007, E-019 | Internal representations |
 | R-004 | user_decision | Cover aliases, re-exports, determinable dynamic imports, workspace links, distinct type and runtime uses and multiple configurations. Support current TypeScript including 7.1 for architecture-relevant semantics, primarily npm and pnpm including monorepos. | S-001, S-021, E-020 | Syntax traversal and lookup implementation |
@@ -129,7 +135,7 @@ outcome: R-001
 | R-013 | exclusion | Exclude exhaustive installation audits, package manager emulation, general compiler validation, unrelated language features, exact legacy diagnostics and unconditional legacy parity. None independently proves a rule. | S-001, S-021 | Choice of independent counterexamples |
 | R-014 | exclusion | No simultaneous public rollout of other languages or requirement to understand every implementation language before delivery. No speculative registry or public plugin API. | S-001, S-021, E-004 | Private portability examples |
 | R-015 | constraint | Compare five real projects and 52 pairs by facts and findings, including 1,917 imposed violations. Explain discrepancies from independent source evidence and exercise gaps outside the comparison. | S-001, S-021, S-022, E-027, E-029, E-030 | Harness structure |
-| R-016 | repository_rule | Preserve existing CLI contracts and explicitly version new public behavior under a successor decision before exposure. | E-003, E-004, E-009, E-010, E-011, E-014, E-026 | Internal dispatch organization |
+| R-016 | user_decision | Support only policy v5 and JSON v7 across all commands. Retire old schemas and compatibility paths. Migrate the three existing users manually without automatic conversion or writes. Preserve unrelated CLI behavior and explicitly supersede the conflicting decision before exposure. | S-032, E-009, E-010, E-011, E-014, E-026, E-048, E-049, E-050 | Internal code organization and guidance wording |
 | R-017 | user_decision | Treat the approved functionality as exhaustive. Implementers may choose local tactics only. Neither speculative risks nor spare line budget authorize extra behavior. | S-001 | Internal names and decomposition within each lock |
 
 ## Future Pressures
@@ -154,21 +160,21 @@ outcome: R-001
 
 ### D-002 — Closed reuse boundary at 961f7375ba896862e137c73a1a9a4b9cf469006e
 - Concerns: `in_scope`, `out_of_scope`
-- Lock: Permit only the following three behavioral deltas against the frontmatter base, with line addresses in the donor revision. (1) S-012 lines 142–143 and 177 add the default-false `ProjectFormat.allowsMultipleContextsPerSource`. S-013 lines 62–80 and 185 admit sorted multiple candidates only within one opted-in project, retaining failed precedence and cross-project ambiguity. Emit all candidates and a null context_id unless exactly one is selected. (2) S-012 lines 44–55 extend only the configurable NativeNameAlphabet ceiling with hyphen and digits at start and period in continuation. Each format still selects its own sets. Scoped names already exist. (3) S-012 lines 139–143, 176 and 191–201 admit a nullable `configField` with lowercase token validation and reserved id, adapter and package_roots rejection. S-014 lines 120 and 126 carry `PlanProject.configFile`. S-015 lines 195–205, 546 and 559–566 allow only that format's key, require and normalize its repository file path and bind it. No whole files, merges or transitive prerequisites. Deny every other donor change, including all of lib/src/adapters/typescript and tool/typescript, Go, compiler bridge, VFS, observed_access, process and acquisition machinery, manifests, declarations, lockfiles, workspace and dependency resolution, UseCatalog, placement, other assessment or Plan changes, policy_admission, packaging, installer, fixtures, tests, documentation, schemas, generated outputs and versions. Author new behavior against current owners. Use the retired implementation only as an external comparison.
+- Lock: Permit only the following three behavioral deltas against the original base `c2ac2b294ab0203e25478076e946954c1fa26a23`, with line addresses in the donor revision. (1) S-012 lines 142–143 and 177 add the default-false `ProjectFormat.allowsMultipleContextsPerSource`. S-013 lines 62–80 and 185 admit sorted multiple candidates only within one opted-in project, retaining failed precedence and cross-project ambiguity. Emit all candidates and a null context_id unless exactly one is selected. (2) S-012 lines 44–55 extend only the configurable NativeNameAlphabet ceiling with hyphen and digits at start and period in continuation. Each format still selects its own sets. Scoped names already exist. (3) S-012 lines 139–143, 176 and 191–201 admit a nullable `configField` with lowercase token validation and reserved id, adapter and package_roots rejection. S-014 lines 120 and 126 carry `PlanProject.configFile`. S-015 lines 195–205, 546 and 559–566 allow only that format's key, require and normalize its repository file path and bind it. No whole files, merges or transitive prerequisites. Deny every other donor change, including all of lib/src/adapters/typescript and tool/typescript, Go, compiler bridge, VFS, observed_access, process and acquisition machinery, manifests, declarations, lockfiles, workspace and dependency resolution, UseCatalog, placement, other assessment or Plan changes, policy_admission, packaging, installer, fixtures, tests, documentation, schemas, generated outputs and versions. Author new behavior against current owners. Use the retired implementation only as an external comparison.
 - Open: Adapt the three fragments to current interfaces. No additional donor scope.
 - Basis: R-009, R-011, E-031, E-032, E-015, E-016, E-017, E-018, E-022
 - Depends on: D-001
 - Contract targets: `scope`, `acceptance`, `evidence`
 - Rationale: The three gaps respectively lose configurations, reject valid names and leave configuration choice implicit. Existing execution, publication and observation owners already cover the general machinery.
 
-### D-003 — Public opt-in and compatibility
+### D-003 — Single-generation migration and TypeScript activation
 - Concerns: `compatibility`, `migration_retirement`, `recognition`
-- Lock: Supersede ADR-0012 before changing its restrictions. Carry forward all other allocation, lifetime, recovery and ordering terms. Permit only this additional built-in, internal grammar execution and the public extensions below. Retain Dart IO for Archway checks and writes, with guarded external reads and private index output under D-005. First add dual readers and versioned consumers, then enable producers and migrate self-check. Keep v4 Dart-only and preserve v6 results for existing v4 commands including ordinary export. CLI selects v7 for `export --actual` immediately after successful invocation grammar admission and before root selection. This choice covers v4 and v5, survives all later failures including unreadable or invalid policy, cancellation and output errors, and takes precedence over policy selection. Earlier usage failures stay v6. For other policy-driven commands Policy Loading selects v7 for a unique integer root version 5 from the bounded parsed policy before further validation, even on invalid content or later usage failures. A missing, malformed, duplicate or unsupported version, a parse failure or an earlier failure selects v6. Reject duplicate keys and unknown fields at admission. Do not scan text. V5 accepts Dart alone, TypeScript alone or both. Require id, adapter `typescript`, nonempty package_roots and exactly one repository file `tsconfig` per TypeScript project. No tsconfig for Dart. Reject unknown adapters before work. V7 extends v6 with the new vocabulary, candidate semantics, contexts, locations, coverage and component diagnostics. Retain compact/full, sorted project versions including failures, existing status and stream precedence. Default init stays v4/v6. Explicit `init --template typescript` selects v5/v7 with app at ./ and tsconfig.json, retaining init preflight and write semantics. Setup uses v7 after valid command admission. Rollback selects previous release and its component plus saved v4 policy, never reinterpret v5 or overwrite user files.
+- Lock: First supersede ADR-0013 under I-001. Retain every non-version constraint, including Dart IO and D-005 guards. Prepare v5/v7 consumers before producers. Switch all existing commands, Dart starters, repository policy and consumers together and remove dual support before further public extensions. Require A-003 on the replacement and A-004 migration checks before release. Keep TypeScript private until the D-009 supplier and D-011 delivery are ready. Then enable the built-in binding, setup and explicit TypeScript init together, followed by actual export and mixed self-inspection. Policy Loading admits only a unique integer root version 5 in the bounded parse. Reject malformed or missing versions, unsupported versions including 4, duplicate keys, unknown fields and unavailable adapters before inspection. Never scan text. Admit Dart alone and, on activation, TypeScript alone or both. Require id, adapter `typescript`, nonempty package_roots and exactly one repository file `tsconfig` per TypeScript project. No tsconfig for Dart. Default init creates a v5 Dart policy. Explicit `init --template typescript` creates a v5 app at ./ with tsconfig.json. Preserve preflight and write semantics. CLI emits only v7 wherever JSON is emitted, including early usage and root errors, unreadable or invalid policies, cancellation, setup, skill commands and stderr diagnostics for ordinary and actual export. Keep help and version text, compact/full detail, sorted project versions including failures, status, exit and stream precedence. Preserve new vocabulary, candidate semantics, contexts, locations, coverage and component diagnostics. For each upgrade save the original policy and prior release, adapt consumers to v7, manually set the Dart policy version to 5 and validate before checking. On rollback restore the saved policy, previous release, consumers and retained component where applicable. Never rewrite user policies or add a migration command.
 - Open: Schema factoring and error prose.
-- Basis: R-001, R-004, R-016, E-003, E-004, E-009, E-010, E-011, E-014, E-018, E-026, E-040
+- Basis: R-001, R-004, R-016, E-003, E-004, E-009, E-010, E-011, E-014, E-018, E-026, E-040, E-048, E-049, E-050
 - Depends on: D-002
 - Contract targets: `compatibility`, `migration_retirement`, `recognition`, `durable_impact`
-- Rationale: Old consumers can keep reading v6. A single version choice before validation also covers errors without guessing adapter identity from a broken document.
+- Rationale: Three manual upgrades avoid permanent dual validation and output selection. Early errors have a known response shape even when policy parsing fails.
 
 ### D-004 — One bounded project at a time
 - Concerns: `order`, `state_data`, `temporal`
@@ -226,7 +232,7 @@ outcome: R-001
 
 ### D-010 — One judgment and two maps
 - Concerns: `owner`, `policy`, `compatibility`
-- Lock: Use Plan permissions and Assessment for R-003. Keep rule order, witnesses, graph qualification and original pointers. Judge every configuration separately for direct facts. Preserve context on edges, use the union of observed edges for architectural reachability and cycles and identify mixed-context witnesses. Reconcile repeats only within one context and file. V5 forbidden_dependencies accepts optional `type_only` boolean, absent matches either, true only type uses, false only runtime. Plan applies one predicate to known local and named matches and pending entry demand before deciding needsEntry. Use a new optional default-false supportsTypeOnly capability on the immutable format. False guarantees non-type uses only, as in Dart. TypeScript opts in. Under v5 Assessment rejects unsupported positive type facts as incomplete before judgment. An unproved kind yields a gap, never a runtime default. For v5 planned paths, named queries and examples preserve ownership guards then evaluate the union of possible kinds from eligible source formats, using all active formats on unknown extensions. Partition ordered matches in one pass and share ordinary decisions. Keep identical projections. Different verdicts return undetermined with use_kind_unknown and null pointer. Equal verdicts keep common reasons and only common pointers. When reasons differ clear the pointer and use not_allowed for two denials or use_kind_unknown for two undetermined results. Allowed uses share the ordinary reason. Only denials carry priority_unknown when either projection does or reasons differ. Pointer differences alone do not set it. Include this flag on v7 path and named queries. Undetermined or reason-pinned uncertain examples are unevaluable. Preserve unpinned proved denials. All existing queries, validate and permission export use only Plan. Add `export --actual --format html` and `export --actual --format mermaid` from one full inspection per invocation, including v4 Dart under the D-003 diagnostic selection. Show observed local and named edges with project, context, type, spans and witnesses, distinct declarations, rule reasons, locations, gaps and status. Separate unproved sites from edges. Escape source labels and links. Use existing output protections. Emit a document on ok, negative and incomplete with corresponding check exit, stderr diagnostics for non-ok, no document on invalid policy, usage or pre-render failure. Preserve output write failure semantics.
+- Lock: Use Plan permissions and Assessment for R-003. Keep rule order, witnesses, graph qualification and original pointers. Judge every configuration separately for direct facts. Preserve context on edges, use the union of observed edges for architectural reachability and cycles and identify mixed-context witnesses. Reconcile repeats only within one context and file. V5 forbidden_dependencies accepts optional `type_only` boolean, absent matches either, true only type uses, false only runtime. Plan applies one predicate to known local and named matches and pending entry demand before deciding needsEntry. Use a new optional default-false supportsTypeOnly capability on the immutable format. False guarantees non-type uses only, as in Dart. TypeScript opts in. Under v5 Assessment rejects unsupported positive type facts as incomplete before judgment. An unproved kind yields a gap, never a runtime default. For v5 planned paths, named queries and examples preserve ownership guards then evaluate the union of possible kinds from eligible source formats, using all active formats on unknown extensions. Partition ordered matches in one pass and share ordinary decisions. Keep identical projections. Different verdicts return undetermined with use_kind_unknown and null pointer. Equal verdicts keep common reasons and only common pointers. When reasons differ clear the pointer and use not_allowed for two denials or use_kind_unknown for two undetermined results. Allowed uses share the ordinary reason. Only denials carry priority_unknown when either projection does or reasons differ. Pointer differences alone do not set it. Include this flag on v7 path and named queries. Undetermined or reason-pinned uncertain examples are unevaluable. Preserve unpinned proved denials. All existing queries, validate and permission export use only Plan. Add `export --actual --format html` and `export --actual --format mermaid` from one full inspection per invocation, including Dart under D-003. Show observed local and named edges with project, context, type, spans and witnesses, distinct declarations, rule reasons, locations, gaps and status. Separate unproved sites from edges. Escape source labels and links. Use existing output protections. Emit a document on ok, negative and incomplete with corresponding check exit, stderr diagnostics for non-ok, no document on invalid policy, usage or pre-render failure. Preserve output write failure semantics.
 - Open: Rendering layout and filtering indexes.
 - Basis: R-003, R-004, R-005, R-006, R-016, E-007, E-011, E-013, E-020, E-022, E-025, E-033, E-034, E-035, E-036, E-037, E-038, E-039, E-043, E-044
 - Depends on: D-003, D-009
@@ -253,33 +259,33 @@ outcome: R-001
 
 ## Impact Register
 
-### I-001 — Bounded execution successor
+### I-001 — Single-generation successor
 - Action: supersede
-- Surface: ADR-0012
+- Surface: ADR-0013
 - Required by: D-001, D-003, D-004, D-005
 - Resulting authority: D-003
-- Contract requirement: Supersede ADR-0012 under D-003. Record the narrow successor in the next ADR with retained decisions, external tool trust limits, reciprocal links, implementation state, current owners and ordered catalog entry under S-008.
+- Contract requirement: Supersede ADR-0013 with ADR-0014 under D-003 and retain all unaffected terms. Record implementation state and current owners. In the same change preserve the ADR-0013 body and date, link both headers reciprocally and update the ordered S-008 catalog.
 
 ### I-002 — Self-inspection
 - Action: update
 - Surface: `architecture.yaml`
 - Required by: D-001, D-003, D-010
 - Resulting authority: D-001
-- Contract requirement: Adopt v5 with distinct Dart and TypeScript projects, extend scope to authored TypeScript tool sources and give them explicit ownership. Add integration modules and narrow grants for D-001, a CLI-accessible setup owner with IO and necessary download and digest dependencies, public entry points, dependency constraints and examples. Exclude generated copies. Keep Dart-only checks independently runnable.
+- Contract requirement: Move the Dart policy to v5 at cutover. At mixed activation use distinct Dart and TypeScript projects, extend scope to authored TypeScript tool sources and give them explicit ownership. Add integration modules and narrow grants for D-001, a CLI-accessible setup owner with IO and necessary download and digest dependencies, public entry points, dependency constraints and examples. Exclude generated copies. Keep Dart-only checks independently runnable.
 
 ### I-003 — Public contracts
 - Action: update
 - Surface: `contracts/json/` and `contracts/manifest.json`
 - Required by: D-003, D-010, D-011
 - Resulting authority: D-003, D-010, D-011
-- Contract requirement: Preserve versioned v4/v6 acceptance, add v5/v7 policy, response and export diagnostics schemas, update public-contract.md, fixtures, independent entrypoint oracles, compatibility inventory and generator revision. Regenerate projections from owners. Cover D-010 path and named priority, example diagnostics, ambiguous reasons and nullable pointers. Preserve the ordinary v6 export schema. Give actual export a v7 stderr envelope under D-003 with negative/1 and incomplete/2, at least one diagnostic explaining each non-ok result, and existing error codes and exits for failures. Clean success emits no diagnostic JSON.
+- Contract requirement: Make v5 policy and v7 results and export diagnostics the sole schemas. Retire v4/v6 schemas, compatibility branches, fixtures and tests. Migrate independent behavioral oracles and examples. Update public-contract.md, generator revision and inventory. Regenerate only current projections including Bootstrap, CLI and Policy Loading. Cover D-010 path and named priority, example diagnostics, ambiguous reasons and nullable pointers. Preserve ordinary export outcomes. Extend actual export stderr with negative/1 and incomplete/2, at least one diagnostic explaining each non-ok result, and existing error codes and exits for failures. Clean success emits no diagnostic JSON.
 
 ### I-004 — Usage
 - Action: update
 - Surface: `README.md`, `AGENTS.md`, CLI help and bundled Archway skill
 - Required by: D-003, D-010, D-011
 - Resulting authority: D-003, D-010, D-011
-- Contract requirement: Document defaults, opt-in paths, preparation, system prerequisites, offline operation, version selection, migration, rollback, mixed self-check, limitations and recovery. Refresh synchronized copies from their owner when commands or support change.
+- Contract requirement: Document defaults, opt-in paths, preparation, system prerequisites, offline operation, the breaking change, manual migration, rollback, mixed self-check, limitations and recovery. Refresh synchronized copies from their owner when commands or support change.
 
 ### I-005 — Release inputs
 - Action: create
@@ -315,20 +321,20 @@ outcome: R-001
 - Evidence constraints: Include generated inputs, tools and manifests. Review semantics and runtime dependencies independently of authorship claims.
 - Architecture seam: Format, assignment and policy admission.
 
-### A-003 — Version choice
+### A-003 — Single public generation
 - Verifies: R-016, D-003/compatibility, D-003/recognition, I-003
 - Claim: Every invocation has one unambiguous contract.
-- Failure: A malformed policy changes version midway or a legacy consumer sees new vocabulary.
-- Oracle: For each D-003 branch exercise success and failures before and after selection. Compare raw streams, envelope version, identity, sorted versions, diagnostics, compact and full payload, status and exit to the corresponding contract, including duplicate roots, unsupported adapters, init, setup and actual export errors on both sides of grammar admission with missing, malformed, v4 and v5 policies. Check schemas and regenerated inventory against these independent observations.
-- Proxy risk: A tolerant new decoder conceals old breakage.
-- Evidence constraints: Include frozen v4/v6 consumers and malformed fixtures independent of generated output.
+- Failure: An old policy is accepted, an error falls back to v6 or a consumer accepts legacy output.
+- Oracle: Exercise every D-003 command on success and failure at each applicable stage of grammar, root and policy admission. Compare raw streams, identity, sorted versions, diagnostics, compact and full payload, status and exit with the independent v7 expectations, including init, setup, skill and both exports. Require invalid_policy before inspection for v4, missing, malformed, duplicate or unsupported versions, unknown fields and adapters. Require rejection of v6 results and export diagnostics by contract readers. Check schemas and regenerated inventory against these observations.
+- Proxy risk: A tolerant decoder can hide a fallback envelope.
+- Evidence constraints: Use independently constructed invalid inputs and valid v5/v7 controls. Isolate old version values in rejection probes.
 - Architecture seam: CLI and Policy Loading.
 
 ### A-004 — Upgrade and rollback
 - Verifies: D-003/migration_retirement, D-011/migration_retirement, I-004
-- Claim: Consumers precede producers and previous deployments remain usable.
-- Failure: Upgrading forces runtime installation for Dart or overwrites the rollback state.
-- Oracle: Trace release order from ADR succession through dual readers, opt-in production and self-check. Follow each documented path on clean and upgraded installs and switch back to saved policy and prior release. Compare policy bytes, previous component availability and output with the original run. Old readers must reject v5.
+- Claim: The manual upgrade preserves Dart operation without Node and permits rollback without automatic policy writes.
+- Failure: A stale consumer, premature activation or policy mutation breaks upgrade or recovery.
+- Oracle: Trace D-003 order from reciprocal ADR succession through consumer readiness, cutover and later activation. Check source, schemas, fixtures, tests, installed files and generator outputs for surviving legacy support. Follow each documented clean install and upgrade path. Observe every policy write, require only manual edits during migration, validate the migrated policy and compare Dart findings and v7 consumer results to independent expectations. Restore saved bytes, consumers, release and applicable component and compare the rerun with the original.
 - Proxy risk: Documentation agreement alone misses broken install paths.
 - Evidence constraints: Exercise help, installed skill, README and maintainer recovery guidance with actual binaries.
 - Architecture seam: Installed commands and release selection.
@@ -411,7 +417,7 @@ outcome: R-001
 - Failure: A permission appears as a real use or the map hides an incomplete check.
 - Oracle: Compare planned paths and dependency queries with Plan including missing files and absent tools. Compute each hypothetical kind independently and compare the merged verdict, pointer, priority and example outcome across equal and differing denials, unknown kind, missing entry, opposite-kind pending rules and unsupported positive facts. Trace zero launches for permission commands. Compare each actual HTML and Mermaid rendering to the same observed inspection for all D-010 outcomes, checking every edge, witness, diagnostic, location, exit and output destination.
 - Proxy risk: Ordinary HTML preparation can pass with a stale bundle.
-- Evidence constraints: Require the I-006 Explorer job to demonstrate a fresh build from the candidate and executed rendering tests against its resulting bundle, including ordinary and actual HTML. Compare rendered nodes, edges and gaps to independently expected data. A skipped build or test supplies no evidence. Include hostile labels, protected outputs, unused grants, mixed projects, incomplete evidence and unchanged ordinary exports. Verify raw stderr against D-003 and I-003 for v4 and v5, including clean silence, violations, incomplete checks and output failures.
+- Evidence constraints: Require the I-006 Explorer job to demonstrate a fresh build from the candidate and executed rendering tests against its resulting bundle, including ordinary and actual HTML. Compare rendered nodes, edges and gaps to independently expected data. A skipped build or test supplies no evidence. Include hostile labels, protected outputs, unused grants, mixed projects, incomplete evidence and unchanged ordinary exports. Verify raw stderr against D-003 and I-003 for v5, including clean silence, violations, incomplete checks and output failures.
 - Architecture seam: CLI and Explorer.
 
 ### A-014 — Setup publication
@@ -489,8 +495,8 @@ outcome: R-001
 
 - Profile: `BEHAVIOR_CHANGE`
 - Obligations: `PUBLIC_API_CHANGE`, `SEQUENCED_MIGRATION_AND_RETIREMENT`, `NEGATIVE_PROOF_AND_FIXTURE_QUARANTINE`, `TEMPORAL_SURFACE_CLOSURE`, `ALL_OR_NOTHING_FAILURE_BOUNDARY`, `SOURCE_OF_TRUTH_SINGULARITY`, `WORK_BUDGET_CLOSURE`
-- ADR Impact: supersede ADR-0012
-- Sources: S-001, S-002, S-003, S-004, S-005, S-006, S-007, S-008, S-009, S-010, S-011, S-012, S-013, S-014, S-015, S-016, S-017, S-018, S-019, S-020, S-021, S-022, S-023, S-024, S-025, S-026, S-027, S-028, S-029, S-030, S-031
+- ADR Impact: supersede ADR-0013
+- Sources: S-001, S-002, S-003, S-004, S-005, S-006, S-007, S-008, S-009, S-010, S-011, S-012, S-013, S-014, S-015, S-016, S-017, S-018, S-019, S-020, S-021, S-022, S-023, S-024, S-025, S-026, S-027, S-028, S-029, S-030, S-031, S-032, S-033, S-034
 - Requirements: R-001, R-002, R-003, R-004, R-005, R-006, R-007, R-008, R-009, R-010, R-011, R-012, R-013, R-014, R-015, R-016, R-017
 - Commitments: D-001, D-002, D-003, D-004, D-005, D-006, D-007, D-008, D-009, D-010, D-011, D-012
 - Assurance: A-001, A-002, A-003, A-004, A-005, A-006, A-007, A-008, A-009, A-010, A-011, A-012, A-013, A-014, A-015, A-016, A-017, A-018, A-019
