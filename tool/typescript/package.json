@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs"
+  },
+  "dependencies": {
+    "@sourcegraph/scip-typescript": "0.6.2",
+    "@types/node": "26.6.12",
+    "esbuild": "0.25.12",
+    "typescript": "6.0.3"
+  }
+}

@@ -88,6 +88,12 @@ nodes:
     owns: [lib/src/runtime/]
     allows: []
     public: [lib/src/runtime/runtime_process.dart]
+  - id: typescript_adapter
+    parent: adapters
+    responsibility: Run verified TypeScript tools under guarded physical access
+    owns: [lib/src/adapters/typescript/]
+    allows: [observations, runtime]
+    public: []
   - id: scip
     parent: adapters
     responsibility: Decode bounded indexes and join detached sites to physical evidence
@@ -156,6 +162,11 @@ external_dependencies:
         package:crypto: {specifiers: {allow: [package:crypto/crypto.dart]}}
         package:path: {specifiers: {allow: [package:path/path.dart]}}
         package:unorm_dart: {specifiers: {allow: [package:unorm_dart/unorm_dart.dart]}}
+    typescript_adapter:
+      allow: [dart:convert, dart:io, package:crypto, package:path]
+      entrypoints:
+        package:crypto: {specifiers: {allow: [package:crypto/crypto.dart]}}
+        package:path: {specifiers: {allow: [package:path/path.dart]}}
     scip:
       allow: [dart:core, dart:convert, dart:typed_data, package:protobuf]
       entrypoints:
@@ -236,6 +247,8 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:convert}]
     except_from:
+      - {path: lib/src/observations/guarded_inputs.dart}
+      - {path: lib/src/adapters/typescript/guarded_process.dart}
       - {path: lib/src/adapters/scip/coordinates.dart}
       - {path: lib/src/adapters/scip/index_reader.dart}
       - {path: lib/src/bootstrap/skill_file.dart}
@@ -260,6 +273,9 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:io}]
     except_from:
+      - {path: lib/src/io/guarded_path.dart}
+      - {path: lib/src/observations/guarded_inputs.dart}
+      - {path: lib/src/adapters/typescript/guarded_process.dart}
       - {path: lib/src/bootstrap/skill_file.dart}
       - {path: lib/src/cli/skill.dart}
       - {path: bin/archway.dart}
@@ -313,6 +329,8 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:crypto}]
     except_from:
+      - {path: lib/src/observations/guarded_inputs.dart}
+      - {path: lib/src/adapters/typescript/guarded_process.dart}
       - {path: lib/src/bootstrap/skill_file.dart}
       - {path: lib/src/adapters/dart/dart_adapter.dart}
       - {path: lib/src/adapters/dart/resources.dart}
@@ -327,6 +345,9 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: package:path}]
     except_from:
+      - {path: lib/src/io/guarded_path.dart}
+      - {path: lib/src/observations/guarded_inputs.dart}
+      - {path: lib/src/adapters/typescript/guarded_process.dart}
       - {path: lib/src/bootstrap/bootstrap.dart}
       - {path: lib/src/cli/export_file.dart}
       - {path: lib/src/inspection/corpus.dart}

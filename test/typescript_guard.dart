@@ -1,0 +1,216 @@
+import 'dart:io';
+
+import 'package:archway/src/adapters/typescript/guarded_process.dart';
+import 'package:archway/src/observations/guarded_inputs.dart';
+import 'package:archway/src/runtime/runtime_process.dart';
+import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+
+// Run explicitly against a built component and a system Node executable.
+// The hostile entry lives only in the disposable copy.
+// Keep the isolated build, reachable denied operations and real control together.
+// Moving setup to shared support would expose the hostile entry to other suites.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
+Future<void> main() async {
+  final node = Platform.environment['ARCHWAY_TEST_NODE']!;
+  if (Platform.environment['ARCHWAY_TEST_COMPONENT'] case final String path) {
+    final tool = GuardedProcess(
+      RuntimeProcesses(null, null),
+      node,
+      path,
+      _digests(path),
+    );
+    final result = await tool.run(
+      TypeScriptPhase.admission,
+      GuardedInputs(Platform.environment['NODE_PATH']!),
+    );
+    stdout.write(result);
+    return;
+  }
+  late String root, component, base;
+  late GuardedProcess tool;
+  late GuardedInputs inputs;
+  late Map<String, String> digests;
+  late File source, missing;
+  late Link alias;
+
+  setUp(() {
+    final temp = Directory.systemTemp.createTempSync();
+    addTearDown(() => temp.deleteSync(recursive: true));
+    base = temp.resolveSymbolicLinksSync();
+    root = Directory(p.join(base, 'repo')).createSyncAndResolve();
+    component = Directory(p.join(base, 'store', 'component'))
+        .createSyncAndResolve();
+    source = File(p.join(root, 'a.ts'))
+      ..writeAsStringSync('export const a = 1');
+    missing = File(p.join(root, 'b.ts'));
+    alias = Link(p.join(root, 'alias'))..createSync('a.ts');
+    File(p.join(root, 'tsconfig.json')).writeAsStringSync(
+      '{"files":["a.ts"],"compilerOptions":{"module":"NodeNext"}}',
+    );
+    File(p.join(root, 'package.json'))
+        .writeAsStringSync('{"name":"p","version":"1.0.0"}');
+    for (final f in Directory(
+      'tool/typescript/build',
+    ).listSync().whereType<File>()) {
+      f.copySync(p.join(component, p.basename(f.path)));
+    }
+    digests = {};
+    inputs = GuardedInputs(root);
+    tool = GuardedProcess(
+      RuntimeProcesses(null, null),
+      node,
+      component,
+      digests,
+    );
+  });
+  void seal() {
+    digests.addAll(_digests(component));
+  }
+
+  void prepare(String script) {
+    File(p.join(component, 'admission.cjs')).writeAsStringSync('''
+const fs=require("fs")
+exports.run=({root,data})=>{
+ const a=root+"/a.ts", b=root+"/b.ts"
+ $script
+}
+''');
+    seal();
+  }
+
+  Future<Object?> run([Object? data]) =>
+      tool.run(TypeScriptPhase.admission, inputs, data: data);
+  test('stock index writes once and replays actual reads', () async {
+    source.writeAsStringSync('export const a = Promise.resolve(1)');
+    seal();
+    final output = File(p.join(base, 'index.scip'));
+    await tool.run(TypeScriptPhase.indexing, inputs, output: output.path);
+    expect(output.lengthSync(), greaterThan(0));
+    expect(inputs.accepted, isTrue);
+    expect(inputs.recheck(), isEmpty);
+    source.writeAsStringSync('export const a = 2');
+    expect(inputs.recheck(), contains(source.path));
+  });
+  test('refuses an existing index before writing', () async {
+    seal();
+    final output = File(p.join(base, 'index.scip'))..writeAsStringSync('keep');
+    await tool.run(TypeScriptPhase.indexing, inputs, output: output.path);
+    expect(output.readAsBytesSync(), 'keep'.codeUnits);
+    expect(inputs.accepted, isFalse);
+  });
+  test('startup closes inherited lookup and preload variables', () async {
+    final preload = File(p.join(root, 'preload.cjs'))
+      ..writeAsStringSync('globalThis.poisoned=true');
+    final poison = {
+      'NODE_PATH': root,
+      'NODE_OPTIONS': '--require="${preload.path}"',
+    };
+    final positive = await Process.run(node, [
+      '-p',
+      'globalThis.poisoned',
+    ], environment: poison);
+    expect(positive.stdout, 'true\n');
+    prepare(
+      'return globalThis.poisoned || Object.keys(process.env).length > 0',
+    );
+    final guarded = await Process.run(
+      p.join(
+        p.dirname(Platform.resolvedExecutable),
+        Platform.isWindows ? 'dart.exe' : 'dart',
+      ),
+      ['--suppress-analytics', 'run', 'test/typescript_guard.dart'],
+      environment: {...poison, 'ARCHWAY_TEST_COMPONENT': component},
+    );
+    expect(guarded.exitCode, 0, reason: guarded.stderr.toString());
+    expect(guarded.stdout, 'false');
+  });
+  test('a directory suffix on a link cannot invent a file', () async {
+    alias.updateSync('a.ts/');
+    expect(File(alias.path).existsSync(), isFalse);
+    prepare('try { fs.readFileSync(root+"/alias") } catch {}');
+    await run();
+    expect(inputs.accepted, isFalse);
+  });
+  test('changed verified code cannot start', () async {
+    prepare('return 1');
+    File(p.join(component, 'admission.cjs'))
+        .writeAsStringSync('exports.run=()=>2');
+    await expectLater(run(), throwsFormatException);
+  });
+  for (final operation in [
+    'fs.openSync(a,"r")',
+    'fs.createReadStream(a)',
+    'fs.readFile(a,()=>{})',
+    'fs.watch(a).close()',
+    'fs.statSync(a,{other:true})',
+    'fs.realpathSync.native(root+"/alias")',
+    'fs.readFileSync(root+"/alias")',
+    'require(root+"/plugin.cjs")',
+    'require("child_process").execFileSync(process.execPath,["--version"])',
+    'require("worker_threads")',
+    'require("net")',
+    'require("fs/promises")',
+  ]) {
+    test('caught denial sticks for $operation', () async {
+      alias.updateSync('../secret');
+      File(p.join(base, 'secret')).writeAsStringSync('outside');
+      File(p.join(root, 'plugin.cjs')).writeAsStringSync('module.exports=1');
+      prepare('try { $operation } catch {} return 1');
+      await run();
+      expect(inputs.accepted, isFalse);
+    });
+  }
+  test(
+    'replays misses, directory kinds and identical-byte retargets together',
+    () async {
+      final dir = Directory(p.join(root, 'dir'))..createSync();
+      final item = File(p.join(dir.path, 'child'))..createSync();
+      source.copySync(p.join(root, 'copy'));
+      prepare('''
+fs.statSync(b,{throwIfNoEntry:false})
+fs.readdirSync(root+"/dir",{withFileTypes:true})
+fs.readFileSync(root+"/alias")
+fs.realpathSync.native(root+"/alias")
+fs.readlinkSync(root+"/alias")
+''');
+      await run();
+      expect(inputs.accepted, isTrue);
+      expect(inputs.recheck(), isEmpty);
+      missing.createSync();
+      item.deleteSync();
+      Directory(item.path).createSync();
+      alias.updateSync('copy');
+      final affected = unorderedEquals([missing.path, dir.path, alias.path]);
+      expect(inputs.recheck(), affected);
+      missing.deleteSync();
+      Directory(item.path).deleteSync();
+      item.createSync();
+      alias.updateSync('a.ts');
+      expect(inputs.recheck(), affected);
+    },
+  );
+  test('a restored negative lookup stays conflicted across phases', () async {
+    prepare('return fs.existsSync(b)');
+    expect(await run(), isFalse);
+    missing.createSync();
+    await run();
+    missing.deleteSync();
+    await run();
+    expect(inputs.accepted, isFalse);
+    expect(inputs.recheck(), contains(missing.path));
+  });
+}
+
+extension on Directory {
+  String createSyncAndResolve() {
+    createSync(recursive: true);
+    return resolveSymbolicLinksSync();
+  }
+}
+
+Map<String, String> _digests(String component) => {
+  for (final file in Directory(component).listSync().whereType<File>())
+    p.basename(file.path): sha256.convert(file.readAsBytesSync()).toString(),
+};

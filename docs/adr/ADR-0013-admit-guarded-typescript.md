@@ -11,6 +11,8 @@
   - lib/src/core/assessment
   - lib/src/adapters/dart
   - lib/src/adapters/scip
+  - lib/src/adapters/typescript
+  - tool/typescript
   - lib/src/execution
   - lib/src/inspection
   - lib/src/runtime
