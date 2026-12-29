@@ -9,7 +9,9 @@ import 'package:archway/src/adapters/scip/scip.g.dart';
 import 'package:archway/src/adapters/typescript/admission.dart';
 import 'package:archway/src/adapters/typescript/guarded_process.dart';
 import 'package:archway/src/adapters/typescript/profile.dart';
+import 'package:archway/src/core/assessment/assessment.dart';
 import 'package:archway/src/core/assessment/project_evidence.dart';
+import 'package:archway/src/core/plan/plan.dart';
 import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:archway/src/core/plan/project_format.dart';
 import 'package:archway/src/observations/guarded_inputs.dart';
@@ -18,6 +20,8 @@ import 'package:archway/src/runtime/runtime_process.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+
+part 'typescript_packages.dart';
 
 late String _root;
 late GuardedProcess _tool;
@@ -40,9 +44,9 @@ Future<Map<SourceCell, CellEvidence>> _profile(
 }) async {
   _prepare(files, shared);
   final inputs = GuardedInputs(_root);
-  final contexts = await _admit(files.keys.toSet(), inputs);
-  final index = _index(files, contexts, occurrences, missing);
-  final result = await profileTypeScript(contexts, index, _tool, inputs);
+  final admission = await _admit(files.keys.toSet(), inputs);
+  final index = _index(files, admission.contexts, occurrences, missing);
+  final result = await profileTypeScript(admission, index, _tool, inputs);
   expect(inputs.accepted, isTrue);
   expect(inputs.recheck(), isEmpty);
   return result;
@@ -67,10 +71,7 @@ void _prepare(Map<String, String> files, bool shared) {
   }
 }
 
-Future<List<TypeScriptContext>> _admit(
-  Set<String> files,
-  GuardedInputs inputs,
-) {
+Future<TypeScriptAdmission> _admit(Set<String> files, GuardedInputs inputs) {
   final request = ProjectRequest(
     RepositorySelection(_root),
     PlanProject('app', _format, ['./'], 0, configFile: 'app.json'),
@@ -155,6 +156,7 @@ void main() {
   _uncertainWrites();
   _malformed();
   _kinds();
+  _packages();
 }
 
 const _spec = '../lib/value.js';

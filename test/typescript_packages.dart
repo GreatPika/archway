@@ -1,0 +1,402 @@
+part of 'typescript_profile.dart';
+
+const _app = 'app/use.mts';
+const _peer = '1.0.0(peer@2.0.0)';
+const _manifest = {
+  'name': 'app',
+  'dependencies': {
+    'foo': '^1',
+    'alias': 'npm:@scope/pkg@1',
+    'other': 'npm:@scope/pkg@1',
+    'local': '*',
+  },
+  'optionalDependencies': {'foo': '1.0.0'},
+  'devDependencies': {'foo': '^1', '@types/foo': '1'},
+  'peerDependencies': {'peer': '2'},
+};
+const _policy = '''
+version: 5
+projects: [{id: app, adapter: typescript, tsconfig: app.json, package_roots: [app/, workspace/]}]
+scope: [app/]
+exclude: []
+subsystems: []
+nodes:
+  - {id: App, responsibility: App, owns: [app/], allows: [], public: []}
+external_dependencies:
+  packages:
+    - project: app
+      root: app/
+      owner: App
+      dependencies:
+        constraints: {local: {source: path, roots: [{project: app, root: workspace/}], entrypoint: api.ts}}
+      dev_dependencies: {deny: [foo, "@types/foo"]}
+      optional_dependencies: {allow: [foo]}
+      peer_dependencies: {required: [peer]}
+    - {project: app, root: workspace/, owner: App}
+forbidden_dependencies:
+  foo_entry: {from: [{module: App}], to: [{dependency: "npm:foo", target_file: private.js}]}
+  alias_entry: {from: [{module: App}], to: [{dependency: "npm:@scope/pkg", target_file: private.js}]}
+  runtime: {from: [{module: App}], to: [{dependency: "npm:foo"}]}
+  provider: {from: [{module: App}], to: [{dependency: "npm:@types/foo"}]}
+''';
+
+void _link(String name, String target) {
+  final link = Link(p.join(_root, name));
+  link.parent.createSync(recursive: true);
+  link.createSync(p.join(_root, target));
+}
+
+void _install(bool pnpm, String change) {
+  _put('app/package.json', jsonEncode(_manifest));
+  _put(
+    'workspace/package.json',
+    '{"name":"local","version":"1.0.0","types":"api.ts"}',
+  );
+  _put('workspace/api.ts', 'export {};');
+  _link('app/node_modules/local', 'workspace');
+  _put('app/node_modules/@types/foo/index.d.ts', 'export const value: string;');
+  _put(
+    'app/node_modules/@types/foo/package.json',
+    '{"name":"@types/foo","version":"1.0.0","types":"index.d.ts"}',
+  );
+  final store = change == 'alternate' ? 'vendor/store' : 'node_modules/.pnpm';
+  final foo = pnpm
+      ? '$store/foo@1.0.0_peer@2.0.0/node_modules/foo'
+      : 'node_modules/foo';
+  if (pnpm) _link('app/node_modules/foo', foo);
+  _put(
+    '$foo/package.json',
+    jsonEncode({
+      'name': change == 'manifest' ? 'wrong' : 'foo',
+      'version': '1.0.0',
+      'main': 'runtime.js',
+    }),
+  );
+  if (change != 'entry' && change != 'nested')
+    _put('$foo/runtime.js', 'exports.value="ok";');
+  _put(
+    'node_modules/alias/package.json',
+    '{"name":"@scope/pkg","version":"1.0.0","exports":{"import":"./es.mjs","require":"./c.cjs"}}',
+  );
+  _put('node_modules/alias/es.mjs', '');
+  _put('node_modules/alias/c.cjs', '');
+  _put(
+    'node_modules/other/package.json',
+    '{"name":"@scope/pkg","version":"1.0.0","main":"es.mjs"}',
+  );
+  _put('node_modules/other/es.mjs', '');
+  if (change != 'lock') _installLock(pnpm, change);
+}
+
+void _installLock(bool pnpm, String change) {
+  if (pnpm) {
+    _put('pnpm-lock.yaml', '''
+lockfileVersion: '9.0'
+importers:
+  app:
+    optionalDependencies:
+      foo: {specifier: 1.0.0, version: '1.0.0(peer@${change == 'peer' ? '3' : '2'}.0.0)'}
+    dependencies:
+      local: {specifier: '*', version: 'link:../workspace'}
+packages:
+  foo@1.0.0: {}
+snapshots:
+  foo@$_peer: {}
+  foo@1.0.0(peer@3.0.0): {}
+''');
+  } else {
+    _put(
+      'package-lock.json',
+      jsonEncode({
+        'lockfileVersion': 3,
+        'packages': {
+          'app': _manifest,
+          'app/node_modules/local': {
+            'link': true,
+            'resolved': change == 'link' ? 'other' : 'workspace',
+          },
+          'workspace': {'name': 'local', 'version': '1.0.0'},
+          if (change == 'stale') 'app/node_modules/foo': {'version': '2.0.0'},
+          'node_modules/foo': {'version': '1.0.0'},
+          'node_modules/other': {'name': '@scope/pkg', 'version': '1.0.0'},
+          'node_modules/alias': {'name': '@scope/pkg', 'version': '1.0.0'},
+        },
+      }),
+    );
+  }
+}
+
+Future<({TypeScriptAdmission admission, CellEvidence cell})> _inspectPackages(
+  String source, {
+  bool pnpm = false,
+  String change = '',
+}) async {
+  _install(pnpm, change);
+  final selection = RepositorySelection(_root);
+  final plan = await _packagePlan(selection, source, change);
+  final inputs = GuardedInputs(_root);
+  final request = _requestPackages(plan, selection);
+  final admission = await admitTypeScript(request, _tool, inputs);
+  final index = _index({_app: source}, admission.contexts, [], false);
+  final cell = (await profileTypeScript(
+    admission,
+    index,
+    _tool,
+    inputs,
+  )).values.single;
+  expect(inputs.recheck(), isEmpty);
+  _judgments(plan, request, admission, (
+    cell: cell,
+    entryMissing: change == 'entry' || change == 'nested',
+  ));
+  return (admission: admission, cell: cell);
+}
+
+ProjectRequest _requestPackages(Plan plan, RepositorySelection selection) =>
+    ProjectRequest(
+      selection,
+      plan.projectsById['app']!,
+      CanonicalCorpus.fromAdmitted({_app}).sourceViews([_format])[_format]!,
+      adapterLabel: 'TypeScript',
+      repeatedEvidenceCode: 'repeat',
+      contextDescriptorRecovery: 'descriptor',
+      contextMembershipRecovery: 'membership',
+      selectedDependencies: plan.selectedDependencies('app'),
+      mainPresenceRoots: {'app/'},
+      mainNameRoots: {'workspace/', 'missing/'},
+      entryFileKeys: plan.entryFileKeys,
+    );
+
+void _judgments(
+  Plan plan,
+  ProjectRequest request,
+  TypeScriptAdmission admission,
+  ({CellEvidence cell, bool entryMissing}) use,
+) {
+  final cell = use.cell;
+  final project = ProjectEvidence(
+    request,
+    [admission.contexts.single.admission],
+    [],
+    [],
+    discoveryComplete: true,
+    declarations: admission.declarations,
+  );
+  final recorder = CellRecorder(project, project.cells.single)..begin();
+  for (final fact in cell.facts) {
+    recorder.record(fact, fact.span.startColumn);
+  }
+  if (cell.gaps.isNotEmpty) recorder.incomplete();
+  final rows = {'app': project};
+  final assessment = assignEvidence(plan, [_app], rows)
+    ..projectEvidence(plan, rows, {});
+  _declarationBans(assessment);
+  _useBans(assessment, cell, use.entryMissing);
+}
+
+void _useBans(
+  InspectionAssessment assessment,
+  CellEvidence cell,
+  bool missingEntry,
+) {
+  final uses = assessment.violations.where((v) => v['path'] == _app);
+  final foo = cell.facts.where((f) => f.specifier == 'foo');
+  expect(uses.map((v) => (v['code'], v['rule_pointer'])), [
+    if (foo.isNotEmpty || missingEntry)
+      ('DEPENDENCY_FORBIDDEN', '/forbidden_dependencies/runtime'),
+    if (cell.facts.any((f) => f.specifier == 'local'))
+      ('LOCAL_TARGET_OUTSIDE_SCOPE', null),
+  ]);
+  final missing = assessment.unknowns.where(
+    (v) => v['code'] == 'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED',
+  );
+  expect(missing.map((v) => v['path']), [if (missingEntry) _app]);
+}
+
+void _packages() {
+  group('package evidence', () {
+    _unusedDeclarations();
+    _providers();
+    _aliases();
+    _instances();
+    test(
+      'shadowed and unverified builtins leave adjacent imports intact',
+      () async {
+        _put('app/node_modules/fs/index.js', '');
+        final result = await _inspectPackages(
+          'import "fs"; import "node:unknown"; import "node:fs/promises"; import "node:path";',
+        );
+        expect(result.cell.gaps, hasLength(2));
+        expect(
+          result.cell.facts.map(
+            (f) => (f.specifier, (f.target as DirectNamedTarget).dependencyKey),
+          ),
+          [('node:fs/promises', 'node:fs'), ('node:path', 'node:path')],
+        );
+      },
+    );
+  });
+}
+
+void _unusedDeclarations() {
+  test('unused independent sections and physical workspace entry', () async {
+    final result = await _inspectPackages('');
+    final roots = result.admission.declarations;
+    expect(roots.keys, unorderedEquals(['app/', 'workspace/', 'missing/']));
+    final app = roots['app/']!;
+    expect(app.mainNamePresence('peer'), (present: true, complete: true));
+    expect(roots['missing/']!.mainManifest, isNull);
+    expect(
+      app
+          .occurrencesOf('foo')
+          .cast<TypeScriptDeclaration>()
+          .map((o) => (o.pointer, o.range)),
+      unorderedEquals([
+        ('/dependencies/foo', '^1'),
+        ('/devDependencies/foo', '^1'),
+        ('/optionalDependencies/foo', '1.0.0'),
+      ]),
+    );
+    _workspaceProof(app);
+  });
+}
+
+void _providers() {
+  for (final pnpm in [false, true]) {
+    for (final change in [
+      '',
+      'entry',
+      'manifest',
+      'lock',
+      if (pnpm) 'peer',
+      if (pnpm) 'alternate' else 'stale',
+    ]) {
+      test('${pnpm ? 'pnpm' : 'npm'} provider $change', () async {
+        final result = await _inspectPackages(
+          'import {value} from "foo"; console.log(value);',
+          pnpm: pnpm,
+          change: change,
+        );
+        expect(
+          result.admission.declarations['app/']!
+              .occurrencesOf('@types/foo')
+              .cast<TypeScriptDeclaration>()
+              .single
+              .pointer,
+          '/devDependencies/@types~1foo',
+        );
+
+        _provider(result.cell, change);
+      });
+    }
+  }
+}
+
+void _provider(CellEvidence cell, String change) {
+  if (change == '' || change == 'entry' || change == 'alternate') {
+    expect(cell.facts, hasLength(1));
+    final target = cell.facts.single.target as DirectNamedTarget;
+    expect(
+      (target.dependencyKey, target.entryFile),
+      ('npm:foo', change == 'entry' ? null : 'runtime.js'),
+    );
+  } else {
+    expect(cell.facts, isEmpty);
+    expect(cell.gaps.single.startLine, 1);
+  }
+}
+
+void _aliases() {
+  for (final change in ['', 'link']) {
+    test('alias modes, builtin and workspace $change', () async {
+      final result = await _inspectPackages(
+        'import "alias"; require("alias"); import "node:fs"; import "local";',
+        change: change,
+      );
+      expect(
+        result.cell.facts.map(
+          (f) => switch (f.target) {
+            DirectNamedTarget t => (t.dependencyKey, t.entryFile),
+            DirectLocalTarget t => ('local', t.path),
+            _ => null,
+          },
+        ),
+        [
+          ('npm:@scope/pkg', 'es.mjs'),
+          ('npm:@scope/pkg', 'c.cjs'),
+          ('node:fs', null),
+          if (change == '') ('local', 'workspace/api.ts'),
+        ],
+      );
+      expect(result.cell.gaps, hasLength(change == '' ? 0 : 1));
+    });
+  }
+}
+
+Future<Plan> _packagePlan(
+  RepositorySelection selection,
+  String source,
+  String change,
+) async {
+  _put(_app, source);
+  _put(
+    'app.json',
+    '{"compilerOptions":{"module":"NodeNext"},"files":["$_app"]}',
+  );
+  _put(
+    'architecture.yaml',
+    change == 'nested'
+        ? _policy.replaceFirst('[app/, workspace/]', '[./]')
+        : _policy,
+  );
+
+  final loaded = await loadPlan(selection, formats: ProjectFormats([_format]));
+  return loaded.plan ?? fail(loaded.diagnostics.map((d) => d.message).join());
+}
+
+void _workspaceProof(PackageDeclarationRoot app) {
+  final detail =
+      app.occurrencesOf('local').single.detail ??
+      fail('Missing workspace proof');
+  expect(
+    (detail.status, detail.entry, detail.manifest?.path),
+    ('valid', 'workspace/api.ts', 'workspace/package.json'),
+  );
+  expect(detail.targets, [('app', 'workspace/')]);
+}
+
+void _declarationBans(InspectionAssessment assessment) {
+  final findings = assessment.violations.where(
+    (v) => v['code'] == 'PACKAGE_DEPENDENCY_NOT_ALLOWED',
+  );
+  expect(
+    findings.map((v) => (v['path'], v['rule_pointer'])),
+    unorderedEquals([
+      for (final i in [0, 1])
+        (
+          'app/package.json',
+          '/external_dependencies/packages/0/dev_dependencies/deny/$i',
+        ),
+    ]),
+  );
+}
+
+void _instances() {
+  test('nested bindings preserve physical workspace judgments', () async {
+    final result = await _inspectPackages(
+      'import "foo"; import "local";',
+      change: 'nested',
+    );
+    _workspaceProof(result.admission.declarations['app/']!);
+    expect(result.cell.facts.map((f) => f.specifier), ['foo', 'local']);
+  });
+  test('same-key aliases preserve their distinct installations', () async {
+    final result = await _inspectPackages('import "alias"; import "other";');
+    final targets = result.cell.facts.map((f) => f.target as DirectNamedTarget);
+    expect(targets.map((t) => t.dependencyKey), [
+      'npm:@scope/pkg',
+      'npm:@scope/pkg',
+    ]);
+    expect(targets.map((t) => t.identity).toSet(), hasLength(2));
+  });
+}

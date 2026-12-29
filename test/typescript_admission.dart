@@ -25,7 +25,7 @@ void _put(String name, String text) {
     ..writeAsStringSync(text);
 }
 
-Future<List<TypeScriptContext>> _admit() {
+Future<List<TypeScriptContext>> _admit() async {
   final request = ProjectRequest(
     RepositorySelection(_root),
     PlanProject('app', _format, ['./'], 0, configFile: 'app.json'),
@@ -35,7 +35,7 @@ Future<List<TypeScriptContext>> _admit() {
     contextDescriptorRecovery: 'descriptor',
     contextMembershipRecovery: 'membership',
   );
-  return admitTypeScript(request, _tool, GuardedInputs(_root));
+  return (await admitTypeScript(request, _tool, GuardedInputs(_root))).contexts;
 }
 
 void _prepareTool() {

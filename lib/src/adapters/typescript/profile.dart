@@ -7,11 +7,12 @@ import 'admission.dart';
 import 'guarded_process.dart';
 
 Future<Map<SourceCell, CellEvidence>> profileTypeScript(
-  List<TypeScriptContext> contexts,
+  TypeScriptAdmission admission,
   ScipIndex index,
   GuardedProcess tool,
   GuardedInputs inputs,
 ) async {
+  final contexts = admission.contexts;
   final cells = {
     for (final c in contexts)
       for (final cell in c.admission.cells) (cell.file, cell.contextId): cell,
@@ -20,7 +21,11 @@ Future<Map<SourceCell, CellEvidence>> profileTypeScript(
   final rows = await tool.run(
     TypeScriptPhase.profile,
     inputs,
-    data: _request(contexts, index, files),
+    data: {
+      ..._request(contexts, index, files),
+      'packages': admission.packages,
+      'entryFileKeys': admission.entryFileKeys.toList(),
+    },
   );
   if (rows is! List<Object?> ||
       rows.length != cells.length ||
@@ -136,7 +141,7 @@ Site _site(Object? row, Map<String, String> targets) {
         final String kind,
         final bool typeOnly,
         final bool bypass,
-        final String? path,
+        final target,
       ]
       when const {
             'require',
@@ -146,22 +151,14 @@ Site _site(Object? row, Map<String, String> targets) {
             'import_type',
           }.contains(kind) &&
           specifier.isNotEmpty &&
-          (!bypass || path == null)) {
-    final uri = path == null ? null : Uri.file(path).toString();
-    final target = targets[uri];
+          (!bypass || target == null)) {
     return (
       range: (start: start, end: end),
       specifier: specifier,
       relation: DependencyRelation(kind, participatesInGraph: true),
       typeOnly: typeOnly,
       allowCandidate: bypass,
-      resolved: uri == null || target == null
-          ? null
-          : DirectLocalTarget(
-              canonicalFileUri: uri,
-              path: target,
-              viaPath: null,
-            ),
+      resolved: _target(target, targets),
     );
   }
   throw const FormatException('Profile site');
@@ -175,3 +172,45 @@ Site _gap(int start, int end) => (
   allowCandidate: false,
   resolved: null,
 );
+
+DirectTarget? _target(Object? value, Map<String, String> targets) {
+  if (value == null) return null;
+  if (value case [final String physical, final String relative]) {
+    final uri = Uri.file(physical).toString();
+    return DirectLocalTarget(
+      canonicalFileUri: uri,
+      path: targets[uri] ?? projectEntryFile(relative).file,
+      viaPath: null,
+    );
+  }
+  return _named(value);
+}
+
+DirectNamedTarget _named(Object value) {
+  if (value case ['node', final String name, null]
+      when typeScriptProjectFormat.admitsUseSelector('node:$name')) {
+    return DirectNamedTarget(
+      DirectNamedTargetKind.builtin,
+      'node:$name',
+      'node:$name',
+    );
+  }
+  if (value
+      case [
+        'npm',
+        final String name,
+        final String? entry,
+        final String directory,
+      ]
+      when typeScriptProjectFormat.nativeNames.admits(name)) {
+    final projection = projectEntryFile(entry);
+    return DirectNamedTarget(
+      DirectNamedTargetKind.external,
+      Uri.directory(directory).toString(),
+      typeScriptProjectFormat.packageKey(name),
+      entryFile: projection.file,
+      entryFileFailure: projection.failure,
+    );
+  }
+  throw const FormatException('Profile target');
+}

@@ -3,11 +3,16 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import ts from 'typescript'
 import { Language, Parser } from 'web-tree-sitter'
+import { Packages, type PackageInputs } from './packages'
 import { inventory } from './syntax'
 
 type Context = { id: string; options: string; gap: string | null; sources: [string, string, string][] }
 type Document = { file: string; candidates: [number, number, number][]; callees: [number, number, string][] }
-type Request = { data: { contexts: Context[]; documents: Document[] }; resultLimit: number }
+type Request = {
+  root: string
+  data: { packages: PackageInputs; entryFileKeys: string[]; contexts: Context[]; documents: Document[] }
+  resultLimit: number
+}
 type Site = ReturnType<typeof inventory>[number]
 type Cell = {
   id: string
@@ -51,6 +56,7 @@ function locations(text: string, sites: Site[]) {
 function resolve(cell: Cell, kind: string, spec: string, mode: ts.ResolutionMode) {
   const { route, options } = cell
   let file: string | undefined
+  let external = false
   if (kind === 'path') {
     file = path.resolve(path.dirname(route), spec)
     if (!ts.sys.fileExists(file)) return null
@@ -58,10 +64,11 @@ function resolve(cell: Cell, kind: string, spec: string, mode: ts.ResolutionMode
     file = ts.resolveTypeReferenceDirective(spec, route, options, ts.sys, undefined, undefined, mode)
       .resolvedTypeReferenceDirective?.resolvedFileName
   } else {
-    file = ts.resolveModuleName(spec, route, options, ts.sys, undefined, undefined, mode).resolvedModule
-      ?.resolvedFileName
+    const result = ts.resolveModuleName(spec, route, options, ts.sys, undefined, undefined, mode).resolvedModule
+    file = result?.resolvedFileName
+    external = result?.isExternalLibraryImport === true
   }
-  return file ? fs.realpathSync(path.normalize(file)) : null
+  return file ? { file: fs.realpathSync(path.normalize(file)), external } : null
 }
 
 function project(
@@ -71,12 +78,15 @@ function project(
   shared: boolean,
   candidates: Map<string, string>,
   conflicts: Set<string>,
+  packages: Packages,
+  entries: Set<string>,
   offsets: Map<number, number>
 ) {
   const { options, route } = cell
   let modeKnown = false
   // Lifetime is one effective configuration and importer, including negative answers.
-  const cache = new Map<string, string | null>()
+  const cache = new Map<string, ReturnType<typeof resolve>>()
+  const targets = new Map<string, ReturnType<Packages['resolve']>>()
   return sites.map((site) => {
     const start = offsets.get(site.start)!,
       end = offsets.get(site.end)!
@@ -123,12 +133,21 @@ function project(
           : ts.getModeForUsageLocation(source, literal!, options)
     const key = lookup + ':' + mode + ':' + spec
     if (!cache.has(key)) cache.set(key, resolve(cell, lookup, spec, mode))
-    return [...operand, false, cache.get(key)]
+    const facet = typeOnly + ':' + key
+    if (!targets.has(facet)) {
+      targets.set(
+        facet,
+        packages.resolve(route, spec, cache.get(key)!, typeOnly, options, mode === ts.ModuleKind.CommonJS, entries)
+      )
+    }
+    return [...operand, false, targets.get(facet)]
   })
 }
 
-export async function run({ data, resultLimit }: Request) {
+export async function run({ root, data, resultLimit }: Request) {
   const files = group(data.contexts)
+  const packages = new Packages(root, data.packages)
+  const entries = new Set(data.entryFileKeys)
   const languages = new Map<string, Language>()
   const rows: unknown[] = []
   let remaining = resultLimit - 1
@@ -166,7 +185,7 @@ export async function run({ data, resultLimit }: Request) {
           doc.file,
           cell.id,
           hash,
-          project(source, sites, cell, cells.length > 1, candidates, conflicts, offsets)
+          project(source, sites, cell, cells.length > 1, candidates, conflicts, packages, entries, offsets)
         ]
         remaining -= Buffer.byteLength(JSON.stringify(row)) + 1
         if (remaining < 0) throw new Error('Profile overflow')

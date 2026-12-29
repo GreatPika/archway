@@ -200,7 +200,7 @@ function descriptor(op:string, args:any[]) {
 
 // Bundling leaves only the pinned graph's static built-in imports. Its
 // workspace commands import child_process, but none of its operations run.
-const builtin = new Set(['url','child_process','fs','os','path','perf_hooks','crypto','events','process','util','module'])
+const builtin = new Set(['buffer','url','child_process','fs','os','path','perf_hooks','crypto','events','process','util','module'])
 registerHooks({resolve(specifier,context,next) {
   if (specifier !== entry && !builtin.has(specifier.replace(/^node:/,''))) deny()
   return next(specifier,context)

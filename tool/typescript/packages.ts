@@ -1,0 +1,338 @@
+import fs from 'node:fs'
+import { isBuiltin } from 'node:module'
+import path from 'node:path'
+import { parse } from 'yaml'
+import ts from 'typescript'
+
+type Fields = Record<string, any>
+type Instance = { directory: string; manifest: Fields; workspace: boolean }
+type Lock = { npm?: string; pnpm?: string }
+type Demand = { root: string; constraints: Record<string, Record<string, { roots: string[]; entry: string }>> }
+export type PackageInputs = { roots: string[]; lock?: Lock }
+const sections = ['optionalDependencies', 'dependencies', 'devDependencies', 'peerDependencies']
+const packageHead = /^(?:@[\w-][\w.-]*\/)?[\w-][\w.-]*(?=\/|$)/
+const stat = (file: string) => fs.statSync(file, { throwIfNoEntry: false })
+const relative = (root: string, file: string) => path.relative(root, file).split(path.sep).join('/')
+const inside = (root: string, file: string) => file.startsWith(root + path.sep)
+const mapping = (value: unknown): value is Fields => !!value && typeof value === 'object' && !Array.isArray(value)
+const get = (obj: unknown, key: string) => (mapping(obj) && Object.hasOwn(obj, key) ? obj[key] : undefined)
+
+function read(file: string) {
+  if (stat(file)?.isFile()) return new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(file))
+}
+
+function dependency(manifest: Fields, name: string) {
+  for (const section of sections) {
+    const value = get(manifest[section], name)
+    if (value !== undefined) return value
+  }
+}
+
+function pnpmInstance(root: string, lock: Fields, owner: string, key: string, range: string, target: Instance) {
+  const importer = get(lock.importers, relative(root, owner) || '.')
+  const ref = importer && dependency(importer, key)
+  if (ref?.specifier !== range || typeof ref.version !== 'string') return false
+  const {
+    directory,
+    manifest: { name, version }
+  } = target
+  if (target.workspace)
+    return ref.version.startsWith('link:') && path.resolve(owner, ref.version.slice(5)) === directory
+  const id = name + '@' + version
+  const snapshot = name === key ? name + '@' + ref.version : ref.version
+  if (snapshot !== id && !snapshot.startsWith(id + '(')) return false
+  if (!mapping(get(lock.packages, id)) || !mapping(get(lock.snapshots, snapshot))) return false
+  // Peer-qualified snapshots with the same base version must not be interchangeable.
+  const folder = snapshot
+    .replaceAll('/', '+')
+    .replace(/\)\(|\(/g, '_')
+    .replace(/\)/g, '')
+  return directory.endsWith(path.sep + path.join(folder, 'node_modules', name))
+}
+
+function npmInstance(
+  root: string,
+  lock: Fields,
+  owner: string,
+  key: string,
+  start: string,
+  route: string,
+  range: string,
+  target: Instance
+) {
+  const records = lock.packages
+  const importer = get(records, relative(root, owner))
+  if (!importer || dependency(importer, key) !== range) return false
+  const {
+    directory,
+    manifest: { name, version },
+    workspace
+  } = target
+  // A nearer recorded install contradicts the observed hoisted route.
+  for (let dir = start; ; dir = path.dirname(dir)) {
+    const nearer = path.join(dir, 'node_modules', key)
+    if (nearer === route) break
+    if (dir === root || get(records, relative(root, nearer)) !== undefined) return false
+  }
+  const selected = get(records, relative(root, route))
+  if (!mapping(selected)) return false
+  if (workspace) {
+    if (selected.link !== true || selected.resolved !== relative(root, directory)) return false
+  } else if (directory !== route || selected.link) return false
+  const record = workspace ? get(records, selected.resolved) : selected
+  return (
+    mapping(record) &&
+    (record.name ?? (workspace ? path.basename(directory) : key)) === name &&
+    record.version === version
+  )
+}
+
+function entry(directory: string, file: string) {
+  const route = path.resolve(directory, file)
+  if (!inside(directory, route) || !stat(route)?.isFile()) return null
+  const physical = fs.realpathSync(route)
+  return inside(directory, physical) ? physical : null
+}
+
+// A simple main or an exact exports branch is sufficient for a runtime entry.
+// Unsupported patterns and conditions leave the entry facet unproved.
+function runtimeEntry(target: Instance, suffix: string, options: ts.CompilerOptions, requireMode: boolean) {
+  const { directory, manifest } = target
+  let file = suffix || manifest.main || 'index.js'
+  if (manifest.exports !== undefined) {
+    const key = suffix ? './' + suffix : '.'
+    file = manifest.exports
+    if (mapping(file) && Object.keys(file).some((k) => k.startsWith('.'))) file = get(file, key)
+    else if (suffix) return null
+    if (mapping(file)) {
+      const active = new Set([requireMode ? 'require' : 'import', 'default', ...(options.customConditions ?? [])])
+      if (options.moduleResolution !== ts.ModuleResolutionKind.Bundler) {
+        active.add('node').add('node-addons')
+        if (process.features.require_module) active.add('module-sync')
+      }
+      file = file[Object.keys(file).find((k) => active.has(k)) ?? '']
+    }
+    if (typeof file !== 'string' || !file.startsWith('./')) return null
+  }
+  if (typeof file !== 'string') return null
+  const executable = (name: string) =>
+    /\.[cm]?js$/.test(name) || (target.workspace && /\.[cm]?ts$/.test(name) && !/\.d\.[cm]?ts$/.test(name))
+  const physical = executable(file) && entry(directory, file)
+  return physical && executable(physical) ? physical : null
+}
+
+export class Packages {
+  private readonly manifests = new Map<string, Fields | null>()
+  private readonly workspaces = new Set<string>()
+  private lock?: Fields | null
+  private uncertainOverrides?: Set<string>
+  private readonly selections = new Map<string, Instance | undefined>()
+  constructor(
+    private readonly root: string,
+    readonly inputs: PackageInputs
+  ) {
+    for (const name of inputs.roots) {
+      const dir = path.resolve(root, name)
+      if (stat(dir)?.isDirectory()) this.workspaces.add(fs.realpathSync(dir))
+    }
+  }
+
+  private manifest(dir: string) {
+    if (!this.manifests.has(dir)) {
+      const file = path.join(dir, 'package.json')
+      let value
+      try {
+        const text = read(file)
+        if (text && fs.realpathSync(file) === file) value = JSON.parse(text)
+      } catch {
+        /* Malformed input cannot establish identity. */
+      }
+      this.manifests.set(dir, mapping(value) ? value : null)
+    }
+    return this.manifests.get(dir)
+  }
+
+  private installation() {
+    if (this.lock === undefined) {
+      this.lock = null
+      try {
+        const { npm, pnpm } = (this.inputs.lock ??= {
+          npm: read(path.join(this.root, 'package-lock.json')),
+          pnpm: read(path.join(this.root, 'pnpm-lock.yaml'))
+        })
+        if (npm !== undefined && pnpm === undefined) {
+          const lock = JSON.parse(npm)
+          if (lock?.lockfileVersion === 3) this.lock = lock
+        } else if (pnpm !== undefined && npm === undefined) {
+          const lock = parse(pnpm, { maxAliasCount: 0 })
+          if (lock?.lockfileVersion === '9.0') this.lock = lock
+        }
+      } catch {
+        // Carry even a decoding failure into the next process without a retry.
+        this.inputs.lock = {}
+      }
+    }
+    return this.lock
+  }
+
+  private route(start: string, key: string) {
+    for (let dir = start; dir === this.root || inside(this.root, dir); dir = path.dirname(dir)) {
+      const route = path.join(dir, 'node_modules', key)
+      if (fs.lstatSync(route, { throwIfNoEntry: false })) return route
+    }
+  }
+
+  private select(start: string, key: string) {
+    const route = path.join(start, 'node_modules', key)
+    if (!this.selections.has(route)) this.selections.set(route, this.instance(start, key))
+    return this.selections.get(route)
+  }
+
+  private instance(start: string, key: string) {
+    const route = this.route(start, key)
+    if (!route || !stat(route)?.isDirectory()) return
+    const directory = fs.realpathSync(route)
+    const manifest = this.manifest(directory)
+    if (!manifest || typeof manifest.name !== 'string' || packageHead.exec(manifest.name)?.[0] !== manifest.name)
+      return
+    const workspace = this.workspaces.has(directory)
+    if (!workspace && (typeof manifest.version !== 'string' || !manifest.version)) return
+    let owner = start
+    while (!this.workspaces.has(owner)) {
+      if (owner === this.root || !inside(this.root, owner) || stat(path.join(owner, 'package.json'))) return
+      owner = path.dirname(owner)
+    }
+    const importer = this.manifest(owner)
+    const range = importer && dependency(importer, key)
+    if (typeof range !== 'string' || !range) return
+    const alias = /^npm:((?:@[^/]+\/)?[^@]+)(?:@|$)/.exec(range)
+    if ((alias?.[1] ?? key) !== manifest.name) return
+    const target = { directory, manifest, workspace }
+    const lock = this.installation()
+    if (!lock) return
+    const root = this.manifest(this.root)
+    if (!root && stat(path.join(this.root, 'package.json'))) return
+    const npm = lock.lockfileVersion === 3
+    const overrides = npm ? root?.overrides : root?.pnpm?.overrides
+    const override = get(overrides, key)
+    if (overrides !== undefined && !mapping(overrides)) return
+    // A version-qualified or nested override may affect a direct workspace dependency.
+    // Index just the override selectors once, without solving ranges or walking packages.
+    if (!this.uncertainOverrides) {
+      this.uncertainOverrides = new Set()
+      const pending = [overrides, lock.overrides]
+      while (pending.length) {
+        const rules = pending.pop()
+        if (!mapping(rules)) continue
+        for (const [selector, value] of Object.entries(rules)) {
+          // '>' may introduce a pnpm child selector or be a range comparator.
+          // Keep every possible package head, including the one before the range.
+          for (const part of npm ? [selector] : selector.split('>')) {
+            const name = /^(?:@[\w.-]+\/)?[\w.-]+/.exec(part.trim())?.[0]
+            if (name && (selector !== name || (rules !== overrides && rules !== lock.overrides))) {
+              this.uncertainOverrides.add(name)
+            }
+          }
+          if (mapping(value)) pending.push(value)
+        }
+      }
+    }
+    if (this.uncertainOverrides.has(key) || this.uncertainOverrides.has(manifest.name)) return
+    if (!npm && get(lock.overrides, key) !== override) return
+    // Do not pick versions or evaluate nested manager expressions.
+    if (override !== undefined && override !== range && override !== manifest.version) return
+    const proved =
+      lock.lockfileVersion === 3
+        ? npmInstance(this.root, lock, owner, key, start, route, range, target)
+        : pnpmInstance(this.root, lock, owner, key, range, target)
+    if (proved) return target
+  }
+
+  declarations({ root, constraints }: Demand) {
+    const dir = path.resolve(this.root, root)
+    const directory = stat(dir)?.isDirectory() ? fs.realpathSync(dir) : null
+    const manifest = directory && this.manifest(directory)
+    if (!directory || !manifest) return { directory }
+    const records: Fields = {}
+    for (const section of sections) {
+      const values = manifest[section]
+      if (values !== undefined && !mapping(values)) continue
+      const rows = []
+      for (const [name, range] of Object.entries(values ?? {})) {
+        const rule = get(constraints[section], name)
+        let detail
+        if (rule && packageHead.exec(name)?.[0] === name) {
+          const selected = this.select(directory, name)
+          if (selected) {
+            const roots = rule.roots.filter((ref: string) => {
+              const route = path.resolve(this.root, ref)
+              return stat(route)?.isDirectory() && fs.realpathSync(route) === selected.directory
+            })
+            const file = entry(selected.directory, rule.entry)
+            detail = {
+              roots,
+              manifest: this.paths(path.join(selected.directory, 'package.json')),
+              entry: file && relative(this.root, file)
+            }
+          }
+        }
+        rows.push([name, range, detail])
+      }
+      records[section] = rows
+    }
+    return { directory, name: manifest.name, manifest: this.paths(path.join(directory, 'package.json')), records }
+  }
+
+  private paths(file: string) {
+    return [file, relative(this.root, file)]
+  }
+
+  resolve(
+    route: string,
+    spec: string,
+    resolution: { file: string; external: boolean } | null,
+    typeOnly: boolean,
+    options: ts.CompilerOptions,
+    requireMode: boolean,
+    entries: Set<string>
+  ) {
+    const start = path.dirname(route)
+    const file = resolution?.file
+    const inModules = file && relative(this.root, file).split('/').includes('node_modules')
+    if (isBuiltin(spec)) {
+      if (
+        file ||
+        (!spec.startsWith('node:') && this.route(start, spec)) ||
+        options.moduleResolution === ts.ModuleResolutionKind.Bundler
+      )
+        return null
+      return ['node', spec.replace(/^node:/, '').split('/')[0], null]
+    }
+    const key = packageHead.exec(spec)?.[0]
+    if (!key) return inModules || !file ? null : this.paths(file)
+    // Compiler paths do not rewrite bare Node requests in emitted JavaScript.
+    const localAlias = file && !inModules && !resolution.external
+    if (localAlias && (typeOnly || options.moduleResolution === ts.ModuleResolutionKind.Bundler))
+      return this.paths(file)
+    const target = this.select(start, key)
+    if (!target) return null
+    const { directory, manifest, workspace } = target
+    const selected = file && inside(directory, file)
+    if (workspace) {
+      if (!file || (!selected && !localAlias)) return null
+      if (selected && typeOnly) return this.paths(file)
+      if (selected && !localAlias && !manifest.main && !manifest.exports && !/\.d\.[cm]?ts$/.test(file)) {
+        return this.paths(file)
+      }
+      const executable = runtimeEntry(target, spec.slice(key.length + 1), options, requireMode)
+      return executable && this.paths(executable)
+    }
+    if (!selected && !localAlias && (typeOnly || (file && !file.includes(path.sep + '@types' + path.sep))))
+      return null
+    let physical = null
+    if (entries.has('npm:' + manifest.name)) {
+      physical = typeOnly ? file : runtimeEntry(target, spec.slice(key.length + 1), options, requireMode)
+    }
+    return ['npm', manifest.name, physical && relative(directory, physical), directory]
+  }
+}

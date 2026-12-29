@@ -2,10 +2,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {createHash} from 'node:crypto'
 import ts from 'typescript'
+import { Packages } from './packages'
 
 type Request = {
   root: string, resultLimit: number,
-  data: {config: string, files: string[], extensions: string[]}
+  data: {config: string, files: string[], extensions: string[], roots: string[], demands: Parameters<Packages["declarations"]>[0][]}
 }
 
 const defaults = new Map([
@@ -108,5 +109,7 @@ export function run({root, data, resultLimit}: Request) {
     active.delete(canonical)
   }
   visit(path.resolve(root,data.config))
-  return rows.sort((a,b) => a.descriptor.config_path < b.descriptor.config_path ? -1 : 1)
+  const packages = new Packages(root,{roots:data.roots})
+  const declarations = data.demands.map(demand => packages.declarations(demand))
+  return {declarations, packages:packages.inputs, contexts:rows.sort((a,b) => a.descriptor.config_path < b.descriptor.config_path ? -1 : 1)}
 }
