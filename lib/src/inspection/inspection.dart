@@ -368,7 +368,10 @@ class Inspection {
         // issued preparation and sessions settle, even if another release failed.
         for (final opening in opened.values) {
           try {
-            opening.adapter?.dispose?.call();
+            final adapter = opening.adapter;
+            if (adapter == null) continue;
+            inputs.guarded.addAll(adapter.guardedInputs);
+            adapter.dispose?.call();
           } on Object catch (error, stack) {
             cleanupFailure ??= (error: error, stack: stack);
           }

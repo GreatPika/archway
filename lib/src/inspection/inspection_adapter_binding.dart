@@ -2,6 +2,7 @@ import '../core/plan/policy_definition.dart';
 import '../core/plan/project_format.dart';
 import '../core/assessment/project_evidence.dart';
 import '../core/assessment/input_observation.dart';
+import '../observations/guarded_inputs.dart';
 import '../runtime/runtime_process.dart';
 
 final class InspectionBindings {
@@ -73,6 +74,7 @@ final class InspectionAdapter {
 
   /// Release invocation-local evidence after all sessions and preparation drain.
   final void Function()? dispose;
+  final Iterable<GuardedInputs> guardedInputs;
   final ({
     Future<void> Function(String, PlanProject) start,
     Future<InspectionPreparationEvidence?> Function() discard,
@@ -82,5 +84,6 @@ final class InspectionAdapter {
     required this.admit,
     this.preparation,
     this.dispose,
+    this.guardedInputs = const [],
   });
 }

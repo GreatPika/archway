@@ -92,7 +92,7 @@ nodes:
     parent: adapters
     responsibility: Admit TypeScript projects and reconcile guarded syntax and resolution with SCIP
     owns: [lib/src/adapters/typescript/]
-    allows: [assessment, plan, observations, runtime, scip]
+    allows: [inspection, assessment, plan, observations, runtime, scip]
     public: []
   - id: scip
     parent: adapters
@@ -306,6 +306,7 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:typed_data}]
     except_from:
+      - {path: lib/src/observations/guarded_inputs.dart}
       - {path: lib/src/adapters/typescript/guarded_process.dart}
       - {path: lib/src/adapters/scip/scip.dart}
       - {path: lib/src/adapters/scip/coordinates.dart}

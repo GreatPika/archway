@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
@@ -7,6 +8,9 @@ import 'package:path/path.dart' as p;
 import '../io/guarded_path.dart';
 
 class GuardedInputs {
+  // The compact success envelope, excluding the decimal receipt count.
+  static const _framing = 33;
+  static const envelopeLimit = _framing + 9;
   static const fileLimit = 16 << 20;
   final String root;
   final int limit;
@@ -30,31 +34,31 @@ class GuardedInputs {
 
   Object? _decode(List<int> response, int resultLimit) {
     if (++_phases > 3) throw const FormatException();
-    var remaining = limit;
     var start = 0;
+    final keys = <String>{};
     for (var i = 0; i < response.length; i++) {
       if (response[i] != 10) continue;
       final cost = i - start + 1;
-      if (cost > remaining) {
+      if (i >= limit) {
         _accepted = false;
         return null;
       }
-      remaining -= cost;
-      final line = utf8.decode(response.sublist(start, i));
-      start = i + 1;
-      _record(line, cost);
-    }
-    if (response.length - start <= resultLimit + 21) {
-      final end = jsonDecode(utf8.decode(response.sublist(start)));
-      if (end case {'ok': true, 'result': final Object? result}) {
-        if (_accepted) return result;
+      try {
+        final line = utf8.decoder.convert(response, start, i);
+        if (!keys.add(_record(line, cost))) _accepted = false;
+      } on FormatException {
+        // Reject the batch but keep independent later receipts for replay.
+        _accepted = false;
       }
+      start = i + 1;
     }
+    final end = _envelope(response, start, resultLimit, keys.length);
+    if (end.valid && _accepted) return end.value;
     _accepted = false;
     return null;
   }
 
-  void _record(String line, int cost) {
+  String _record(String line, int cost) {
     final row = jsonDecode(line);
     if (row case [
       [final String op, final String file, final Map<String, Object?> options],
@@ -71,31 +75,43 @@ class GuardedInputs {
           (prior != null && (prior.changed || prior.payload != payload));
       _first[key] = (payload: prior?.payload ?? payload, changed: changed);
       if (changed) _accepted = false;
-    } else {
-      _accepted = false;
+      return key;
     }
+    throw const FormatException();
   }
 
-  Set<String> recheck() {
+  Uint8List sourceBytes(String route, String physical, int remaining) {
+    final (bytes, hops) = _readSource(root, route, physical, remaining);
+    final hash = sha256.convert(bytes).toString();
+    final row = jsonEncode([
+      [
+        'readFileSync',
+        route,
+        {'encoding': null},
+      ],
+      [physical, hops, hash],
+      0,
+    ]);
+    final cost = utf8.encode(row).length + 1;
+    if (_bytes + cost > _phases * limit) {
+      throw const FormatException('Source receipts');
+    }
+    _record(row, cost);
+    return bytes;
+  }
+
+  Set<String> recheck({GuardedReplay? report}) {
     final stable = _sameRoot(root);
     final changed = <String>{};
     for (final entry in _first.entries) {
       final key = jsonDecode(entry.key) as List<Object?>;
       final file = key[1] as String;
-      if (entry.value.changed) changed.add(file);
-      try {
-        if (!stable) throw const FormatException();
-        final value = _replay(
-          root,
-          key.first as String,
-          file,
-          key.last as Map<String, Object?>,
-        );
-        if (jsonEncode(value) == entry.value.payload) continue;
-      } on FileSystemException {
-        // A failed replay must remain visible even after recovery.
-      } on FormatException {
-        // A refused route also invalidates the original result.
+      if (entry.value.changed) {
+        changed.add(file);
+        report?.earlier.add(file);
+      }
+      if (_matches(stable ? root : null, key, entry.value.payload, report)) {
+        continue;
       }
       changed.add(file);
       _first[entry.key] = (payload: entry.value.payload, changed: true);
@@ -103,6 +119,43 @@ class GuardedInputs {
     if (changed.isNotEmpty) _accepted = false;
     return Set.unmodifiable(changed);
   }
+}
+
+/// Separate prior instability, new differences and failed operations for the
+/// final ledger. Pre-publication checks need only the union of affected paths.
+final class GuardedReplay {
+  final earlier = <String>{};
+  final changed = <String>{};
+  final failures =
+      <({String file, String operation, Exception error, StackTrace stack})>[];
+}
+
+bool _matches(
+  String? root,
+  List<Object?> key,
+  String payload,
+  GuardedReplay? report,
+) {
+  final file = key[1] as String;
+  try {
+    if (root == null) throw const FormatException();
+    final value = _replay(
+      root,
+      key.first as String,
+      file,
+      key.last as Map<String, Object?>,
+    );
+    if (jsonEncode(value) == payload) return true;
+    report?.changed.add(file);
+  } on Exception catch (error, stack) {
+    report?.failures.add((
+      file: file,
+      operation: key.first as String,
+      error: error,
+      stack: stack,
+    ));
+  }
+  return false;
 }
 
 bool _sameRoot(String root) {
@@ -209,4 +262,49 @@ String _access(String resolved, String kind, Map<String, Object?> options) {
     File(resolved).openSync().closeSync();
   }
   return kind;
+}
+
+({bool valid, Object? value}) _envelope(
+  List<int> response,
+  int start,
+  int resultLimit,
+  int count,
+) {
+  if (response.length - start <= resultLimit + GuardedInputs.envelopeLimit) {
+    final end = jsonDecode(utf8.decode(response.sublist(start)));
+    if (end case {
+      'receipts': final int entries,
+      'ok': true,
+      'result': final Object? result,
+    }) {
+      if (entries == count &&
+          end.length == 3 &&
+          response.length - start <=
+              resultLimit + GuardedInputs._framing + count.toString().length) {
+        return (valid: true, value: result);
+      }
+    }
+  }
+
+  return (valid: false, value: null);
+}
+
+(Uint8List, List<List<String>>) _readSource(
+  String root,
+  String route,
+  String physical,
+  int remaining,
+) {
+  final observed = guardedPath(root, route, follow: true);
+  final source = File(physical);
+  if (observed.path != physical || observed.type != FileSystemEntityType.file) {
+    throw const FormatException('Source identity or capacity');
+  }
+  final length = source.lengthSync();
+  if (length > remaining || length > GuardedInputs.fileLimit) {
+    throw const FormatException();
+  }
+  final bytes = source.readAsBytesSync();
+
+  return (bytes, observed.hops);
 }

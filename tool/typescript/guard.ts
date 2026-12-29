@@ -235,6 +235,6 @@ async function execute() {
     ok = false
   }
   for (const [key,{payload,conflict}] of rows) send('['+key+','+payload+','+conflict+']\n')
-  send('{"ok":'+ok+',"result":'+(ok ? encoded : 'null')+'}')
+  send('{"receipts":'+rows.size+',"ok":'+ok+',"result":'+(ok ? encoded : 'null')+'}')
 }
 void execute()

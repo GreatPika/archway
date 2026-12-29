@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../io/physical_paths.dart';
 import '../core/plan/repository_path.dart';
 import '../core/assessment/input_observation.dart';
+import 'guarded_inputs.dart';
 import 'observations.dart';
 import 'physical_paths.dart';
 
@@ -27,6 +28,7 @@ class ObservedInputs {
   final _observed = <String, _ObservedRouteBucket>{};
   final _canonical = <String, _ObservationBucket>{};
   final _hops = <String?, _ObservationBucket>{};
+  final guarded = <GuardedInputs>[];
   final changed = <String>{};
   final _changes = <String, _InputChange>{};
   final conflictedProjects = <String>{};
@@ -137,6 +139,41 @@ class ObservedInputs {
     );
   }
 
+  ({Object error, StackTrace stack})? _recheckGuarded(
+    InputReplayFailures? failures,
+  ) {
+    ({Object error, StackTrace stack})? failure;
+    for (final inputs in guarded) {
+      final report = GuardedReplay();
+      inputs.recheck(report: report);
+      for (final path in report.earlier) {
+        _guardedChange(path).conflicts.add(_InputConflict());
+      }
+      for (final path in report.changed) {
+        _guardedChange(path).revalidated = true;
+      }
+      for (final item in report.failures) {
+        failure ??= (error: item.error, stack: item.stack);
+        failures?._values.add(
+          inputRefusal(
+            'recheck ${item.operation}',
+            item.file,
+            root,
+            item.error,
+          ),
+        );
+      }
+    }
+
+    return failure;
+  }
+
+  _InputChange _guardedChange(String path) {
+    final uri = observedFileUri(path);
+    changed.add(uri);
+    return _changes.putIfAbsent(uri, _InputChange.new);
+  }
+
   Future<void> recheck({InputReplayFailures? failures}) async {
     rechecked = false;
     ({Object error, StackTrace stack})? failure;
@@ -147,6 +184,10 @@ class ObservedInputs {
     }
 
     await _replayLedger(root, _observations, failures != null, apply);
+    if (guarded.isNotEmpty) {
+      final guardedFailure = _recheckGuarded(failures);
+      failure ??= guardedFailure;
+    }
     final first = failure;
     if (first != null) {
       if (failures == null) {

@@ -1,0 +1,241 @@
+// Exercise both Inspection and the issued session against a real verified child.
+// ignore_for_file: number-of-imports
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:archway/src/adapters/typescript/typescript_adapter.dart';
+import 'package:archway/src/core/assessment/project_evidence.dart';
+import 'package:archway/src/core/plan/policy_definition.dart';
+import 'package:archway/src/inspection/inspection.dart';
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
+import 'package:archway/src/runtime/runtime_process.dart';
+import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+
+const _policy = '''
+version: 5
+projects:
+  - {id: web, adapter: typescript, tsconfig: app.json, package_roots: [./]}
+scope: [src/]
+exclude: []
+subsystems: []
+nodes:
+  - {id: App, responsibility: App, owns: [src/a.ts], allows: [], public: []}
+  - {id: Value, responsibility: Value, owns: [src/b.ts], allows: [], public: []}
+''';
+
+late String _root;
+late InspectionAdapterBinding _binding;
+final _events = <String>[];
+String _fault = '';
+String? _scratch;
+
+void _put(String path, String text) {
+  File(p.join(_root, path))
+    ..createSync(recursive: true)
+    ..writeAsStringSync(text);
+}
+
+Future<Process> _start(
+  String exe,
+  List<String> args, {
+  required String workingDirectory,
+  required Map<String, String> environment,
+}) async {
+  expect(environment, isEmpty);
+  final child = await Process.start(
+    exe,
+    args,
+    workingDirectory: workingDirectory,
+    environment: environment,
+    includeParentEnvironment: false,
+  );
+  final output = args
+      .where((a) => a.startsWith('--allow-fs-write='))
+      .firstOrNull;
+  if (output != null) _scratch = p.dirname(output.split('=').last);
+  final phase = !args.contains('--permission')
+      ? 'node'
+      : output != null
+      ? 'index'
+      : _scratch == null
+      ? 'admission'
+      : 'profile';
+  _events.add('start $phase');
+  return _Child(child, phase);
+}
+
+// Keep real pipes and exit. Delay delivery beyond exit and inject faults
+// only at the transport boundary after the verified child has responded.
+class _Child implements Process {
+  final Process child;
+  final String phase;
+  _Child(this.child, this.phase);
+  @override
+  int get pid => child.pid;
+  @override
+  IOSink get stdin => child.stdin;
+  @override
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) =>
+      child.kill(signal);
+  @override
+  Future<int> get exitCode => child.exitCode;
+  @override
+  Stream<List<int>> get stderr => child.stderr;
+  @override
+  Stream<List<int>> get stdout async* {
+    final lines = (await child.stdout.transform(utf8.decoder).join()).split(
+      '\n',
+    );
+    await child.exitCode;
+    if (phase == 'index') {
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
+    if (phase == 'profile') _alterProfile(lines);
+    yield utf8.encode(lines.join('\n'));
+    _events.add('closed $phase');
+  }
+}
+
+Future<Report> _check() => Inspection(
+  bindings: InspectionBindings([_binding]),
+  startProcess: _start,
+).check(RepositorySelection(_root));
+
+void main() {
+  _prepare();
+  _batchTests();
+  _cancellationTest();
+}
+
+void _prepare() {
+  final component = Directory('tool/typescript/build').absolute;
+  final digests = {
+    for (final f in component.listSync().whereType<File>())
+      p.basename(f.path): sha256.convert(f.readAsBytesSync()).toString(),
+  };
+  setUp(() {
+    _events.clear();
+    _fault = '';
+    _scratch = null;
+    final temp = Directory.systemTemp.createTempSync();
+    addTearDown(() => temp.deleteSync(recursive: true));
+    _root = temp.resolveSymbolicLinksSync();
+    _project();
+    _binding = typeScriptAdapterBinding(
+      node: Platform.environment['ARCHWAY_TEST_NODE']!,
+      component: component.path,
+      digests: digests,
+    );
+  });
+}
+
+void _project() {
+  _put('architecture.yaml', _policy);
+  _put(
+    'app.json',
+    '{"files":["src/a.ts","src/b.ts"],"compilerOptions":{"module":"NodeNext"}}',
+  );
+  _put('package.json', '{"name":"app","version":"1.0.0","type":"module"}');
+  _put('src/a.ts', 'import {b} from "./b.js"; console.log(b);');
+  _put('src/b.ts', 'export const b=1;');
+}
+
+void _batchTests() {
+  test('profile starts after stock index EOF and retains a denial', () async {
+    final result = await _check();
+    expect(_events, [
+      for (final phase in ['node', 'admission', 'index', 'profile']) ...[
+        'start $phase',
+        'closed $phase',
+      ],
+    ], reason: result.payload.toString());
+    expect(result.status, 'negative', reason: result.payload.toString());
+    expect(result.payload['violations'], isNotEmpty);
+    expect(
+      Directory(_scratch ?? fail('No stock process')).existsSync(),
+      isFalse,
+    );
+  });
+  _rejectBatches();
+}
+
+void _rejectBatches() {
+  for (final fault in ['duplicate', 'lost receipt', 'substitution', 'drift']) {
+    test('$fault rejects the whole acquired batch after admission', () async {
+      _fault = fault;
+      final result = await _check();
+      expect(_events, contains('closed profile'));
+      expect(result.status, 'incomplete');
+      expect(result.payload['observed'], containsPair('edges', 0));
+      expect(result.payload['tool_errors'], isNotEmpty);
+      final coverage = result.payload['coverage'] as Map<String, Object?>;
+      expect(coverage['files'], hasLength(2));
+      expect(
+        coverage['files'],
+        everyElement(
+          allOf(
+            containsPair('assignment', 'assigned'),
+            containsPair('analysis', 'failed'),
+          ),
+        ),
+      );
+      expect(
+        Directory(_scratch ?? fail('No stock process')).existsSync(),
+        isFalse,
+      );
+    });
+  }
+}
+
+void _cancellationTest() {
+  test('one acquisition and cancellation between committed cells', () async {
+    final runtime = _Runtime();
+    final session = await _binding.open(runtime, null).admit(_request());
+    addTearDown(session.retire);
+    runtime.evidence = session.evidence;
+    final pending = session.acquire();
+    await expectLater(session.acquire(), throwsStateError);
+    await pending;
+    expect(session.evidence.facts, hasLength(1));
+    expect(session.evidence.cells.map((c) => c.coverage), [
+      WorkCoverage.complete,
+      WorkCoverage.notAttempted,
+    ]);
+  });
+}
+
+class _Runtime extends RuntimeProcesses {
+  ProjectEvidence? evidence;
+  _Runtime() : super(_start, null);
+  @override
+  bool get cancelled => evidence?.facts.isNotEmpty ?? false;
+}
+
+ProjectRequest _request() {
+  final format = _binding.format;
+  return ProjectRequest(
+    RepositorySelection(_root),
+    PlanProject('web', format, ['./'], 0, configFile: 'app.json'),
+    CanonicalCorpus.fromAdmitted({'src/a.ts', 'src/b.ts'})
+        .sourceViews([format])[format]!,
+    adapterLabel: 'TypeScript',
+    repeatedEvidenceCode: 'repeat',
+    contextDescriptorRecovery: 'descriptor',
+    contextMembershipRecovery: 'membership',
+  );
+}
+
+void _alterProfile(List<String> lines) {
+  if (_fault == 'lost receipt') lines.removeAt(0);
+  if (_fault == 'substitution') lines[0] = lines[1];
+  if (_fault == 'drift') _put('src/b.ts', 'export const b=2;');
+  if (_fault == 'duplicate') {
+    final end = jsonDecode(lines.last) as Map<String, Object?>;
+    final cells = end['result']! as List<Object?>;
+    cells.last = cells.first;
+    lines.last = jsonEncode(end);
+  }
+}

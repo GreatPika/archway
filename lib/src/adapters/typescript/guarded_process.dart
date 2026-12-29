@@ -31,17 +31,23 @@ class GuardedProcess {
     }
     if (output != null) _validateOutput(root, output);
     _verify(stage);
-    final response = await processes.run(
-      executable,
-      const {},
-      _arguments(root, output),
-      _request(inputs, stage, output, data),
-      timeout: const Duration(seconds: 60),
-      stdoutLimit: inputs.limit + resultLimit + 21,
-      stderrLimit: 1 << 20,
+    return _response(
+      processes,
+      inputs,
+      processes.run(
+        executable,
+        const {},
+        _arguments(root, output),
+        _request(inputs, stage, output, data),
+        timeout: const Duration(seconds: 60),
+        stdoutLimit: inputs.limit + resultLimit + GuardedInputs.envelopeLimit,
+        retainFailedOutput: true,
+        stderrLimit: 1 << 20,
+      ),
     );
-    return inputs.admit(response, resultLimit: resultLimit);
   }
+
+  static const indexLimit = 32 << 20;
 
   static const resultLimit = 16 << 20;
 
@@ -59,7 +65,7 @@ class GuardedProcess {
         'phase': stage,
         'limit': inputs.limit,
         'fileLimit': GuardedInputs.fileLimit,
-        'indexLimit': 128 << 20,
+        'indexLimit': indexLimit,
         'resultLimit': resultLimit,
         'output': output,
         'config': data is String ? data : p.join(root, 'tsconfig.json'),
@@ -144,4 +150,76 @@ final class _RequestBytes implements Sink<List<int>> {
   void close() {
     result = bytes.takeBytes();
   }
+}
+
+Future<Uint8List> stockIndex(
+  GuardedProcess tool,
+  GuardedInputs inputs,
+  String config,
+) async {
+  final dir = Directory.systemTemp.createTempSync('archway-scip-');
+  try {
+    final file = File(p.join(dir.resolveSymbolicLinksSync(), 'index.scip'));
+    final response = await tool.run(
+      TypeScriptPhase.indexing,
+      inputs,
+      output: file.path,
+      data: p.join(inputs.root, config),
+    );
+    if (tool.processes.cancelled ||
+        !inputs.accepted ||
+        response != null ||
+        FileSystemEntity.typeSync(file.path, followLinks: false) !=
+            FileSystemEntityType.file ||
+        file.lengthSync() > GuardedProcess.indexLimit) {
+      throw const FormatException('Stock index');
+    }
+    return file.readAsBytesSync();
+  } finally {
+    dir.deleteSync(recursive: true);
+  }
+}
+
+Future<String> preflightNode(GuardedProcess tool, String root) async {
+  final response = await tool.processes.run(
+    tool._externalNode(root),
+    const {},
+    const ['--version'],
+    const [],
+    timeout: const Duration(seconds: 5),
+    stdoutLimit: 128,
+    stderrLimit: 4096,
+  );
+  final version = ascii.decode(response).trim();
+  if (version != 'v26.15.0') throw const FormatException('Unsupported Node');
+  return version;
+}
+
+void _failedResponse(GuardedInputs inputs, RuntimeFailure failure) {
+  if (failure.received.isEmpty) return;
+  try {
+    inputs.admit(failure.received, resultLimit: GuardedProcess.resultLimit);
+  } on FormatException {
+    // Incomplete framing cannot supersede the original process failure.
+  }
+}
+
+Future<Object?> _response(
+  RuntimeProcesses processes,
+  GuardedInputs inputs,
+  Future<List<int>> pending,
+) async {
+  final List<int> response;
+  try {
+    response = await pending;
+  } on RuntimeFailure catch (failure) {
+    _failedResponse(inputs, failure);
+    rethrow;
+  }
+  final result = inputs.admit(
+    response,
+    resultLimit: GuardedProcess.resultLimit,
+  );
+  if (processes.cancelled) throw const FormatException();
+  return result;
 }
