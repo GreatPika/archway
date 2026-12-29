@@ -1,0 +1,462 @@
+// Test the guarded component through admission, real wire bytes and Plan.
+// ignore_for_file: number-of-imports
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:archway/src/adapters/scip/scip.dart';
+import 'package:archway/src/adapters/scip/scip.g.dart';
+import 'package:archway/src/adapters/typescript/admission.dart';
+import 'package:archway/src/adapters/typescript/guarded_process.dart';
+import 'package:archway/src/adapters/typescript/profile.dart';
+import 'package:archway/src/core/assessment/project_evidence.dart';
+import 'package:archway/src/core/plan/policy_definition.dart';
+import 'package:archway/src/core/plan/project_format.dart';
+import 'package:archway/src/observations/guarded_inputs.dart';
+import 'package:archway/src/policy_loading/policy_loader.dart';
+import 'package:archway/src/runtime/runtime_process.dart';
+import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+
+late String _root;
+late GuardedProcess _tool;
+const _target = 'lib/value.ts';
+const _value =
+    'console.log("loaded"); export type T = string; export const v = 1;';
+final _format = typeScriptProjectFormat;
+
+void _put(String name, String text) {
+  File(p.join(_root, name))
+    ..createSync(recursive: true)
+    ..writeAsStringSync(text);
+}
+
+Future<Map<SourceCell, CellEvidence>> _profile(
+  Map<String, String> files, {
+  List<Occurrence> occurrences = const [],
+  bool shared = false,
+  bool missing = false,
+}) async {
+  _prepare(files, shared);
+  final inputs = GuardedInputs(_root);
+  final contexts = await _admit(files.keys.toSet(), inputs);
+  final index = _index(files, contexts, occurrences, missing);
+  final result = await profileTypeScript(contexts, index, _tool, inputs);
+  expect(inputs.accepted, isTrue);
+  expect(inputs.recheck(), isEmpty);
+  return result;
+}
+
+void _prepare(Map<String, String> files, bool shared) {
+  files.forEach(_put);
+  _put('types/pkg/package.json', '{"types":"index.d.ts"}');
+  _put('package.json', '{"type":"module"}');
+  final members = jsonEncode(files.keys.toList());
+  _put(
+    'app.json',
+    '''{"compilerOptions":{"module":"NodeNext","typeRoots":["./types"],"verbatimModuleSyntax":true},
+    "files":$members${shared ? ',"references":[{"path":"./second.json"}]' : ''}}''',
+  );
+  if (shared) {
+    _put(
+      'second.json',
+      '''{"compilerOptions":{"module":"NodeNext","verbatimModuleSyntax":false},
+    "files":$members}''',
+    );
+  }
+}
+
+Future<List<TypeScriptContext>> _admit(
+  Set<String> files,
+  GuardedInputs inputs,
+) {
+  final request = ProjectRequest(
+    RepositorySelection(_root),
+    PlanProject('app', _format, ['./'], 0, configFile: 'app.json'),
+    CanonicalCorpus.fromAdmitted(files).sourceViews([_format])[_format]!,
+    adapterLabel: 'TypeScript',
+    repeatedEvidenceCode: 'repeat',
+    contextDescriptorRecovery: 'descriptor',
+    contextMembershipRecovery: 'membership',
+  );
+  return admitTypeScript(request, _tool, inputs);
+}
+
+ScipIndex _index(
+  Map<String, String> files,
+  List<TypeScriptContext> contexts,
+  List<Occurrence> occurrences,
+  bool missing,
+) {
+  final root = Uri.file(_root).toString();
+  final sources = {
+    for (final f in files.keys)
+      f: (file: f, uri: '$root/$f', bytes: utf8.encode(files[f]!)),
+  };
+  final bytes = Index(
+    metadata: Metadata(projectRoot: root),
+    documents: [
+      for (final file in files.keys)
+        if (!missing || file != files.keys.first)
+          Document(
+            relativePath: file,
+            positionEncoding: 2,
+            occurrences: file == files.keys.first
+                ? occurrences
+                : [
+                    Occurrence(
+                      symbol: '$file/',
+                      symbolRoles: 1,
+                      range: [0, 0, 0],
+                    ),
+                  ],
+          ),
+    ],
+  ).writeToBuffer();
+  return ScipIndex.decode(
+    bytes,
+    root: root,
+    sources: sources,
+    cells: contexts.expand((c) => c.admission.cells),
+  );
+}
+
+void _prepareTool() {
+  final component = Directory('tool/typescript/build')
+      .resolveSymbolicLinksSync();
+  _tool = GuardedProcess(
+    RuntimeProcesses(null, null),
+    Platform.environment['ARCHWAY_TEST_NODE']!,
+    component,
+    {
+      for (final f in Directory(component).listSync().whereType<File>())
+        p.basename(f.path): sha256.convert(f.readAsBytesSync()).toString(),
+    },
+  );
+}
+
+void main() {
+  _prepareTool();
+  setUp(() {
+    final temp = Directory.systemTemp.createTempSync();
+    addTearDown(() => temp.deleteSync(recursive: true));
+    _root = temp.resolveSymbolicLinksSync();
+  });
+  for (final ext in ['ts', 'tsx']) {
+    test('exact $ext inventory including nested types and wrappers', () async {
+      final result = await _inventory('ui/a.$ext');
+      expect(result.every((e) => e.coverage == WorkCoverage.complete), isTrue);
+    });
+  }
+  _conflicts();
+  _missing();
+  _scopeAndTypes();
+  _uncertainWrites();
+  _malformed();
+  _kinds();
+}
+
+const _spec = '../lib/value.js';
+
+List<String> _lines(String file) => [
+  '/// <reference path="../lib/value.ts" />',
+  '/// <reference types="pkg" />',
+  '/*😀*/ import "$_spec";',
+  'import {type T,v} from "$_spec";',
+  'import x = require("$_spec");',
+  'export * from "$_spec";',
+  'import((`$_spec`));',
+  '(require)(("$_spec"));',
+  'type A = Array<Promise<import("$_spec").T>>;',
+  r'import "../lib/val\u0075e.js";',
+  '// require("noise")',
+  'const alias = require; alias("noise");',
+  'function a({require}){ require("noise") }',
+  'function b(){ require("noise"); var require }',
+  'try {} catch(require){ require("noise") }',
+  '{ require("noise"); const {a:require}=obj }',
+  'function c(){ require("noise"); function require(){} }',
+  if (file.endsWith('tsx')) 'const view=<div>require("noise")</div>;',
+];
+Future<Iterable<CellEvidence>> _inventory(String file) async {
+  final lines = _lines(file);
+  final result = await _profile({
+    file: lines.join('\r\n'),
+    _target: _value,
+    'types/pkg/index.d.ts': 'export {}',
+    'ui/shadow.ts': 'require("noise"); import {v as require} from "$_spec";',
+    'ui/ambient.d.ts': 'import "$_spec";',
+  });
+  final entry = result.entries.singleWhere((e) => e.key.file == file);
+  final evidence = entry.value;
+  _relations(evidence);
+  _locations(entry.key, evidence, lines);
+  CellEvidence forFile(String name) =>
+      result.entries.singleWhere((e) => e.key.file == name).value;
+  expect(forFile('ui/shadow.ts').facts.single.kind.label, 'import');
+  expect(forFile('ui/ambient.d.ts').facts.single.typeOnly, isTrue);
+  return result.values;
+}
+
+void _relations(CellEvidence evidence) {
+  expect(evidence.gaps, isEmpty);
+  expect(evidence.facts.map((fact) => (fact.kind.label, fact.typeOnly)), [
+    ('import_type', true),
+    ('import_type', true),
+    ('import', false),
+    ('import', false),
+    ('require', false),
+    ('export', false),
+    ('dynamic_import', false),
+    ('require', false),
+    ('import_type', true),
+    ('import', false),
+  ]);
+}
+
+void _locations(SourceCell cell, CellEvidence evidence, List<String> lines) {
+  for (final (i, fact) in evidence.facts.indexed) {
+    final line = lines[i], start = lines[i].indexOf(RegExp('["`]'));
+    expect(fact.span, (
+      startLine: i + 1,
+      startColumn: start + 1,
+      endLine: i + 1,
+      endColumn: line.lastIndexOf(line[start]) + 2,
+    ));
+    expect(
+      fact.specifier,
+      i == 0
+          ? '../lib/value.ts'
+          : i == 1
+          ? 'pkg'
+          : _spec,
+    );
+    expect(
+      (fact.target as DirectLocalTarget).path,
+      i == 1 ? 'types/pkg/index.d.ts' : _target,
+    );
+    expect(
+      (fact.source, fact.contextId, fact.branch, fact.kind.participatesInGraph),
+      (cell.file, cell.contextId, null, true),
+    );
+  }
+}
+
+Future<Map<SourceCell, CellEvidence>> _conflictCases() => _profile(
+  {
+    'ui/a.ts': '''import "../lib/value.js";
+require(foo);
+import(`x\${name}`);
+require("../lib/value.js");
+import "../lib/value.js";
+with (obj) { require("../lib/value.js") }
+import type {type T} from "../lib/value.js";
+''',
+    _target: _value,
+    'lib/other.ts': 'export {}',
+  },
+  occurrences: [
+    Occurrence(symbol: 'local 1', range: [3, 0, 7]),
+    for (final file in [_target, 'lib/other.ts'])
+      Occurrence(symbol: '$file/', range: [4, 7, 24]),
+  ],
+);
+
+void _conflicts() {
+  test(
+    'computed, uncertain, conflicting and ambiguous sites retain a denial',
+    () async {
+      final result = await _conflictCases();
+      final evidence = result.entries
+          .singleWhere((e) => e.key.file == 'ui/a.ts')
+          .value;
+      expect(
+        evidence.gaps.map((s) => (s.startLine, s.startColumn, s.endColumn)),
+        [
+          (2, 9, 12),
+          (3, 8, 18),
+          (4, 9, 26),
+          (5, 8, 25),
+          (6, 22, 39),
+          (7, 27, 44),
+        ],
+      );
+      expect(evidence.facts.single.span.startLine, 1);
+      await _bans(evidence.facts.single, false);
+    },
+  );
+}
+
+void _missing() {
+  test(
+    'missing document preserves independently resolved facts with gaps',
+    () async {
+      final result = await _profile({
+        'ui/a.ts': 'import "../lib/value.js";',
+        _target: _value,
+      }, missing: true);
+      final evidence = result.entries
+          .singleWhere((e) => e.key.file == 'ui/a.ts')
+          .value;
+      expect(evidence.gaps.single, evidence.facts.single.span);
+      expect(evidence.coverage, WorkCoverage.partial);
+    },
+  );
+}
+
+void _malformed() {
+  for (final invalid in [
+    'const = ;',
+    'import x from ;',
+    r'import "../lib/value\056js";',
+  ]) {
+    test('malformed $invalid does not hide an independent import', () async {
+      final result = await _profile({
+        'ui/a.ts': 'import "../lib/value.js";\n$invalid',
+        _target: _value,
+      });
+      final evidence = result.entries
+          .singleWhere((e) => e.key.file == 'ui/a.ts')
+          .value;
+      expect(evidence.gaps.map((s) => s.startLine), [2]);
+      expect(evidence.facts.single.span.startLine, 1);
+    });
+  }
+}
+
+void _scopeAndTypes() {
+  test(
+    'directive after hashbang, type positions and default parameter survive',
+    () async {
+      final result = await _profile({
+        'ui/a.ts':
+            '''#!/usr/bin/env node
+/// <reference path="../lib/value.ts" />
+foo as import("$_spec").T;
+foo satisfies import("$_spec").T;
+function f<T extends import("$_spec").T>() {}
+function g(x=require("$_spec")) { var require=foo }
+import("$_spec") as unknown;''',
+        _target: _value,
+      });
+      final evidence = result.entries
+          .singleWhere((e) => e.key.file == 'ui/a.ts')
+          .value;
+      expect(
+        evidence.facts.map((f) => (f.span.startLine, f.kind.label, f.typeOnly)),
+        [
+          (2, 'import_type', true),
+          (3, 'import_type', true),
+          (4, 'import_type', true),
+          (5, 'import_type', true),
+          (6, 'require', false),
+          (7, 'dynamic_import', false),
+        ],
+      );
+      expect(evidence.gaps, isEmpty);
+    },
+  );
+}
+
+void _uncertainWrites() {
+  for (final write in ['({require}=obj);', 'for(require of xs){}']) {
+    test('uncertain require after $write', () async {
+      final result = await _profile({
+        'ui/a.ts': '$write\nrequire("$_spec");',
+        _target: _value,
+      });
+      final evidence = result.entries
+          .singleWhere((e) => e.key.file == 'ui/a.ts')
+          .value;
+      expect(evidence.facts, isEmpty);
+      expect(evidence.gaps.single.startLine, 2);
+    });
+  }
+}
+
+Future<void> _bans(DirectDependencyFact fact, bool typeOnly) async {
+  _put('architecture.yaml', '''
+version: 5
+projects: [{id: app, adapter: typescript, tsconfig: app.json, package_roots: [./]}]
+scope: [ui/, lib/]
+exclude: []
+subsystems: []
+nodes:
+  - {id: UI, responsibility: View, owns: [ui/], allows: [Lib], public: []}
+  - {id: Lib, responsibility: Library, owns: [lib/], allows: [], public: all}
+forbidden_dependencies:
+  types: {from: [{module: UI}], to: [{module: Lib}], type_only: true}
+  runtime: {from: [{module: UI}], to: [{module: Lib}], type_only: false}
+  either: {from: [{module: UI}], to: [{module: Lib}]}
+''');
+  final loaded = await loadPlan(
+    RepositorySelection(_root),
+    formats: ProjectFormats([_format]),
+  );
+  final plan =
+      loaded.plan ?? fail(loaded.diagnostics.map((d) => d.message).join());
+  final matches = plan.directLocalMatches(
+    fact.source,
+    (fact.target as DirectLocalTarget).path ?? fail('Missing target'),
+    typeOnly: fact.typeOnly,
+  );
+  expect(matches.rules.map((r) => r.id), [
+    typeOnly ? 'types' : 'runtime',
+    'either',
+  ]);
+}
+
+const _forms = [
+  ('import type {T}', true),
+  ('export type {T}', true),
+  ('import {type T}', false),
+  ('export {type T}', false),
+];
+
+void _kinds() {
+  for (final (form, whole) in _forms) {
+    test('NodeNext $form preserves only the emitted requests', () async {
+      final result = await _profile({
+        'ui/a.ts': '$form from "../lib/value.js";',
+        _target: _value,
+      }, shared: true);
+      final cells = result.entries.where((e) => e.key.file == 'ui/a.ts');
+      expect(cells, hasLength(2));
+      for (final cell in cells) {
+        final preserved = cell.key.contextId.startsWith('app.json@');
+        final typeOnly = !preserved || whole;
+        expect(cell.value.coverage, WorkCoverage.complete);
+        final fact = cell.value.facts.single;
+        expect(
+          (fact.typeOnly, fact.contextId, fact.specifier),
+          (typeOnly, cell.key.contextId, '../lib/value.js'),
+        );
+        await _bans(fact, typeOnly);
+        _checkEmit(preserved, typeOnly);
+      }
+    });
+  }
+}
+
+void _checkEmit(bool preserved, bool typeOnly) {
+  final emit = Process.runSync(Platform.environment['ARCHWAY_TEST_TSC']!, [
+    '--ignoreConfig',
+    '--module',
+    'NodeNext',
+    '--verbatimModuleSyntax',
+    preserved.toString(),
+    'ui/a.ts',
+    '--outDir',
+    'dist',
+    '--rootDir',
+    '.',
+  ], workingDirectory: _root);
+  expect(emit.exitCode, 0, reason: emit.stdout.toString());
+  expect(
+    File(p.join(_root, 'dist/ui/a.js'))
+        .readAsStringSync()
+        .contains('../lib/value.js'),
+    !typeOnly,
+  );
+}

@@ -223,15 +223,18 @@ process.env = {}
 console.log = console.error
 const send = process.stdout.write.bind(process.stdout)
 process.stdout.write = deny
-let encoded = 'null'
-try {
-  // The stock indexer starts default type-root discovery at process.cwd().
-  if (phase === 'index') process.chdir(root)
-  const result = require(entry).run(request)
-  encoded = JSON.stringify(result ?? null)
-  if (Buffer.byteLength(encoded) > resultLimit || (phase === 'index' && index !== -1)) deny()
-} catch {
-  ok = false
+async function execute() {
+  let encoded = 'null'
+  try {
+    // The stock indexer starts default type-root discovery at process.cwd().
+    if (phase === 'index') process.chdir(root)
+    const result = await require(entry).run(request)
+    encoded = JSON.stringify(result ?? null)
+    if (Buffer.byteLength(encoded) > resultLimit || (phase === 'index' && index !== -1)) deny()
+  } catch {
+    ok = false
+  }
+  for (const [key,{payload,conflict}] of rows) send('['+key+','+payload+','+conflict+']\n')
+  send('{"ok":'+ok+',"result":'+(ok ? encoded : 'null')+'}')
 }
-for (const [key,{payload,conflict}] of rows) send('['+key+','+payload+','+conflict+']\n')
-send('{"ok":'+ok+',"result":'+(ok ? encoded : 'null')+'}')
+void execute()

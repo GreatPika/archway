@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
@@ -51,8 +52,9 @@ class GuardedProcess {
     Object? data,
   ) {
     final root = inputs.root;
-    final request = utf8.encode(
-      jsonEncode({
+    final request = _RequestBytes();
+    JsonUtf8Encoder().startChunkedConversion(request)
+      ..add({
         'root': root,
         'phase': stage,
         'limit': inputs.limit,
@@ -62,10 +64,9 @@ class GuardedProcess {
         'output': output,
         'config': data is String ? data : p.join(root, 'tsconfig.json'),
         'data': data,
-      }),
-    );
-    if (request.length > 32 << 20) throw const FormatException();
-    return request;
+      })
+      ..close();
+    return request.result;
   }
 
   List<String> _arguments(String root, String? output) => [
@@ -125,5 +126,22 @@ class GuardedProcess {
         throw const FormatException();
       }
     }
+  }
+}
+
+final class _RequestBytes implements Sink<List<int>> {
+  final bytes = BytesBuilder(copy: false);
+  late final List<int> result;
+  @override
+  void add(List<int> chunk) {
+    if (bytes.length + chunk.length > 32 << 20) {
+      throw const FormatException('Request overflow');
+    }
+    bytes.add(chunk);
+  }
+
+  @override
+  void close() {
+    result = bytes.takeBytes();
   }
 }

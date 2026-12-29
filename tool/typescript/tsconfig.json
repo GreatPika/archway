@@ -3,7 +3,7 @@
     "strict": true,
     "target": "ES2024",
     "module": "NodeNext",
-    "types": ["node"]
+    "types": ["node", "emscripten"]
   },
   "include": ["*.ts"]
 }

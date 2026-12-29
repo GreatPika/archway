@@ -90,9 +90,9 @@ nodes:
     public: [lib/src/runtime/runtime_process.dart]
   - id: typescript_adapter
     parent: adapters
-    responsibility: Admit TypeScript projects and run verified tools under guarded access
+    responsibility: Admit TypeScript projects and reconcile guarded syntax and resolution with SCIP
     owns: [lib/src/adapters/typescript/]
-    allows: [assessment, plan, observations, runtime]
+    allows: [assessment, plan, observations, runtime, scip]
     public: []
   - id: scip
     parent: adapters
@@ -163,7 +163,7 @@ external_dependencies:
         package:path: {specifiers: {allow: [package:path/path.dart]}}
         package:unorm_dart: {specifiers: {allow: [package:unorm_dart/unorm_dart.dart]}}
     typescript_adapter:
-      allow: [dart:convert, dart:io, package:crypto, package:path]
+      allow: [dart:convert, dart:io, dart:typed_data, package:crypto, package:path]
       entrypoints:
         package:crypto: {specifiers: {allow: [package:crypto/crypto.dart]}}
         package:path: {specifiers: {allow: [package:path/path.dart]}}
@@ -306,6 +306,7 @@ forbidden_dependencies:
     from: [{path: lib/}, {path: bin/}]
     to: [{dependency: dart:typed_data}]
     except_from:
+      - {path: lib/src/adapters/typescript/guarded_process.dart}
       - {path: lib/src/adapters/scip/scip.dart}
       - {path: lib/src/adapters/scip/coordinates.dart}
       - {path: lib/src/adapters/scip/index_reader.dart}
@@ -331,6 +332,7 @@ forbidden_dependencies:
     except_from:
       - {path: lib/src/observations/guarded_inputs.dart}
       - {path: lib/src/adapters/typescript/guarded_process.dart}
+      - {path: lib/src/adapters/typescript/profile.dart}
       - {path: lib/src/bootstrap/skill_file.dart}
       - {path: lib/src/adapters/dart/dart_adapter.dart}
       - {path: lib/src/adapters/dart/resources.dart}

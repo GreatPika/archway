@@ -29,6 +29,11 @@ final class ScipIndex {
   /// Missing entry means no module proof. Null preserves conflicting evidence.
   late final Map<String, Map<ByteRange, DirectLocalTarget?>> candidates;
 
+  late final Map<String, ScipSource> sourcesByFile;
+
+  /// Non-module uses remain scoped to their document, including local symbols.
+  final references = <String, Map<ByteRange, List<String>>>{};
+
   ScipIndex.decode(
     Uint8List bytes, {
     required String root,
@@ -44,10 +49,18 @@ final class ScipIndex {
       throw const FormatException('SCIP root or source encoding');
     }
     _register(cells, sources, maxBytes, root);
+    sourcesByFile = Map.unmodifiable({
+      for (final s in sources.values) s.file: s,
+    });
     final symbols = _Symbols();
     for (final doc in index.documents) {
       final source = _source(doc, sources, symbols);
-      symbols.add(doc, source, _coordinates[source.file]!);
+      symbols.add(
+        doc,
+        source,
+        _coordinates[source.file]!,
+        references[source.file] = {},
+      );
     }
     candidates = symbols.candidates();
   }
@@ -153,7 +166,12 @@ ByteRange _range(Occurrence occurrence, Coordinates coordinates, int encoding) {
 final class _Symbols {
   final definitions = <String, DirectLocalTarget?>{};
   final uses = <String, Map<ByteRange, Set<String>>>{};
-  void add(Document doc, ScipSource source, Coordinates coordinates) {
+  void add(
+    Document doc,
+    ScipSource source,
+    Coordinates coordinates,
+    Map<ByteRange, List<String>> identifiers,
+  ) {
     final file = source.file;
     final references = uses[file] = {};
     final target = DirectLocalTarget(
@@ -165,7 +183,12 @@ final class _Symbols {
       final range = _range(occurrence, coordinates, doc.positionEncoding);
       final symbol = occurrence.symbol;
       // Document-local identifiers have no module descriptor.
-      if (symbol.startsWith('local ') || !symbol.endsWith('/')) continue;
+      if (symbol.startsWith('local ') || !symbol.endsWith('/')) {
+        if (symbol.isNotEmpty && occurrence.symbolRoles & 1 == 0) {
+          (identifiers[range] ??= []).add(symbol);
+        }
+        continue;
+      }
       if (occurrence.symbolRoles & 1 != 0) {
         definitions.update(symbol, (_) => null, ifAbsent: () => target);
       } else {
