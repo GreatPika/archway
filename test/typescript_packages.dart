@@ -72,8 +72,9 @@ void _install(bool pnpm, String change) {
       'main': 'runtime.js',
     }),
   );
-  if (change != 'entry' && change != 'nested')
+  if (change != 'entry' && change != 'nested') {
     _put('$foo/runtime.js', 'exports.value="ok";');
+  }
   _put(
     'node_modules/alias/package.json',
     '{"name":"@scope/pkg","version":"1.0.0","exports":{"import":"./es.mjs","require":"./c.cjs"}}',
