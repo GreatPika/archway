@@ -126,7 +126,7 @@ export class Packages {
   private readonly workspaces = new Set<string>()
   private lock?: Fields | null
   private uncertainOverrides?: Set<string>
-  private readonly selections = new Map<string, Instance | undefined>()
+  private readonly selections = new Map<string, Instance | null | undefined>()
   constructor(
     private readonly root: string,
     readonly inputs: PackageInputs
@@ -182,6 +182,15 @@ export class Packages {
     }
   }
 
+  private mayResolveSelf(start: string, key: string) {
+    for (let dir = start; dir === this.root || inside(this.root, dir); dir = path.dirname(dir)) {
+      if (!stat(path.join(dir, 'package.json'))) continue
+      const scope = this.manifest(dir)
+      return !scope || (scope.name === key && scope.exports !== undefined)
+    }
+    return false
+  }
+
   private select(start: string, key: string) {
     const route = path.join(start, 'node_modules', key)
     if (!this.selections.has(route)) this.selections.set(route, this.instance(start, key))
@@ -190,7 +199,9 @@ export class Packages {
 
   private instance(start: string, key: string) {
     const route = this.route(start, key)
-    if (!route || !stat(route)?.isDirectory()) return
+    // Only an absent route permits a local fallback. An unproved installation blocks it.
+    if (!route) return null
+    if (!stat(route)?.isDirectory()) return
     const directory = fs.realpathSync(route)
     const manifest = this.manifest(directory)
     if (!manifest || typeof manifest.name !== 'string' || packageHead.exec(manifest.name)?.[0] !== manifest.name)
@@ -315,6 +326,18 @@ export class Packages {
     if (localAlias && (typeOnly || options.moduleResolution === ts.ModuleResolutionKind.Bundler))
       return this.paths(file)
     const target = this.select(start, key)
+    // A local compiler result can also come from baseUrl or the types condition
+    // of a package self-reference, even when every paths substitution failed.
+    if (
+      target === null &&
+      localAlias &&
+      options.paths &&
+      !options.baseUrl &&
+      /\.(?:[cm]?ts|tsx)$/.test(file) &&
+      !/\.d\.[cm]?ts$/.test(file) &&
+      (options.moduleResolution === ts.ModuleResolutionKind.Node10 || !this.mayResolveSelf(start, key))
+    )
+      return this.paths(file)
     if (!target) return null
     const { directory, manifest, workspace } = target
     const selected = file && inside(directory, file)

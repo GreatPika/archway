@@ -41,8 +41,16 @@ Future<Map<SourceCell, CellEvidence>> _profile(
   List<Occurrence> occurrences = const [],
   bool shared = false,
   bool missing = false,
-}) async {
+}) {
   _prepare(files, shared);
+  return _preparedProfile(files, occurrences, missing);
+}
+
+Future<Map<SourceCell, CellEvidence>> _preparedProfile(
+  Map<String, String> files,
+  List<Occurrence> occurrences,
+  bool missing,
+) async {
   final inputs = GuardedInputs(_root);
   final admission = await _admit(files.keys.toSet(), inputs);
   final index = _index(files, admission.contexts, occurrences, missing);
@@ -159,6 +167,61 @@ void main() {
   _malformed();
   _kinds();
   _packages();
+  _sourceAliases();
+  _selfReferences();
+}
+
+void _sourceAliases() {
+  for (final mode in ['NodeNext', 'ES2020']) {
+    final options = mode == 'NodeNext'
+        ? '{"module":"NodeNext","paths":{"@core/*":["./lib/*"]}}'
+        : '{"module":"ES2020","moduleResolution":"node","paths":{"@core/value":["./lib/value.ts"]}}';
+    test('explicit $mode paths resolve local sources without an installation', () async {
+      const files = {
+        'ui/a.ts':
+            'import "@core/value";\nimport "@core/types";\nimport "unknown";',
+        _target: _value,
+        'lib/types.d.ts': 'export type T = string;',
+      };
+      files.forEach(_put);
+      _put(
+        'app.json',
+        '{"compilerOptions":$options,"files":${jsonEncode(files.keys.toList())}}',
+      );
+      final result = await _preparedProfile(files, [], false);
+      final evidence = result.entries
+          .singleWhere((e) => e.key.file == 'ui/a.ts')
+          .value;
+      expect(evidence.facts.map((f) => (f.target as DirectLocalTarget).path), [
+        _target,
+      ]);
+      expect(evidence.gaps.map((s) => s.startLine).toSet(), {2, 3});
+    });
+  }
+}
+
+void _selfReferences() {
+  for (final key in ['other', 'foo']) {
+    test('unresolved $key paths cannot prove a runtime self-reference', () async {
+      const files = {'ui/a.ts': 'import "foo";', 'api.ts': _value};
+      files.forEach(_put);
+      _put('runtime.js', 'exports.v = 2;');
+      _put(
+        'package.json',
+        '{"name":"foo","exports":{"types":"./api.ts","default":"./runtime.js"}}',
+      );
+      _put(
+        'app.json',
+        '{"compilerOptions":{"module":"NodeNext","paths":{"$key":["./missing.ts"]}},"files":["ui/a.ts","api.ts"]}',
+      );
+      final result = await _preparedProfile(files, [], false);
+      final evidence = result.entries
+          .singleWhere((e) => e.key.file == 'ui/a.ts')
+          .value;
+      expect(evidence.facts, isEmpty);
+      expect(evidence.gaps.map((s) => s.startLine), [1]);
+    });
+  }
 }
 
 const _spec = '../lib/value.js';
