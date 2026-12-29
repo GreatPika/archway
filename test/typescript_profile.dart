@@ -150,6 +150,8 @@ void main() {
       expect(result.every((e) => e.coverage == WorkCoverage.complete), isTrue);
     });
   }
+  _typeExports();
+  _variance();
   _conflicts();
   _missing();
   _scopeAndTypes();
@@ -160,6 +162,57 @@ void main() {
 }
 
 const _spec = '../lib/value.js';
+
+void _typeExports() {
+  test(
+    'star re-exports retain explicit type markers and original spans',
+    () async {
+      final result = await _profile({
+        'ui/a.ts':
+            '''export type * from "$_spec";
+export type * as values from "$_spec";
+export * from "$_spec";
+export typ * from "$_spec";''',
+        _target: _value,
+      });
+      final evidence = result.entries
+          .singleWhere((e) => e.key.file == 'ui/a.ts')
+          .value;
+      expect(
+        evidence.facts.map(
+          (f) =>
+              (f.kind.label, f.typeOnly, f.span.startLine, f.span.startColumn),
+        ),
+        [
+          ('export', true, 1, 20),
+          ('export', true, 2, 30),
+          ('export', false, 3, 15),
+        ],
+      );
+      expect(evidence.gaps.map((s) => s.startLine).toSet(), {4});
+    },
+  );
+}
+
+void _variance() {
+  test(
+    'variance modifiers are distinct from malformed parameter lists',
+    () async {
+      final result = await _profile({
+        'ui/a.d.ts': '''export type Producer<out ValueType = unknown> = {read(): ValueType};
+interface Consumer<in T> {write(value: T): void}
+type Invalid<other T> = {};
+type Missing<out default> = {};
+type Colon<in T: number> = {};''',
+      });
+      expect(result.values.single.gaps.map((s) => s.startLine).toSet(), {
+        3,
+        4,
+        5,
+      });
+    },
+  );
+}
 
 List<String> _lines(String file) => [
   '/// <reference path="../lib/value.ts" />',

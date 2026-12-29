@@ -11,7 +11,16 @@ type Kind =
   | 'types'
   | 'equals'
   | 'gap'
-type Syntax = { start: number; end: number; kind: Kind; whole?: boolean; markers?: boolean[]; mixed?: boolean }
+type Syntax = {
+  start: number
+  end: number
+  kind: Kind
+  whole?: boolean
+  markers?: boolean[]
+  mixed?: boolean
+  recoveredType?: number
+  parameterError?: boolean
+}
 type Site = Syntax & {
   literal?: ts.StringLiteralLike
   reference?: ts.FileReference
@@ -32,6 +41,25 @@ function extent(node: Node, kind: Kind): Syntax {
   return { start: node.startIndex, end: node.endIndex, kind }
 }
 
+// Grammar 0.23.2 puts the type token in an ERROR before a star export.
+// Keep the error until the independent AST confirms the same declaration.
+function starMarker(node: Node) {
+  if (node.type !== 'export_statement' || !node.hasError) return
+  const [, marker, star, from, source] = node.children.filter((c) => c && c.type !== 'comment')
+  if (
+    marker?.isError &&
+    marker.childCount === 1 &&
+    marker.firstChild?.type === 'type' &&
+    (star?.type === '*' || star?.type === 'namespace_export') &&
+    !star.hasError &&
+    from?.type === 'from' &&
+    !from.isMissing &&
+    source?.type === 'string' &&
+    !source.hasError
+  )
+    return marker.startIndex
+}
+
 function statement(node: Node): Syntax | undefined {
   const clause = children(node).find((c) =>
     ['import_clause', 'export_clause', 'import_require_clause'].includes(c.type)
@@ -42,9 +70,11 @@ function statement(node: Node): Syntax | undefined {
   const named =
     clause?.type === 'import_clause' ? children(clause).find((c) => c.type === 'named_imports') : clause
   const markers = named && !equals ? children(named).map((n) => n.firstChild?.type === 'type') : []
+  const recoveredType = starMarker(node)
   return {
     ...extent(source, equals ? 'equals' : node.type === 'import_statement' ? 'import' : 'export'),
-    whole: node.children.some((c) => c?.type === 'type'),
+    recoveredType,
+    whole: recoveredType !== undefined || node.children.some((c) => c?.type === 'type'),
     markers,
     mixed: !!(markers.length && clause && clause !== named && children(clause).length > 1)
   }
@@ -75,6 +105,8 @@ function treeSites(parser: Parser, text: string) {
     let site: Syntax | undefined
     if (node.isError || node.isMissing) {
       site = extent(node, 'gap')
+      if (node.isError && (node.parent?.type === 'type_parameters' || node.parent?.type === 'type_parameter'))
+        site.parameterError = true
       if (site.start === site.end) {
         if (site.start) site.start--
         else site.end++
@@ -197,7 +229,34 @@ function assignmentTargets(expr: ts.Expression, writes: ts.Identifier[]) {
   // Defaulted elements are assignment expressions visited by the AST walk.
 }
 
+// Tree-sitter may recover either the variance keyword or the parameter name.
+function variance(node: ts.TypeParameterDeclaration, ranges: Map<number, number>) {
+  const modifiers = node.modifiers
+  if (
+    !modifiers?.length ||
+    !(
+      ts.isTypeAliasDeclaration(node.parent) ||
+      ts.isClassLike(node.parent) ||
+      ts.isInterfaceDeclaration(node.parent)
+    )
+  )
+    return
+  const [first, second] = modifiers
+  if (
+    modifiers.length > 2 ||
+    (first.kind !== ts.SyntaxKind.InKeyword && first.kind !== ts.SyntaxKind.OutKeyword) ||
+    (second && (first.kind !== ts.SyntaxKind.InKeyword || second.kind !== ts.SyntaxKind.OutKeyword))
+  )
+    return
+  ranges.set(first.getStart(), modifiers[modifiers.length - 1].end)
+  ranges.set((second ?? node.name).getStart(), node.name.end)
+}
+
 function astSites(source: ts.SourceFile) {
+  const varianceRanges = new Map<number, number>()
+  const variances: ts.TypeParameterDeclaration[] = []
+  const malformedLists = new Set<ts.Node>()
+  let syntaxErrors = 0
   const scopes = new Set<ts.Node>()
   const writes: ts.Identifier[] = []
   const sites: Site[] = []
@@ -208,6 +267,8 @@ function astSites(source: ts.SourceFile) {
     for (const reference of refs) sites.push({ start: reference.pos - 1, end: reference.end + 1, reference, kind })
   }
   function visit(node: ts.Node) {
+    const before = syntaxErrors
+    if (node.flags & ts.NodeFlags.ThisNodeHasError) syntaxErrors++
     if (
       ts.isBinaryExpression(node) &&
       node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
@@ -267,15 +328,23 @@ function astSites(source: ts.SourceFile) {
       if (ts.isIdentifier(fn) && fn.text === 'require') add(operand, 'require', { callee: fn })
     }
     ts.forEachChild(node, visit)
+    // Parser recovery can put a missing separator error on the next name.
+    if (ts.isTypeParameterDeclaration(node)) {
+      if (syntaxErrors !== before || !node.name.text) malformedLists.add(node.parent)
+      else if (node.modifiers?.length) variances.push(node)
+    }
   }
   visit(source)
+  for (const parameter of variances) {
+    if (!malformedLists.has(parameter.parent)) variance(parameter, varianceRanges)
+  }
   const shadowed = (node: ts.Node) => ts.findAncestor(node, (n) => scopes.has(n))
-  return { sites, shadowed, reassigned: writes.some((write) => !shadowed(write)) }
+  return { sites, shadowed, varianceRanges, reassigned: writes.some((write) => !shadowed(write)) }
 }
 
 export function inventory(parser: Parser, source: ts.SourceFile) {
   const tree = treeSites(parser, source.text)
-  const { sites, shadowed, reassigned } = astSites(source)
+  const { sites, shadowed, varianceRanges, reassigned } = astSites(source)
   const results: Site[] = []
   for (const site of sites) {
     const other = tree.get(site.start)
@@ -290,12 +359,16 @@ export function inventory(parser: Parser, source: ts.SourceFile) {
       (site.whole && site.markers?.includes(true))
     )
       site.kind = 'gap'
+    else if (other.recoveredType !== undefined) tree.delete(other.recoveredType)
     if (site.callee) {
       if (shadowed(site.callee)) continue
       if (reassigned || ts.findAncestor(site.callee, ts.isWithStatement)) site.kind = 'gap'
     }
     results.push(site)
   }
-  for (const syntax of tree.values()) results.push({ ...syntax, kind: 'gap' })
+  for (const syntax of tree.values()) {
+    if (syntax.parameterError && varianceRanges.get(syntax.start) === syntax.end) continue
+    results.push({ ...syntax, kind: 'gap' })
+  }
   return results.sort((a, b) => a.start - b.start)
 }
