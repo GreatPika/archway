@@ -119,7 +119,9 @@ List<Object> _replay(
   String file,
   Map<String, Object?> options,
 ) {
-  if (op == 'statSync' && p.isWithin(file, root)) return [file, [], 'closed'];
+  if (op == 'statSync' && _closedSearch(root, file, options)) {
+    return [file, [], 'closed'];
+  }
   final route = guardedPath(
     root,
     file,
@@ -131,6 +133,21 @@ List<Object> _replay(
       ? 'missing'
       : _read(op, resolved, type.toString(), options);
   return [resolved, route.hops, value];
+}
+
+bool _closedSearch(String root, String file, Map<String, Object?> options) {
+  if (options.length != 1 ||
+      options['throwIfNoEntry'] != false ||
+      file == root ||
+      p.isWithin(root, file) ||
+      !p.isAbsolute(file) ||
+      p.normalize(file) != file) {
+    return false;
+  }
+  final modules = p.basename(file) == '@types' ? p.dirname(file) : file;
+  return p.isWithin(file, root) ||
+      p.basename(modules) == 'node_modules' &&
+          p.isWithin(p.dirname(modules), root);
 }
 
 Object _read(

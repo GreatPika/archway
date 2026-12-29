@@ -82,8 +82,49 @@ exports.run=({root,data})=>{
 
   Future<Object?> run([Object? data]) =>
       tool.run(TypeScriptPhase.admission, inputs, data: data);
+  test(
+    'type searches stop before ancestor node_modules and replay locally',
+    () async {
+      final outside = Directory(p.join(base, 'node_modules'))..createSync();
+      Directory(p.join(outside.path, '@types')).createSync();
+      final local = Directory(p.join(root, 'node_modules', '@types'))
+        ..createSync(recursive: true);
+      prepare('''
+const path=require("path")
+const options={throwIfNoEntry:false}
+for(let dir=path.dirname(root);;dir=path.dirname(dir)){
+  const modules=path.join(dir,"node_modules")
+  if(fs.statSync(modules,options)!==undefined)return false
+  if(fs.statSync(path.join(modules,"@types"),options)!==undefined)return false
+  if(dir===path.dirname(dir))break
+}
+return fs.statSync(path.join(root,"node_modules","@types"),options).isDirectory()
+''');
+      expect(await run(), isTrue);
+      outside.deleteSync(recursive: true);
+      expect(inputs.recheck(), isEmpty);
+      local.deleteSync();
+      expect(inputs.recheck(), contains(local.path));
+    },
+  );
+  test(
+    'type searches stay local when the root is named node_modules',
+    () async {
+      final modules = p.join(root, 'node_modules');
+      final types = Directory(p.join(modules, '@types'))
+        ..createSync(recursive: true);
+      inputs = GuardedInputs(modules);
+      prepare('return fs.statSync(data,{throwIfNoEntry:false}).isDirectory()');
+      expect(await run(types.path), isTrue);
+      expect(inputs.recheck(), isEmpty);
+      types.deleteSync();
+      expect(inputs.recheck(), contains(types.path));
+    },
+  );
   test('stock index writes once and replays actual reads', () async {
-    source.writeAsStringSync('export const a = Promise.resolve(1)');
+    source.writeAsStringSync(
+      '/// <reference types="pkg" />\nexport const a = Promise.resolve(1)',
+    );
     seal();
     final output = File(p.join(base, 'index.scip'));
     await tool.run(TypeScriptPhase.indexing, inputs, output: output.path);
@@ -140,6 +181,12 @@ exports.run=({root,data})=>{
     await expectLater(run(), throwsFormatException);
   });
   for (final operation in [
+    'fs.statSync(data)',
+    'fs.existsSync(data)',
+    'fs.statSync(require("path").join(data,"@types","pkg"),{throwIfNoEntry:false})',
+    'fs.statSync(data,{throwIfNoEntry:false,other:true})',
+    'fs.statSync(require("path").join(data,"pkg"),{throwIfNoEntry:false})',
+    'fs.statSync(root+"/node_modules",{throwIfNoEntry:false})',
     'fs.openSync(a,"r")',
     'fs.createReadStream(a)',
     'fs.readFile(a,()=>{})',
@@ -154,11 +201,13 @@ exports.run=({root,data})=>{
     'require("fs/promises")',
   ]) {
     test('caught denial sticks for $operation', () async {
+      final outside = Directory(p.join(base, 'node_modules'))..createSync();
       alias.updateSync('../secret');
       File(p.join(base, 'secret')).writeAsStringSync('outside');
+      Link(p.join(root, 'node_modules')).createSync(outside.path);
       File(p.join(root, 'plugin.cjs')).writeAsStringSync('module.exports=1');
       prepare('try { $operation } catch {} return 1');
-      await run();
+      await run(outside.path);
       expect(inputs.accepted, isFalse);
     });
   }

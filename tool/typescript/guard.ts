@@ -63,6 +63,19 @@ function within(base: string, file: string) {
   return file === base || file.startsWith(base + path.sep)
 }
 
+// Compiler searches stop at the repository. Never probe an ancestor's
+// node_modules or @types directory, or infer anything about packages there.
+function closedSearch(file: string) {
+  if (within(root,file)) return false
+  let directory = file
+  if (file.endsWith(path.sep + path.join('node_modules', '@types'))) {
+    directory = path.dirname(path.dirname(file))
+  } else if (file.endsWith(path.sep + 'node_modules')) {
+    directory = path.dirname(file)
+  }
+  return directory === path.parse(root).root || root.startsWith(directory + path.sep)
+}
+
 function kind(item: fs.Stats | fs.Dirent) {
   if (item.isFile()) return 'file'
   if (item.isDirectory()) return 'directory'
@@ -121,8 +134,7 @@ function access(op: string, file: string, arg: unknown, ...extra: unknown[]) {
   let resolved = file
   let result, value
   try {
-    if (op === 'statSync' && options.throwIfNoEntry === false && file !== root &&
-        (root.startsWith(file + path.sep) || file === path.parse(root).root)) {
+    if (op === 'statSync' && options.throwIfNoEntry === false && closedSearch(file)) {
       record(key,file,[],'closed')
       return undefined
     }
@@ -213,6 +225,8 @@ const send = process.stdout.write.bind(process.stdout)
 process.stdout.write = deny
 let encoded = 'null'
 try {
+  // The stock indexer starts default type-root discovery at process.cwd().
+  if (phase === 'index') process.chdir(root)
   const result = require(entry).run(request)
   encoded = JSON.stringify(result ?? null)
   if (Buffer.byteLength(encoded) > resultLimit || (phase === 'index' && index !== -1)) deny()
