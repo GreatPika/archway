@@ -32,6 +32,7 @@ nodes:
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   _formatTests();
+  _kindTests();
   test('direct example uncertainty preserves independent external denials', () async {
     final root = await Directory.systemTemp.createTemp(
       'archway-direct-priority-',
@@ -956,6 +957,7 @@ ProjectFormat _configured(String key, {bool extended = false}) => ProjectFormat(
   adapterId: 'fixture',
   adapterLabel: 'Fixture',
   sourceExtensions: {'.unit'},
+  supportsTypeOnly: true,
   mainManifestBasename: 'fixture.json',
   configField: key,
   declarationSections: {},
@@ -1071,7 +1073,11 @@ void _formatTests() {
   });
 }
 
-Future<PlanLoad> _readFormat(String source, {bool extended = false}) async {
+Future<PlanLoad> _readFormat(
+  String source, {
+  bool extended = false,
+  bool examples = false,
+}) async {
   final root = await Directory.systemTemp.createTemp('archway-formats-');
   addTearDown(() => root.delete(recursive: true));
   await File('${root.path}/architecture.yaml').writeAsString(source);
@@ -1082,5 +1088,214 @@ Future<PlanLoad> _readFormat(String source, {bool extended = false}) async {
       _configured('cfg_1', extended: extended),
     ]),
     allowV5: true,
+    evaluateExamples: examples,
   );
 }
+
+final _dartOnly = _base.replaceFirst('version: 4', 'version: 5');
+final _mixed = _dartOnly.replaceFirst(
+  'package_roots: [./]}]',
+  'package_roots: [./]}, {id: web, adapter: fixture, cfg_1: cfg, package_roots: [./]}]',
+);
+const _types = '''
+forbidden_dependencies:
+  types: {from: [{module: UI}], to: [{module: Billing}, {dependency: package:river}], type_only: true}
+''';
+
+void _kindTests() {
+  _actualKinds();
+  _plannedKinds();
+  _pinnedReasons();
+  test('v5 alone admits boolean type_only filters', () async {
+    const rule = '''
+forbidden_dependencies:
+  types: {from: [{module: UI}], to: [{module: Billing}], type_only: true}
+''';
+    final source = _base.replaceFirst('version: 4', 'version: 5') + rule;
+    for (final invalid in [
+      _base + rule,
+      source.replaceFirst('true', '"true"'),
+      source.replaceFirst('true', 'null'),
+    ]) {
+      expect(
+        (await _readFormat(invalid)).diagnostics.single.rulePointer,
+        '/forbidden_dependencies/types/type_only',
+      );
+    }
+    expect((await _readFormat(source)).status, 'ok');
+  });
+}
+
+// One paired truth table checks literal ordering and demand with and without entry proof.
+// ignore: source-lines-of-code, halstead-volume
+void _actualKinds() {
+  for (final (typeOnly, expected, pending) in [
+    (true, ['types', 'both'], true),
+    (false, ['both', 'runtime'], false),
+  ]) {
+    test(
+      'actual use kind $typeOnly selects ordered matches and entry demand',
+      () async {
+        final plan =
+            (await _readFormat('''$_mixed$_types
+  except: {from: [{module: UI}], to: [{module: Billing}, {dependency: package:river, target_file: hidden}], except_from: [{path: ui/a.unit}]}
+  both: {from: [{module: UI}], to: [{module: Billing}, {dependency: package:river}]}
+  runtime: {from: [{module: UI}], to: [{module: Billing}, {dependency: package:river}], type_only: false}
+  hidden: {from: [{module: UI}], to: [{dependency: package:river, target_file: hidden}], type_only: true}
+  value: {from: [{module: UI}], to: [{dependency: package:value, target_file: hidden}], type_only: false}
+  any: {from: [{module: UI}], to: [{dependency: package:any, target_file: hidden}]}
+''')).plan ??
+            fail('Expected an admitted v5 policy.');
+        const path = 'ui/a.unit';
+        final local = plan.directLocalMatches(
+          path,
+          'billing/api.dart',
+          typeOnly: typeOnly,
+        );
+        List<Object> named(String key) {
+          final missing = plan.directNamedMatches(path, (
+            key: key,
+            entry: null,
+          ), typeOnly: typeOnly);
+          final known = plan.directNamedMatches(path, (
+            key: key,
+            entry: 'hidden',
+          ), typeOnly: typeOnly);
+          return [
+            missing.rules.map((r) => r.id),
+            missing.needsEntry,
+            known.rules.map((r) => r.id),
+            known.needsEntry,
+          ];
+        }
+
+        final river = [...expected, if (typeOnly) 'hidden'];
+        final value = [if (!typeOnly) 'value'];
+        const empty = <String>[];
+        expect(
+          [
+            local.rules.map((r) => r.id),
+            named('package:river'),
+            named('package:value'),
+            named('package:any'),
+          ],
+          [
+            expected,
+            [expected, pending, river, false],
+            [empty, !typeOnly, value, false],
+            [
+              empty,
+              true,
+              ['any'],
+              false,
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+const _deny = 'external_dependencies: {modules: {UI: {deny: [package:river]}}}';
+// Compare both Plan projections against the same independently worked cases.
+// ignore: source-lines-of-code, halstead-volume
+void _plannedKinds() {
+  const pending = '''
+forbidden_dependencies:
+  entry: {from: [{module: UI}], to: [{dependency: package:river, target_file: hidden}], type_only: true}
+''';
+  const specifier =
+      'external_dependencies: {modules: {UI: {entrypoints: {package:river: {specifiers: {deny: [blocked]}}}}}}';
+  const split = '''$_types
+  runtime: {from: [{module: UI}], to: [{module: Billing}, {dependency: package:river}], type_only: false}
+''';
+  const unknown = 'undetermined/use_kind_unknown';
+  const allowed = 'allowed/declared_allow';
+  const denied = 'denied/not_allowed';
+  const unrestricted = 'allowed/external_unrestricted';
+  for (final (source, policy, path, named) in [
+    ('ui/a.unit', '$_mixed$_types', unknown, unknown),
+    ('ui/missing', '$_mixed$_types', unknown, unknown),
+    ('ui/missing', '$_dartOnly$_types', allowed, unrestricted),
+    ('ui/a.dart', '$_mixed$_types', allowed, unrestricted),
+    ('ui/a.unit', '$_mixed$split', denied, denied),
+    ('ui/a.unit', '$_mixed$pending$specifier', allowed, unknown),
+    ('ui/a.unit', '$_mixed$pending$_deny', allowed, 'denied/external_denied'),
+  ]) {
+    test('possible kinds for $source yield $path and $named', () async {
+      final plan =
+          (await _readFormat(policy)).plan ??
+          fail('Expected an admitted v5 policy.');
+      final local = plan.pathPermission(source, 'billing/api.dart');
+      final external = plan.namedPermission(source, 'package:river');
+      expect(
+        [
+          _projection(local.decision, local.priorityUnknown),
+          _projection(external.decision, external.priorityUnknown),
+        ],
+        [
+          (path, null, false),
+          if (named == 'denied/external_denied')
+            (named, '/external_dependencies/modules/UI/deny/0', true)
+          else
+            (named, null, false),
+        ],
+      );
+      if (named == 'denied/external_denied') {
+        final dart = plan.namedPermission('ui/app.dart', 'package:river');
+        expect(dart.priorityUnknown, false);
+      }
+      expect(
+        plan.pathPermission(source, 'unowned/missing').decision.reason,
+        'ownership_unknown',
+      );
+      expect(
+        plan
+            .namedPermission('unowned/missing', 'package:river')
+            .decision
+            .reason,
+        'ownership_unknown',
+      );
+    });
+  }
+}
+
+void _pinnedReasons() {
+  test('different denial reasons clear both pointers and make pinned examples unevaluable', () async {
+    final source = '$_mixed$_types$_deny\n';
+    final plan =
+        (await _readFormat(source)).plan ??
+        fail('Expected an admitted v5 policy.');
+    final local = plan.pathPermission('ui/a.unit', 'billing/private.dart');
+    final named = plan.namedPermission('ui/a.unit', 'package:river');
+    final loaded = await _readFormat('''${source}examples:
+  - {from: ui/a.unit, to: {path: billing/private.dart}, expect: denied}
+  - {from: ui/a.unit, to: {dependency: package:river}, expect: denied}
+  - {from: ui/a.unit, to: {path: billing/private.dart}, expect: denied, reason: not_allowed}
+  - {from: ui/a.unit, to: {dependency: package:river}, expect: denied, reason: not_allowed}
+  - {from: ui/a.unit, to: {path: billing/api.dart}, expect: denied}
+''', examples: true);
+    expect(
+      [
+        _projection(local.decision, local.priorityUnknown),
+        _projection(named.decision, named.priorityUnknown),
+        ...loaded.diagnostics.map((d) => (d.code, d.rulePointer)),
+      ],
+      [
+        ('denied/not_allowed', null, true),
+        ('denied/not_allowed', null, true),
+        for (final i in [2, 3, 4])
+          ('POLICY_EXAMPLE_UNEVALUABLE', '/examples/$i'),
+      ],
+    );
+  });
+}
+
+(String, String?, bool) _projection(
+  PolicyDecision decision,
+  bool priorityUnknown,
+) => (
+  '${decision.decision}/${decision.reason}',
+  decision.rulePointer,
+  priorityUnknown,
+);

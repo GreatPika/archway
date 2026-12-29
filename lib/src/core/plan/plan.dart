@@ -4,9 +4,68 @@ import 'reachability_rules.dart';
 import 'project_format.dart';
 import 'repository_path.dart';
 
+typedef _Permission = ({PolicyDecision decision, bool priorityUnknown});
+
+_Permission _permission(
+  DirectMatchesByKind matches,
+  ({PolicyDecision decision, bool fileUnknown}) Function() ordinary,
+) {
+  late final fallback = ordinary();
+  _Permission decide(DirectMatches direct) {
+    if (direct.rules.isNotEmpty) {
+      return (
+        decision: PolicyDecision(
+          'denied',
+          'not_allowed',
+          direct.rules.first.pointer,
+        ),
+        priorityUnknown: false,
+      );
+    }
+    final denied = fallback.decision.decision == 'denied';
+    return (
+      decision: direct.needsEntry && !denied
+          ? const PolicyDecision('undetermined', 'external_target_unknown')
+          : fallback.decision,
+      priorityUnknown: denied && (direct.needsEntry || fallback.fileUnknown),
+    );
+  }
+
+  final primary = decide(matches.primary);
+  final types = matches.types;
+  return types == null ? primary : _mergeKinds(primary, decide(types));
+}
+
+_Permission _mergeKinds(_Permission runtime, _Permission types) {
+  final left = runtime.decision;
+  final right = types.decision;
+  if (left.decision != right.decision) {
+    return (
+      decision: const PolicyDecision('undetermined', 'use_kind_unknown'),
+      priorityUnknown: false,
+    );
+  }
+  final denied = left.decision == 'denied';
+  final same = left.reason == right.reason;
+  return (
+    decision: PolicyDecision(
+      left.decision,
+      same
+          ? left.reason
+          : denied
+          ? 'not_allowed'
+          : 'use_kind_unknown',
+      same && left.rulePointer == right.rulePointer ? left.rulePointer : null,
+    ),
+    priorityUnknown:
+        denied && (!same || runtime.priorityUnknown || types.priorityUnknown),
+  );
+}
+
 typedef PathPermission = ({
   Ownership from,
   Ownership to,
+  bool priorityUnknown,
   PolicyDecision decision,
 });
 
@@ -23,6 +82,7 @@ typedef NamedPermission = ({
 // Composed entry values stay with the one immutable policy owner.
 // ignore: weighted-methods-per-class, number-of-methods, response-for-class, coupling-between-object-classes
 class Plan {
+  bool get usesV5 => _vocabulary.usesV5;
   int get projectCount => projects.length;
   final List<PlanProject> projects;
   final Map<String, PlanProject> projectsById;
@@ -168,9 +228,6 @@ class Plan {
   ).decision;
 
   /// Decide a hypothetical named use from policy evidence alone.
-  // Direct precedence, ordinary denial and unavailable entry proof form one
-  // hypothetical verdict shared by CLI queries and pinned/unpinned examples.
-  // ignore: source-lines-of-code, halstead-volume
   NamedPermission namedPermission(
     String from,
     String dependencyKey, {
@@ -189,39 +246,38 @@ class Plan {
     final file = targetFile == null
         ? null
         : normalizeRepositoryPath(targetFile, file: true);
-    final direct = directNamedMatches(
+    final direct = _namedMatches(
       source.path,
-      dependencyKey,
-      file,
-      sourceOwnership: source,
+      (key: dependencyKey, entry: file),
+      source,
+      _possibleKind(source.path),
     );
-    if (direct.rules.isNotEmpty) {
-      return (
-        from: source,
-        decision: PolicyDecision(
-          'denied',
-          'not_allowed',
-          direct.rules.first.pointer,
-        ),
-        priorityUnknown: false,
-      );
-    }
-    final verdict = nonlocalUseVerdicts(
-      module,
-      dependencyKey,
-      example: true,
-      specifier: specifier,
-      targetFile: file,
+    final result = _permission(
+      direct,
+      () => nonlocalUseVerdicts(
+        module,
+        dependencyKey,
+        example: true,
+        specifier: specifier,
+        targetFile: file,
+      ),
     );
     return (
       from: source,
-      decision: direct.needsEntry && verdict.decision.decision != 'denied'
-          ? const PolicyDecision('undetermined', 'external_target_unknown')
-          : verdict.decision,
-      priorityUnknown:
-          (direct.needsEntry || verdict.fileUnknown) &&
-          verdict.decision.decision == 'denied',
+      decision: result.decision,
+      priorityUnknown: result.priorityUnknown,
     );
+  }
+
+  // Extension admission guarantees one format per known extension.
+  // Null requests both runtime and type-only projections.
+  bool? _possibleKind(String source) {
+    if (!usesV5) return false;
+    final format = eligibleProjects(source).firstOrNull?.format;
+    final supportsTypes =
+        format?.supportsTypeOnly ??
+        formatsByNamespace.values.any((f) => f.supportsTypeOnly);
+    return supportsTypes ? null : false;
   }
 
   /// Decide supplied nonlocal uses; actual origin proof belongs to Inspection.
@@ -516,14 +572,40 @@ class Plan {
   PathPermission pathPermission(String from, String to) {
     final source = _classifyPath(normalizeRepositoryPath(from, file: true));
     final target = _classifyPath(normalizeRepositoryPath(to, file: true));
+    if (source.ownerId == null || target.ownerId == null) {
+      return (
+        from: source,
+        to: target,
+        decision: _filePermission(source.ownerId, target),
+        priorityUnknown: false,
+      );
+    }
+    final result = _localPermission(source, target, planned: true);
     return (
       from: source,
       to: target,
-      decision: source.ownerId != null && target.ownerId != null
-          ? _directLocalDecision(source, target) ??
-                _plannedEdgeDenial(source, target) ??
-                _filePermission(source.ownerId, target)
-          : _filePermission(source.ownerId, target),
+      decision: result.decision,
+      priorityUnknown: result.priorityUnknown,
+    );
+  }
+
+  _Permission _localPermission(
+    Ownership source,
+    Ownership target, {
+    required bool planned,
+  }) {
+    final matches = _localMatches(source.path, target.path, (
+      source: source,
+      target: target,
+    ), _possibleKind(source.path));
+    return _permission(
+      matches,
+      () => (
+        decision:
+            (planned ? _plannedEdgeDenial(source, target) : null) ??
+            _filePermission(source.ownerId, target),
+        fileUnknown: false,
+      ),
     );
   }
 
@@ -575,51 +657,56 @@ class Plan {
     return (
       source: source,
       target: target,
-      decision:
-          (includeDirect ? _directLocalDecision(source, target) : null) ??
-          _filePermission(source.ownerId, target),
+      decision: includeDirect
+          ? _localPermission(source, target, planned: false).decision
+          : _filePermission(source.ownerId, target),
     );
   }
 
   DirectMatches directLocalMatches(
     String source,
     String target, {
-    Ownership? sourceOwnership,
-    Ownership? targetOwnership,
-  }) => forbiddenDependencies.local(
-    source,
+    required bool typeOnly,
+    ({Ownership? source, Ownership? target}) assigned = (
+      source: null,
+      target: null,
+    ),
+  }) => _localMatches(source, target, assigned, typeOnly).primary;
+
+  DirectMatchesByKind _localMatches(
+    String source,
+    String target,
+    ({Ownership? source, Ownership? target}) assigned,
+    bool? typeOnly,
+  ) => forbiddenDependencies.local(
+    (path: source, typeOnly: typeOnly),
     target,
     (path) =>
         (path == source
-                ? sourceOwnership ?? owner(path)
-                : targetOwnership ?? owner(path))
+                ? assigned.source ?? owner(path)
+                : assigned.target ?? owner(path))
             .ownerId,
     moduleInSubsystem,
   );
 
   DirectMatches directNamedMatches(
     String source,
-    String key,
-    String? entry, {
+    ({String key, String? entry}) target, {
+    required bool typeOnly,
     Ownership? sourceOwnership,
-  }) => forbiddenDependencies.named(
-    source,
-    (key: key, entry: entry),
+  }) => _namedMatches(source, target, sourceOwnership, typeOnly).primary;
+
+  DirectMatchesByKind _namedMatches(
+    String source,
+    ({String key, String? entry}) target,
+    Ownership? sourceOwnership,
+    bool? typeOnly,
+  ) => forbiddenDependencies.named(
+    (path: source, typeOnly: typeOnly),
+    target,
     (path) => (sourceOwnership ?? owner(path)).ownerId,
     moduleInSubsystem,
   );
-
-  PolicyDecision? _directLocalDecision(Ownership source, Ownership target) {
-    final matches = directLocalMatches(
-      source.path,
-      target.path,
-      sourceOwnership: source,
-      targetOwnership: target,
-    ).rules;
-    return matches.isEmpty
-        ? null
-        : PolicyDecision('denied', 'not_allowed', matches.first.pointer);
-  }
 
   /// A resolved manifest role is an owner ID, never fabricated file ownership.
   ({Ownership target, PolicyDecision? decision}) declarationEntryPermission(
@@ -847,15 +934,18 @@ String? conflictingRequiredDeclaration(DependencyDeclarationRules rules) {
 
 /// Active project vocabulary prepared once during admission and retained by Plan.
 final class PlanVocabulary {
+  final bool usesV5;
   final Map<String, PlanProject> projects;
   final Map<String, List<PlanProject>> extensions;
   final Map<String, ProjectFormat> namespaces;
 
   // Exact extension and namespace claims share one ordered conflict transaction.
   // building them together preserves the same later-project attribution.
-  // Current HV 1111.795 preserves this one conflict transaction; CC 9 needs no exception.
   // ignore: halstead-volume
-  factory PlanVocabulary(Map<String, PlanProject> projects) {
+  factory PlanVocabulary(
+    Map<String, PlanProject> projects, {
+    bool usesV5 = false,
+  }) {
     final extensions = <String, List<PlanProject>>{};
     final namespaces = <String, ProjectFormat>{};
     final seen = <ProjectFormat>{};
@@ -883,10 +973,16 @@ final class PlanVocabulary {
           entry.key: List<PlanProject>.unmodifiable(entry.value),
       }),
       Map.unmodifiable(namespaces),
+      usesV5,
     );
   }
 
-  PlanVocabulary._(this.projects, this.extensions, this.namespaces);
+  PlanVocabulary._(
+    this.projects,
+    this.extensions,
+    this.namespaces,
+    this.usesV5,
+  );
 
   ProjectFormat? formatFor(Object? selector) =>
       selector is String ? namespaces[selector.split(':').first] : null;

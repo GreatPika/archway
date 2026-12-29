@@ -7,19 +7,50 @@ class DirectDependencyRule {
   final List<DirectSelector> sources;
   final List<DirectSelector> targets;
   final Set<String> exceptions;
+  final bool? typeOnly;
 
   DirectDependencyRule(
     this.id,
     this.pointer,
     Iterable<DirectSelector> sources,
     Iterable<DirectSelector> targets,
-    Iterable<String> exceptions,
-  ) : sources = List.unmodifiable(sources),
-      targets = List.unmodifiable(targets),
-      exceptions = Set.unmodifiable(exceptions);
+    Iterable<String> exceptions, {
+    this.typeOnly,
+  }) : sources = List.unmodifiable(sources),
+       targets = List.unmodifiable(targets),
+       exceptions = Set.unmodifiable(exceptions);
 }
 
-typedef DirectMatches = ({List<DirectDependencyRule> rules, bool needsEntry});
+class DirectMatches {
+  final rules = <DirectDependencyRule>[];
+  bool _needsEntry = false;
+  bool get needsEntry => _needsEntry;
+
+  void _add(DirectDependencyRule rule, bool pending) {
+    if (pending) {
+      _needsEntry = true;
+    } else {
+      rules.add(rule);
+    }
+  }
+}
+
+/// A null kind requests both projections from one ordered traversal.
+class DirectMatchesByKind {
+  final bool? _typeOnly;
+  final primary = DirectMatches();
+  final DirectMatches? types;
+
+  DirectMatchesByKind._(this._typeOnly)
+    : types = _typeOnly == null ? DirectMatches() : null;
+
+  void _add(DirectDependencyRule rule, {bool pending = false}) {
+    if (rule.typeOnly == null || rule.typeOnly == (_typeOnly ?? false)) {
+      primary._add(rule, pending);
+    }
+    if (rule.typeOnly != false) types?._add(rule, pending);
+  }
+}
 
 /// One immutable generation indexes targets; each visit examines matched buckets.
 // Local and named queries share ordinals, source exceptions and the same frozen target generation.
@@ -96,22 +127,28 @@ class DirectDependencyRules {
   bool get isEmpty => _rules.isEmpty;
   Iterable<String> get entryFileKeys => _entries.keys;
 
-  DirectMatches local(
-    String source,
+  DirectMatchesByKind local(
+    ({String path, bool? typeOnly}) source,
     String target,
     String? Function(String) owner,
     bool Function(String, String) inSubsystem,
   ) {
-    if (isEmpty) return (rules: const [], needsEntry: false);
+    final matches = DirectMatchesByKind._(source.typeOnly);
+    if (isEmpty) return matches;
     final candidates = <int>{...?_files[target]};
     if (_modules.isNotEmpty) {
       candidates.addAll(_modules[owner(target)] ?? const []);
     }
     candidates.addAll(_directoryCandidates(target));
-    return (
-      rules: _applicable(candidates, source, owner, inSubsystem),
-      needsEntry: false,
-    );
+    for (final ordinal in _applicable(
+      candidates,
+      source.path,
+      owner,
+      inSubsystem,
+    )) {
+      matches._add(_rules[ordinal]);
+    }
+    return matches;
   }
 
   Iterable<int> _directoryCandidates(String target) sync* {
@@ -127,33 +164,37 @@ class DirectDependencyRules {
     }
   }
 
-  DirectMatches named(
-    String source,
+  DirectMatchesByKind named(
+    ({String path, bool? typeOnly}) source,
     ({String key, String? entry}) target,
     String? Function(String) owner,
     bool Function(String, String) inSubsystem,
   ) {
-    if (isEmpty) return (rules: const [], needsEntry: false);
+    final matches = DirectMatchesByKind._(source.typeOnly);
+    if (isEmpty) return matches;
     final known = <int>{...?_keys[target.key]};
     final entries = _entries[target.key];
     if (target.entry != null) known.addAll(entries?[target.entry] ?? const []);
-    final matched = _applicable(known, source, owner, inSubsystem);
-    var needsEntry = false;
-    if (target.entry == null && entries != null) {
-      final pending = <int>{for (final ordinals in entries.values) ...ordinals}
-        ..removeAll(known);
-      needsEntry = _applicable(pending, source, owner, inSubsystem).isNotEmpty;
+    final candidates = target.entry == null && entries != null
+        ? <int>{...known, for (final ordinals in entries.values) ...ordinals}
+        : known;
+    for (final ordinal in _applicable(
+      candidates,
+      source.path,
+      owner,
+      inSubsystem,
+    )) {
+      matches._add(_rules[ordinal], pending: !known.contains(ordinal));
     }
-    return (rules: matched, needsEntry: needsEntry);
+    return matches;
   }
 
-  List<DirectDependencyRule> _applicable(
+  Iterable<int> _applicable(
     Set<int> candidates,
     String source,
     String? Function(String) owner,
     bool Function(String, String) inSubsystem,
-  ) {
-    final result = <DirectDependencyRule>[];
+  ) sync* {
     final ordered = candidates.toList()..sort();
     String? sourceOwner;
     var classified = false;
@@ -172,12 +213,11 @@ class DirectDependencyRules {
           inSubsystem,
         );
         if (matches) {
-          result.add(rule);
+          yield ordinal;
           break;
         }
       }
     }
-    return result;
   }
 }
 

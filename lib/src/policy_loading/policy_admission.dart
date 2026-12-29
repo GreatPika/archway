@@ -2534,7 +2534,7 @@ DirectDependencyRule _directRule(
         '$pointer/except_from/$index/path',
         file: true,
       ),
-  ]);
+  ], typeOnly: row['type_only'] as bool?);
 }
 
 DirectSelector _directSelector(

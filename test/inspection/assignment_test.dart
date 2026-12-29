@@ -30,6 +30,7 @@ final _exportRelation = DependencyRelation('export', participatesInGraph: true);
 // ignore: cyclomatic-complexity, halstead-volume, maximum-nesting-level, source-lines-of-code, maintainability-index
 void main() {
   _pluralAssignments();
+  _useKindAdmission();
   test(
     'repeated votes reject operands attributed to a different admitted cell',
     () {
@@ -2397,6 +2398,7 @@ DirectDependencyFact _fact(
   String specifier = 'shared',
   DependencyRelation? kind,
   int branch = 0,
+  bool typeOnly = false,
 }) => DirectDependencyFact(
   contextId: 'dart:app:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
   source: 'lib/app/main.dart',
@@ -2404,7 +2406,7 @@ DirectDependencyFact _fact(
   kind: kind ?? _importRelation,
   branch: branch,
   specifier: specifier,
-  typeOnly: false,
+  typeOnly: typeOnly,
   target: target,
 );
 
@@ -2562,4 +2564,115 @@ void _pluralAssignments() {
       }
     });
   }
+}
+
+// Keep unsupported and supported facts beside their full publication and coverage expectations.
+// ignore: source-lines-of-code, halstead-volume
+void _useKindAdmission() {
+  final typed = ProjectFormat(
+    adapterId: 'fixture',
+    adapterLabel: 'Fixture',
+    sourceExtensions: {'.dart'},
+    mainManifestBasename: 'fixture.json',
+    declarationSections: {},
+    nativeNames: dartProjectFormat.nativeNames,
+    packageNamespace: 'package',
+    additionalUseNamespaces: {},
+    specifierComparison: SpecifierComparison.literal,
+    supportsTypeOnly: true,
+  );
+  for (final (format, typeOnly, expected, partial) in [
+    (typed, true, ['types', 'types'], true),
+    (typed, false, ['runtime', 'runtime'], false),
+    (dartProjectFormat, false, ['runtime', 'runtime'], false),
+    (dartProjectFormat, true, <String>[], true),
+  ]) {
+    test(
+      'v5 ${format.adapterId} qualifies type_only=$typeOnly before judgment',
+      () async {
+        final plan = await _kindPlan(format);
+        final evidence = _kindEvidence(format, typeOnly);
+        final result = assignEvidence(
+          plan,
+          ['lib/app/main.dart'],
+          {'app': evidence},
+        );
+        result.projectEvidence(plan, {'app': evidence}, {});
+        expect(
+          [
+            result.violations.map(
+              (v) => (
+                v['rule_pointer'],
+                jsonObject(jsonObject(v['source_range'])['start'])['line'],
+              ),
+            ),
+            result.facts.map((f) => f['type_only']),
+            result.files.single['analysis'],
+            result.unknowns.map((u) => u['code']).toSet(),
+          ],
+          [
+            [
+              for (final (index, rule) in expected.indexed)
+                ('/forbidden_dependencies/$rule', index + 1),
+            ],
+            [for (final _ in expected) typeOnly],
+            partial ? 'partial' : 'complete',
+            <String>{
+              if (partial)
+                if (expected.isEmpty)
+                  'DART_ANALYSIS_FAILED'
+                else
+                  'EXTERNAL_DEPENDENCY_ANALYSIS_FAILED',
+            },
+          ],
+        );
+      },
+    );
+  }
+}
+
+Future<Plan> _kindPlan(ProjectFormat format) async {
+  final root = await Directory.systemTemp.createTemp('archway-kind-');
+  addTearDown(() => root.delete(recursive: true));
+  await File('${root.path}/architecture.yaml').writeAsString('''
+version: 5
+projects: [{id: app, adapter: ${format.adapterId}, package_roots: [./]}]
+scope: [lib/]
+exclude: []
+subsystems: []
+nodes: [{id: app, responsibility: App, owns: [lib/], public: [], allows: []}]
+forbidden_dependencies:
+  types: {from: [{module: app}], to: [{module: app}, {dependency: package:river}], type_only: true}
+  runtime: {from: [{module: app}], to: [{module: app}, {dependency: package:river}], type_only: false}
+  pending: {from: [{module: app}], to: [{dependency: package:river, target_file: hidden}], type_only: true}
+''');
+  return (await loadPlan(
+        RepositorySelection(root.path),
+        formats: ProjectFormats([format]),
+        allowV5: true,
+      )).plan ??
+      fail('Expected a valid v5 policy.');
+}
+
+ProjectEvidence _kindEvidence(ProjectFormat format, bool typeOnly) {
+  final (_, evidence, cells) = _repeatFixture(format: format);
+  for (final cell in cells) {
+    _append(evidence, cell, (
+      fact: _fact(_localTarget(), typeOnly: typeOnly),
+      locus: 0,
+    ));
+    _append(evidence, cell, (
+      fact: _fact(
+        const DirectNamedTarget(
+          DirectNamedTargetKind.external,
+          'river',
+          'package:river',
+        ),
+        typeOnly: typeOnly,
+        span: (startLine: 2, startColumn: 1, endLine: 2, endColumn: 10),
+      ),
+      locus: 20,
+    ));
+  }
+  return evidence;
 }

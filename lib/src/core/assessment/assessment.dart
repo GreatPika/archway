@@ -1171,7 +1171,7 @@ class InspectionAssessment {
   // Source and declaration evidence pass through the same raw eligibility check.
   // Dependent uncertainty is prepared before the single coverage projection.
   // Once-only eligible policy evaluation prepares uncertainty before coverage.
-  // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity, maintainability-index
+  // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity
   ({int analyzedFiles, Map<String, int> failedAssignmentsByProject})
   projectEvidence(
     Plan plan,
@@ -1203,7 +1203,11 @@ class InspectionAssessment {
         declarationPartial.add(project.key);
       }
     }
-    final repeated = _reconcileRepeatedEvidence(evidence, conflictedProjects);
+    final repeated = _reconcileRepeatedEvidence(
+      plan,
+      evidence,
+      conflictedProjects,
+    );
     _admitQualifiedFacts(plan, evidence, conflictedProjects, repeated);
     final coverage = _projectFileCoverage(
       plan,
@@ -1240,6 +1244,7 @@ class InspectionAssessment {
   // terminal pass; its literal recovery adds no separate reconciliation stage.
   // ignore: halstead-volume, source-lines-of-code
   _RepeatedAdmission _reconcileRepeatedEvidence(
+    Plan plan,
     Map<String, ProjectEvidence> evidence,
     Set<String> conflictedProjects,
   ) {
@@ -1251,7 +1256,7 @@ class InspectionAssessment {
     );
     for (final entry in evidence.entries) {
       if (!conflictedProjects.contains(entry.key)) {
-        _admitFactPairs(entry.key, entry.value, admitted);
+        _admitFactPairs(entry.key, entry.value, admitted, plan);
       }
       for (final group in entry.value.takeRepeatedGroups()) {
         if (conflictedProjects.contains(entry.key)) {
@@ -1290,17 +1295,23 @@ class InspectionAssessment {
 
   // One rejection pass retains fact identity, incomplete coverage and its
   // diagnostic, while downgrading each source's memberships only once.
-  // ignore: halstead-volume
   void _admitFactPairs(
     String projectId,
     ProjectEvidence evidence,
     _RepeatedAdmission admitted,
+    Plan plan,
   ) {
+    final supportsTypeOnly =
+        !plan.usesV5 || plan.projectsById[projectId]!.format.supportsTypeOnly;
     // Partial coverage is idempotent per source. Remember only rejected sources
     // in this call so repeated invalid facts do not rescan their memberships.
     Set<String>? downgradedSources;
     for (final fact in evidence.facts) {
-      if (evidence.candidates(fact.source).contains(fact.contextId)) continue;
+      final unsupported = fact.typeOnly && !supportsTypeOnly;
+      if (!unsupported &&
+          evidence.candidates(fact.source).contains(fact.contextId)) {
+        continue;
+      }
       admitted.withheld.add(fact);
       admitted.partialProjects.add(projectId);
       if ((downgradedSources ??= <String>{}).add(fact.source)) {
@@ -1308,28 +1319,42 @@ class InspectionAssessment {
           admitted.groupCoverage[cell] = WorkCoverage.partial;
         }
       }
-      final path = portableDiagnosticPath(fact.source);
-      var message =
-          '${evidence.request.adapterLabel} dependency fact has no admitted source/context pair.';
-      if (path == null) {
-        final identity = fact.source
-            .split('/')
-            .map(Uri.encodeComponent)
-            .join('/');
-        message = '$message Resource: $identity.';
-      }
-      unknowns.add(
-        inspectionDiagnostic(
-          evidence.request.repeatedEvidenceCode,
-          message,
-          project: projectId,
-          path: path,
-          recoveryHints: const [
-            'Return dependency facts only for admitted source/context pairs, then rerun check.',
-          ],
-        ),
-      );
+      _reportRejectedFact(evidence.request, projectId, fact, unsupported);
     }
+  }
+
+  void _reportRejectedFact(
+    ProjectRequest request,
+    String projectId,
+    DirectDependencyFact fact,
+    bool unsupported,
+  ) {
+    final path = portableDiagnosticPath(fact.source);
+    var message = unsupported
+        ? '${request.adapterLabel} does not support type-only dependencies.'
+        : '${request.adapterLabel} dependency fact has no admitted source/context pair.';
+    if (path == null) {
+      final identity = fact.source
+          .split('/')
+          .map(Uri.encodeComponent)
+          .join('/');
+      message = '$message Resource: $identity.';
+    }
+    unknowns.add(
+      inspectionDiagnostic(
+        request.repeatedEvidenceCode,
+        message,
+        project: projectId,
+        path: path,
+        recoveryHints: unsupported
+            ? const [
+                'Check the adapter and source format before reporting a type-only dependency.',
+              ]
+            : const [
+                'Return dependency facts only for admitted source/context pairs, then rerun check.',
+              ],
+      ),
+    );
   }
 
   ({
@@ -1979,8 +2004,11 @@ class InspectionAssessment {
             .directLocalMatches(
               fact.source,
               path,
-              sourceOwnership: localPair?.source ?? sourceOwnership,
-              targetOwnership: localPair?.target,
+              typeOnly: fact.typeOnly,
+              assigned: (
+                source: localPair?.source ?? sourceOwnership,
+                target: localPair?.target,
+              ),
             )
             .rules,
         projectId,
@@ -2018,8 +2046,11 @@ class InspectionAssessment {
     }
     final direct = plan.directNamedMatches(
       fact.source,
-      target.dependencyKey,
-      disputedFile ? null : target.entryFile,
+      (
+        key: target.dependencyKey,
+        entry: disputedFile ? null : target.entryFile,
+      ),
+      typeOnly: fact.typeOnly,
       sourceOwnership: ownership,
     );
     _recordDirectViolations(direct.rules, projectId, fact, dependency);

@@ -267,13 +267,17 @@ CliOutcome _allowsQuery(
     identity,
     decision.decision == 'allowed' ? CliStatus.ok : CliStatus.negative,
     {
-      'mode': paths ? 'paths' : 'ids',
-      'policy_only': true,
-      'decision_scope': paths ? 'file' : 'module',
       if (pair != null) ...{
+        'mode': 'paths',
+        'policy_only': true,
+        'decision_scope': 'file',
+        if (plan.usesV5) 'priority_unknown': pair.priorityUnknown,
         'from': pair.from.toJson(),
         'to': pair.to.toJson(),
       } else ...{
+        'mode': 'ids',
+        'policy_only': true,
+        'decision_scope': 'module',
         'from_id': from,
         'to_id': to,
       },

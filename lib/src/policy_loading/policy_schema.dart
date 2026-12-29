@@ -145,7 +145,7 @@ PlanVocabulary _validateShape(
       (policy.containsKey('forbidden_dependencies')
           ? _directShapeError(
               policy['forbidden_dependencies'],
-              _directShape,
+              usesV5 ? extendedDirectShape : policyDirectShape,
               '/forbidden_dependencies',
               vocabulary,
             )
@@ -204,7 +204,7 @@ PlanVocabulary _bindProjects(
   }
   final PlanVocabulary vocabulary;
   try {
-    vocabulary = PlanVocabulary(bound);
+    vocabulary = PlanVocabulary(bound, usesV5: usesV5);
   } on ProjectVocabularyConflict catch (error, stack) {
     Error.throwWithStackTrace(
       _invalidShape('/projects/${error.project.policyIndex}/adapter'),
@@ -236,8 +236,6 @@ List<String> _packageRoots(List<Object?> values, int index) {
   return roots.toSet().toList()..sort(comparePlanText);
 }
 
-const _directShape = policyDirectShape;
-
 String? _directShapeError(
   Object? value,
   Map<String, Object?> shape,
@@ -248,6 +246,7 @@ String? _directShapeError(
     return _directAlternativeError(value, alternatives, pointer, vocabulary);
   }
   return switch (shape['type']) {
+    'boolean' => value is bool ? null : pointer,
     'string' => _directString(value, shape, vocabulary) ? null : pointer,
     'array' => _directArrayError(value, shape, pointer, vocabulary),
     'object' => _directObjectError(value, shape, pointer, vocabulary),

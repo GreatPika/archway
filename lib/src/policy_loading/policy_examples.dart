@@ -37,7 +37,7 @@ _ExampleVerdict _exampleVerdict(Plan plan, Map<Object?, Object?> row) {
         if (permission.to.ownerId == null)
           'to ${permission.to.path}: ${permission.to.ownership}',
       ],
-      priorityUnknown: false,
+      priorityUnknown: permission.priorityUnknown,
     );
   }
   return _namedExampleVerdict(plan, row);
@@ -104,9 +104,11 @@ String? _compareExample(
       : priorityUnknown
       ? ' Independent literal policy: $pointer.'
       : ' Governing policy: $pointer.';
-  final uncertainty = priorityUnknown
-      ? ' Independent literal denial is known; priority reason unknown because the earlier target_file decision is unavailable.'
-      : '';
+  final uncertainty = !priorityUnknown
+      ? ''
+      : pointer == null
+      ? ' Denial is known, but its priority reason depends on the use kind.'
+      : ' Independent literal denial is known; priority reason unknown because the earlier target_file decision is unavailable.';
   return 'Example expected $expectation; actual ${actual.decision}/${actual.reason}. '
       'The decision or asserted reason differs.$attribution$uncertainty';
 }

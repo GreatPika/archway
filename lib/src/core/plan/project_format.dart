@@ -122,6 +122,7 @@ final class ProjectFormat {
   final String? structureOption;
   final String? configField;
   final bool allowsMultipleContextsPerSource;
+  final bool supportsTypeOnly;
 
   /// Ordered section IDs mapped to whether required native names are permitted.
   final Map<String, bool> declarationSections;
@@ -149,6 +150,7 @@ final class ProjectFormat {
     this.structureOption,
     this.configField,
     this.allowsMultipleContextsPerSource = false,
+    this.supportsTypeOnly = false,
   }) : sourceExtensions = Set.unmodifiable(sourceExtensions),
        declarationSections = Map.unmodifiable(declarationSections),
        _policyUseSelector = policyUseSelectorPattern == null
