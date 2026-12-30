@@ -39,10 +39,11 @@ setup typescript [--offline FILE]
 
 Use `archway COMMAND --help` for details and `archway --version` for identity.
 Read JSON status, diagnostics and payload even on nonzero exit. Export sends diagnostics to stderr.
-Use export --actual on prepared projects for observed links. Check exits 1 and 2 can include a map with violations or gaps.
+Use `export --actual` on prepared projects to map observed links. It publishes a map on `ok`, `negative` and `incomplete`.
+Read the status on exit 2. Only `incomplete` publishes a map. For `invalid_policy` or `error`, follow the diagnostics.
 
 ok=0, negative=1, invalid_policy=2, incomplete=2, error=2, usage_error=64
 
 Inspect policy_decision, reason and rule_pointer for permissions. Only allowed confirms permission.
 Review violations and unknowns even when analysis is incomplete.
-<!-- archway:sha256:34436b719b63ec68e350bbfd5142eadda592306f44a12cf833cb09f28368e695 -->
+<!-- archway:sha256:52656931580f55a342570f175c6819a704827cee0115b63efe6f6e761835b108 -->
