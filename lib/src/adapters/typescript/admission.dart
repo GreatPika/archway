@@ -36,17 +36,10 @@ typedef TypeScriptSource = ({String route, String physical});
 /// A semantic gap does not erase membership or independent configurations.
 final class TypeScriptContext {
   final ContextAdmission admission;
-  final String config;
   final String options;
   final String? gap;
   final Map<String, TypeScriptSource> sources;
-  TypeScriptContext._(
-    this.admission,
-    this.config,
-    this.options,
-    this.gap,
-    this.sources,
-  );
+  TypeScriptContext._(this.admission, this.options, this.gap, this.sources);
 }
 
 typedef TypeScriptAdmission = ({
@@ -124,7 +117,6 @@ TypeScriptContext _context(
       'config_path': final String path,
       'options_hash': final String hash,
     },
-    'config': final String config,
     'options': final String options,
     'gap': final String? gap,
     'sources': final List<Object?> members,
@@ -146,7 +138,6 @@ TypeScriptContext _context(
         {'config_path': path, 'options_hash': hash},
         [for (final file in files) SourceCell(file, id)],
       ),
-      config,
       options,
       gap,
       sources,
@@ -170,19 +161,6 @@ Map<String, TypeScriptSource> _sources(
     }
   }
   return Map.unmodifiable(sources);
-}
-
-final class TypeScriptDeclaration extends PackageDependencyOccurrence {
-  @override
-  final String pointer;
-  @override
-  final String range;
-  const TypeScriptDeclaration(
-    super.path,
-    this.pointer,
-    this.range, {
-    super.detail,
-  });
 }
 
 String _native(String section) =>
@@ -288,10 +266,10 @@ bool _collect(
       final constraint = constraints?[name];
       final pointer = '/$native/${name.replaceAll('/', '~1')}';
       names[name] = [
-        TypeScriptDeclaration(
+        PackageDependencyOccurrence(
           path,
-          pointer,
-          range,
+          pointer: pointer,
+          range: range,
           detail: constraint == null
               ? null
               : _detail(value, constraint.roots.keys),

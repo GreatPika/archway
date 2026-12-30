@@ -319,12 +319,18 @@ class DeclarationRootBuilder {
 }
 
 class PackageDependencyOccurrence {
-  String? get pointer => null;
-  String? get range => null;
+  final String? pointer;
+  final String? range;
   final String path;
   final DeclarationPathDetail? detail;
   final bool main;
-  const PackageDependencyOccurrence(this.path, {this.detail, this.main = true});
+  const PackageDependencyOccurrence(
+    this.path, {
+    this.pointer,
+    this.range,
+    this.detail,
+    this.main = true,
+  });
 }
 
 /// Detached acquisition evidence, reduced before bytes and exceptions are released.

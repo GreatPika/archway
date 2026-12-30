@@ -308,10 +308,7 @@ void _unusedDeclarations() {
     _peerDeclaration(app);
     expect(roots['missing/']!.mainManifest, isNull);
     expect(
-      app
-          .occurrencesOf('foo')
-          .cast<TypeScriptDeclaration>()
-          .map((o) => (o.pointer, o.range)),
+      app.occurrencesOf('foo').map((o) => (o.pointer, o.range)),
       unorderedEquals([
         ('/dependencies/foo', '^1'),
         ('/devDependencies/foo', '^1'),
@@ -343,7 +340,6 @@ void _providers() {
         expect(
           result.admission.declarations['app/']!
               .occurrencesOf('@types/foo')
-              .cast<TypeScriptDeclaration>()
               .single
               .pointer,
           '/devDependencies/@types~1foo',

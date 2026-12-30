@@ -8,37 +8,24 @@ import 'admission.dart';
 import 'guarded_process.dart';
 import 'profile.dart';
 
-final installedTypeScriptBinding = _binding(installedProcess);
-
-InspectionAdapterBinding typeScriptAdapterBinding({
-  required String node,
-  required String component,
-  required Map<String, String> digests,
-}) =>
-    _binding((runtime, _) => GuardedProcess(runtime, node, component, digests));
-
-typedef _ProcessFactory = GuardedProcess Function(RuntimeProcesses, String);
-
-InspectionAdapterBinding _binding(_ProcessFactory create) =>
-    InspectionAdapterBinding(
-      format: typeScriptProjectFormat,
-      adapterVersion: '0.1.0',
-      repeatedEvidenceCode: 'TYPESCRIPT_ANALYSIS_FAILED',
-      contextDescriptorRecovery: 'Check TypeScript configuration identities.',
-      contextMembershipRecovery: 'Check TypeScript project membership.',
-      open: (runtime, _) => _open(runtime, create),
-    );
+final installedTypeScriptBinding = InspectionAdapterBinding(
+  format: typeScriptProjectFormat,
+  adapterVersion: '0.1.0',
+  repeatedEvidenceCode: 'TYPESCRIPT_ANALYSIS_FAILED',
+  contextDescriptorRecovery: 'Check TypeScript configuration identities.',
+  contextMembershipRecovery: 'Check TypeScript project membership.',
+  open: (runtime, _) => _open(runtime),
+);
 
 Future<(GuardedProcess, String)> _prepare(
   RuntimeProcesses runtime,
-  _ProcessFactory create,
   String root,
 ) async {
-  final tool = create(runtime, root);
+  final tool = installedProcess(runtime, root);
   return (tool, await preflightNode(tool, root));
 }
 
-InspectionAdapter _open(RuntimeProcesses runtime, _ProcessFactory create) {
+InspectionAdapter _open(RuntimeProcesses runtime) {
   final ledger = <GuardedInputs>[];
   Future<(GuardedProcess, String)>? preflight;
   return InspectionAdapter(
@@ -50,7 +37,6 @@ InspectionAdapter _open(RuntimeProcesses runtime, _ProcessFactory create) {
       try {
         final (tool, observed) = await (preflight ??= _prepare(
           runtime,
-          create,
           inputs.root,
         ));
         version = observed;

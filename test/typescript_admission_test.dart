@@ -1,24 +1,17 @@
-// Exercise the real guarded component, independent compiler and Plan request
-// directly, with the independent compiler supplied by the test environment.
-// ignore_for_file: number-of-imports
-
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/adapters/typescript/admission.dart';
-import 'package:archway/src/adapters/typescript/guarded_process.dart';
-import 'package:archway/src/core/assessment/project_evidence.dart';
-import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:archway/src/observations/guarded_inputs.dart';
-import 'package:archway/src/runtime/runtime_process.dart';
-import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+
+import 'support/typescript_fixture.dart';
 
 const _files = {'a.ts', 'empty.tsx', 'b.d.mts', 'c.cts', 'unused.ts'};
 final _format = typeScriptProjectFormat;
 late String _root;
-late GuardedProcess _tool;
+final _tool = installedTypeScriptTool();
 void _put(String name, String text) {
   File(p.join(_root, name))
     ..createSync(recursive: true)
@@ -26,40 +19,16 @@ void _put(String name, String text) {
 }
 
 Future<List<TypeScriptContext>> _admit() async {
-  final request = ProjectRequest(
-    RepositorySelection(_root),
-    PlanProject('app', _format, ['./'], 0, configFile: 'app.json'),
-    CanonicalCorpus.fromAdmitted(_files).sourceViews([_format])[_format]!,
-    adapterLabel: 'TypeScript',
-    repeatedEvidenceCode: 'repeat',
-    contextDescriptorRecovery: 'descriptor',
-    contextMembershipRecovery: 'membership',
-  );
-  return (await admitTypeScript(request, _tool, GuardedInputs(_root))).contexts;
-}
-
-void _prepareTool() {
-  final component = Directory('tool/typescript/build')
-      .resolveSymbolicLinksSync();
-  _tool = GuardedProcess(
-    RuntimeProcesses(null, null),
-    Platform.environment['ARCHWAY_TEST_NODE']!,
-    component,
-    {
-      for (final file in Directory(component).listSync().whereType<File>())
-        p.basename(file.path): sha256
-            .convert(file.readAsBytesSync())
-            .toString(),
-    },
-  );
+  return (await admitTypeScript(
+    fixtureRequest(_root, _files),
+    _tool,
+    GuardedInputs(_root),
+  )).contexts;
 }
 
 void main() {
-  _prepareTool();
   setUp(() {
-    final temp = Directory.systemTemp.createTempSync();
-    addTearDown(() => temp.deleteSync(recursive: true));
-    _root = temp.resolveSymbolicLinksSync();
+    _root = temporaryProject();
     for (final name in {..._files, 'excluded.ts', 'other.js'}) {
       _put(name, '');
     }
@@ -133,17 +102,21 @@ Future<void> _verifyOptions(List<TypeScriptContext> contexts) async {
 }
 
 void _compareCompiler(TypeScriptContext context) {
+  final config = p.join(
+    _root,
+    context.admission.descriptor['config_path'] as String,
+  );
   final compiler = Platform.environment['ARCHWAY_TEST_TSC']!;
   final result = Process.runSync(compiler, [
     '--showConfig',
     '-p',
-    context.config,
+    config,
   ], workingDirectory: _root);
   expect(result.exitCode, 0, reason: result.stdout.toString());
   // Root lists precede reference redirects and transitive imports.
   final parsed = jsonDecode(result.stdout as String) as Map<String, Object?>;
   final listed = (parsed['files'] as List<Object?>).cast<String>().map(
-    (file) => p.relative(p.join(p.dirname(context.config), file), from: _root),
+    (file) => p.relative(p.join(p.dirname(config), file), from: _root),
   );
   expect(context.sources.keys, unorderedEquals(listed.where(_files.contains)));
 }

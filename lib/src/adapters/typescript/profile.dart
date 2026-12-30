@@ -12,51 +12,45 @@ Future<Map<SourceCell, CellEvidence>> profileTypeScript(
   GuardedProcess tool,
   GuardedInputs inputs,
 ) async {
-  final contexts = admission.contexts;
   final cells = {
-    for (final c in contexts)
+    for (final c in admission.contexts)
       for (final cell in c.admission.cells) (cell.file, cell.contextId): cell,
   };
-  final files = cells.values.map((c) => c.file).toSet();
+  final ids = <String, int>{};
+  for (final cell in cells.values) {
+    ids.putIfAbsent(cell.file, () => ids.length);
+  }
   final rows = await tool.run(
     TypeScriptPhase.profile,
     inputs,
-    data: {
-      ..._request(contexts, index, files),
-      'packages': admission.packages,
-      'entryFileKeys': admission.entryFileKeys.toList(),
-    },
+    data: _request(admission, index, ids),
   );
   if (rows is! List<Object?> ||
       rows.length != cells.length ||
       !inputs.accepted) {
     throw const FormatException('Profile coverage');
   }
-  final targets = _Targets(index, inputs.root, files);
+  final targets = _Targets(index, inputs.root, ids.keys);
   final result = _join(index, cells, rows, targets);
   targets.verify(inputs);
   return result;
 }
 
-Map<String, Object> _request(
-  List<TypeScriptContext> contexts,
+Map<String, Object?> _request(
+  TypeScriptAdmission admission,
   ScipIndex index,
-  Set<String> files,
-) {
-  final ids = <String, int>{};
-  for (final file in files) {
-    ids[file] = ids.length;
-  }
-  return {
-    'contexts': [for (final c in contexts) _context(c)],
-    'documents': [
-      for (final file in files)
-        _document(index.sourcesByFile[file]!, index, ids),
-    ],
-  };
-}
+  Map<String, int> ids,
+) => {
+  'contexts': [for (final c in admission.contexts) _context(c)],
+  'documents': [
+    for (final file in ids.keys)
+      _document(index.sourcesByFile[file]!, index, ids),
+  ],
+  'packages': admission.packages,
+  'entryFileKeys': admission.entryFileKeys.toList(),
+};
 
-Map<String, String> _hashes(Set<String> files, ScipIndex index) => {
+Map<String, String> _hashes(Iterable<String> files, ScipIndex index) => {
   for (final file in files)
     file: sha256.convert(index.sourcesByFile[file]!.bytes).toString(),
 };
@@ -180,7 +174,7 @@ class _Targets {
 
   final Map<String, String> hashes;
 
-  _Targets(ScipIndex index, this.root, Set<String> files)
+  _Targets(ScipIndex index, this.root, Iterable<String> files)
     : hashes = _hashes(files, index),
       sources = {
         for (final source in index.sourcesByFile.values)

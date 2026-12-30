@@ -30,11 +30,11 @@ const componentVersions = {
   'yaml': '2.9.1',
   'zimmerframe': '1.1.5',
 };
-const archiveDigest = '480acc9b81919b40149fc0fbb341cf025c436a77face951840a77fecaeb502dd';
-const archiveSize = 39653160;
+const archiveDigest = 'a1740a83d7a6c76b5e2a932f0389484454af03f7e90a28dd98d9284f3f6f262b';
+const archiveSize = 39653152;
 const componentFiles = {
   'NOTICES': (113972, '4850d084ced45dbb80d62d650363ab0bb2f6af571edd7737325fbaab78faab1f'),
-  'admission.cjs': (10261526, '6763a69e36363c4a2925cee9bd15eb38257587a651007343c699f55a4cb63895'),
+  'admission.cjs': (10261518, 'd85e7d32024ed3f7c03258100425aa27f540bd7862a96ff9294a26593e8d5657'),
   'guard.cjs': (12437, '1a050bbaecb5738aed6ebf4f640eba52853cb251db1720389ed0b145423d95b9'),
   'index.cjs': (11886531, '803118a934b9117c1f0755c650f9fd7c734199b472b9e7a311c07daf61c5f6f2'),
   'lib.d.ts': (953, '0e6477e5049e579cc5de741a70ac91235252edc0468b2e569f22de9db3357786'),

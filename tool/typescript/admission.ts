@@ -66,7 +66,7 @@ export function run({root, data, resultLimit}: Request) {
   const inherited = new Map<string, ts.ExtendedConfigCacheEntry>()
   const visited = new Map<string,string>()
   const active = new Set<string>()
-  const rows: {descriptor:{config_path:string},config:string,options:string,
+  const rows: {descriptor:{config_path:string},options:string,
     gap:string|null,sources:string[][]}[] = []
   let remaining = resultLimit
 
@@ -101,7 +101,7 @@ export function run({root, data, resultLimit}: Request) {
       config_path: path.relative(root,canonical).split(path.sep).join('/'),
       options_hash: 'sha256:' + createHash('sha256').update(options).digest('hex')
     }
-    const row = {config,descriptor,options,gap,sources}
+    const row = {descriptor,options,gap,sources}
     remaining -= Buffer.byteLength(JSON.stringify(row)) + 1
     if (remaining < 1) throw new Error('Admission overflow')
     rows.push(row)

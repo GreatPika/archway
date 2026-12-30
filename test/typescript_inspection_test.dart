@@ -10,9 +10,10 @@ import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:archway/src/inspection/inspection.dart';
 import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/runtime/runtime_process.dart';
-import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+
+import 'support/typescript_fixture.dart';
 
 const _policy = '''
 version: 5
@@ -27,7 +28,7 @@ nodes:
 ''';
 
 late String _root;
-late InspectionAdapterBinding _binding;
+final _binding = installedTypeScriptBinding;
 final _events = <String>[];
 String _fault = '';
 String? _scratch;
@@ -191,24 +192,12 @@ void _ambientLoaders() {
 }
 
 void _prepare() {
-  final component = Directory('tool/typescript/build').absolute;
-  final digests = {
-    for (final f in component.listSync().whereType<File>())
-      p.basename(f.path): sha256.convert(f.readAsBytesSync()).toString(),
-  };
   setUp(() {
     _events.clear();
     _fault = '';
     _scratch = null;
-    final temp = Directory.systemTemp.createTempSync();
-    addTearDown(() => temp.deleteSync(recursive: true));
-    _root = temp.resolveSymbolicLinksSync();
+    _root = temporaryProject();
     _project();
-    _binding = typeScriptAdapterBinding(
-      node: Platform.environment['ARCHWAY_TEST_NODE']!,
-      component: component.resolveSymbolicLinksSync(),
-      digests: digests,
-    );
   });
 }
 
@@ -312,7 +301,9 @@ void _expectFailedBatch(Report result) {
 void _cancellationTest() {
   test('one acquisition and cancellation between committed cells', () async {
     final runtime = _Runtime();
-    final session = await _binding.open(runtime, null).admit(_request());
+    final session = await _binding
+        .open(runtime, null)
+        .admit(fixtureRequest(_root, {'src/a.ts', 'src/b.ts'}, id: 'web'));
     addTearDown(session.retire);
     runtime.evidence = session.evidence;
     final pending = session.acquire();
@@ -331,20 +322,6 @@ class _Runtime extends RuntimeProcesses {
   _Runtime() : super(_start, null);
   @override
   bool get cancelled => evidence?.facts.isNotEmpty ?? false;
-}
-
-ProjectRequest _request() {
-  final format = _binding.format;
-  return ProjectRequest(
-    RepositorySelection(_root),
-    PlanProject('web', format, ['./'], 0, configFile: 'app.json'),
-    CanonicalCorpus.fromAdmitted({'src/a.ts', 'src/b.ts'})
-        .sourceViews([format])[format]!,
-    adapterLabel: 'TypeScript',
-    repeatedEvidenceCode: 'repeat',
-    contextDescriptorRecovery: 'descriptor',
-    contextMembershipRecovery: 'membership',
-  );
 }
 
 void _alterProfile(List<String> lines) {

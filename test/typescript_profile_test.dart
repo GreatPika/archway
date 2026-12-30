@@ -7,7 +7,6 @@ import 'dart:io';
 import 'package:archway/src/adapters/scip/scip.dart';
 import 'package:archway/src/adapters/scip/scip.g.dart';
 import 'package:archway/src/adapters/typescript/admission.dart';
-import 'package:archway/src/adapters/typescript/guarded_process.dart';
 import 'package:archway/src/adapters/typescript/profile.dart';
 import 'package:archway/src/core/assessment/assessment.dart';
 import 'package:archway/src/core/assessment/project_evidence.dart';
@@ -16,15 +15,15 @@ import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:archway/src/core/plan/project_format.dart';
 import 'package:archway/src/observations/guarded_inputs.dart';
 import 'package:archway/src/policy_loading/policy_loader.dart';
-import 'package:archway/src/runtime/runtime_process.dart';
-import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+
+import 'support/typescript_fixture.dart';
 
 part 'typescript_packages.dart';
 
 late String _root;
-late GuardedProcess _tool;
+final _tool = installedTypeScriptTool();
 const _target = 'lib/value.ts';
 const _value =
     'console.log("loaded"); export type T = string; export const v = 1;';
@@ -80,16 +79,7 @@ void _prepare(Map<String, String> files, bool shared) {
 }
 
 Future<TypeScriptAdmission> _admit(Set<String> files, GuardedInputs inputs) {
-  final request = ProjectRequest(
-    RepositorySelection(_root),
-    PlanProject('app', _format, ['./'], 0, configFile: 'app.json'),
-    CanonicalCorpus.fromAdmitted(files).sourceViews([_format])[_format]!,
-    adapterLabel: 'TypeScript',
-    repeatedEvidenceCode: 'repeat',
-    contextDescriptorRecovery: 'descriptor',
-    contextMembershipRecovery: 'membership',
-  );
-  return admitTypeScript(request, _tool, inputs);
+  return admitTypeScript(fixtureRequest(_root, files), _tool, inputs);
 }
 
 ScipIndex _index(
@@ -131,26 +121,9 @@ ScipIndex _index(
   );
 }
 
-void _prepareTool() {
-  final component = Directory('tool/typescript/build')
-      .resolveSymbolicLinksSync();
-  _tool = GuardedProcess(
-    RuntimeProcesses(null, null),
-    Platform.environment['ARCHWAY_TEST_NODE']!,
-    component,
-    {
-      for (final f in Directory(component).listSync().whereType<File>())
-        p.basename(f.path): sha256.convert(f.readAsBytesSync()).toString(),
-    },
-  );
-}
-
 void main() {
-  _prepareTool();
   setUp(() {
-    final temp = Directory.systemTemp.createTempSync();
-    addTearDown(() => temp.deleteSync(recursive: true));
-    _root = temp.resolveSymbolicLinksSync();
+    _root = temporaryProject();
   });
   for (final ext in ['ts', 'tsx']) {
     test('exact $ext inventory including nested types and wrappers', () async {
