@@ -20,7 +20,7 @@ void main() {
     );
     addTearDown(() => root.delete(recursive: true));
     await File('${root.path}/architecture.yaml').writeAsString('''
-version: 4
+version: 5
 projects:
   - {id: z, adapter: dart, package_roots: [./]}
   - {id: a, adapter: dart, package_roots: [./]}
@@ -58,6 +58,7 @@ nodes: []
         );
       },
     );
+    await _rejectBeforeOpening(root, binding, events);
     final out = StringBuffer(), err = StringBuffer();
     final code = await CLI(bindings: InspectionBindings([binding]))
         .run(['--root', root.path, 'check'], CliStreams(out, err));
@@ -94,3 +95,47 @@ nodes: []
     expect(schema.errors(result), isEmpty);
   });
 }
+
+Future<void> _rejectBeforeOpening(
+  Directory root,
+  InspectionAdapterBinding binding,
+  List<String> events,
+) async {
+  final file = File('${root.path}/architecture.yaml');
+  final valid = await file.readAsString();
+  for (final invalid in _invalidPolicies(valid)) {
+    await file.writeAsString(invalid);
+    final output = StringBuffer(), errors = StringBuffer();
+    final status = await CLI(bindings: InspectionBindings([binding]))
+        .run(['--root', root.path, 'check'], CliStreams(output, errors));
+    final frame = jsonObject(jsonDecode(output.toString()));
+    expect(events, isEmpty, reason: invalid);
+    expect(status, 2);
+    expect(frame['status'], 'invalid_policy', reason: invalid);
+    expect(frame['diagnostics'], isNotEmpty);
+    expect(frame['schema_version'], 7);
+    expect(errors.isEmpty, isTrue);
+  }
+  await file.writeAsString(valid);
+}
+
+List<String> _invalidPolicies(String valid) => [
+  for (final header in [
+    'version: 4',
+    '# version: 5',
+    'nested: {version: 5}',
+    'version: "5"',
+    'version: 5.0',
+    'version: 5\nversion: 5',
+    'version: 5\nscope: []',
+    'version: 5\nunknown: true',
+    'version: 6',
+    'version: [',
+  ])
+    valid.replaceFirst('version: 5', header),
+  valid.replaceFirst('adapter: dart', 'adapter: dart, tsconfig: tsconfig.json'),
+  valid.replaceFirst(
+    'adapter: dart',
+    'adapter: typescript, tsconfig: tsconfig.json',
+  ),
+];

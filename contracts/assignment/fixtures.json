@@ -395,5 +395,16 @@
     "expected_analysis": "not_attempted; incoming local edge preserved",
     "expected_candidates": [],
     "expected_unresolved_project_ids": []
+  },
+  {
+    "id": "A27",
+    "scenario": "One project opts into two source contexts",
+    "path": "a.ts",
+    "projects": [{"id": "app", "source_extensions": [".ts"], "allows_multiple_contexts": true}],
+    "observations": [{"project_id": "app", "discovery_complete": true, "cells": [{"source": "a.ts", "context_id": "b"}, {"source": "a.ts", "context_id": "a"}]}],
+    "expected_assignment": "assigned",
+    "expected_analysis": "complete",
+    "expected_candidates": [{"project_id": "app", "context_id": "a"}, {"project_id": "app", "context_id": "b"}],
+    "expected_unresolved_project_ids": []
   }
 ]

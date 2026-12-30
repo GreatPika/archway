@@ -170,6 +170,7 @@ String? _layerPointer(Map<String, Object?> policy, String a, String b) {
 // transaction before forest/public checks, independent of production Plan.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity
 void validatePolicy(Map<String, Object?> policy) {
+  require(policy['version'] == 5, 'Expected policy v5.');
   final external = policy['external_dependencies'] as Map<String, Object?>?;
   final modules = external?['modules'] as Map<String, Object?>?;
   final nodes = (policy['nodes'] as List<Object?>).cast<Map<String, Object?>>();
@@ -184,16 +185,10 @@ void validatePolicy(Map<String, Object?> policy) {
   final bindings = (external?['packages'] as List<Object?>? ?? const [])
       .cast<Map<String, Object?>>();
   final seen = <(String, String)>{};
-  final projects = (policy['projects'] as List<Object?>)
-      .cast<Map<String, Object?>>();
+  final projects = _admittedProjects(policy);
   for (final (index, binding) in bindings.indexed) {
     final id = binding['project'] as String;
-    final project = projects
-        .where(
-          (candidate) =>
-              candidate['id'] == id && candidate['adapter'] == 'dart',
-        )
-        .firstOrNull;
+    final project = projects[id];
     require(
       project != null,
       'UNKNOWN_PROJECT_ID: /external_dependencies/packages/$index/project',
@@ -209,7 +204,7 @@ void validatePolicy(Map<String, Object?> policy) {
       seen.add((id, root)),
       'DUPLICATE_PACKAGE_BINDING: /external_dependencies/packages/$index/root',
     );
-    _validateBindingRole(policy, binding, root);
+    _validateBindingRole(policy, binding);
   }
   _validatePlacements(policy, bindings);
   _validatePathConstraints(policy, bindings);
@@ -298,9 +293,9 @@ void _validatePathConstraints(
 ) {
   for (final binding in bindings) {
     for (final section in [
-      'dependencies',
-      'dev_dependencies',
-      'dependency_overrides',
+      ...requiredSections(policy, binding),
+      if (!isTypeScriptProject(policy, binding['project']))
+        'dependency_overrides',
     ]) {
       final rules = binding[section] as Map<String, Object?>? ?? const {};
       final constraints =
@@ -340,13 +335,54 @@ void _validatePathConstraints(
   }
 }
 
+Map<Object?, Map<String, Object?>> _admittedProjects(
+  Map<String, Object?> policy,
+) => {
+  for (final project
+      in (policy['projects'] as List<Object?>).cast<Map<String, Object?>>())
+    if (project['adapter'] == 'dart' || project['adapter'] == 'typescript')
+      project['id']: project,
+};
+
+bool isTypeScriptProject(Map<String, Object?> policy, Object? id) =>
+    (policy['projects'] as List<Object?>).cast<Map<String, Object?>>().any(
+      (project) => project['id'] == id && project['adapter'] == 'typescript',
+    );
+
+String manifestPath(Map<String, Object?> policy, Map<String, Object?> binding) {
+  final root = normalize('${binding['root']}/');
+  final basename = isTypeScriptProject(policy, binding['project'])
+      ? 'package.json'
+      : 'pubspec.yaml';
+  return '${root == './' ? '' : root}$basename';
+}
+
+List<String> requiredSections(
+  Map<String, Object?> policy,
+  Map<String, Object?> binding,
+) => isTypeScriptProject(policy, binding['project'])
+    ? const [
+        'dependencies',
+        'dev_dependencies',
+        'optional_dependencies',
+        'peer_dependencies',
+      ]
+    : const ['dependencies', 'dev_dependencies'];
+
+String packageSelector(
+  Map<String, Object?> policy,
+  Map<String, Object?> binding,
+  Object? name,
+) => isTypeScriptProject(policy, binding['project'])
+    ? 'npm:$name'
+    : 'package:$name';
+
 String? manifestRole(
   Map<String, Object?> policy,
   Map<String, Object?> binding,
 ) {
-  final root = normalize('${binding['root']}/');
   return binding['owner'] as String? ??
-      ownership(policy, '${root == './' ? '' : root}pubspec.yaml').$1;
+      ownership(policy, manifestPath(policy, binding)).$1;
 }
 
 // Independent finite placement admission deliberately scans the small registry.
@@ -372,20 +408,19 @@ void _validatePlacements(
           .firstOrNull;
       require(selected != null, 'Unknown placement binding');
       final binding = selected as Map<String, Object?>;
-      final root = normalize('${binding['root']}/');
       require(
-        binding['owner'] != null ||
-            ownership(policy, '${root == './' ? '' : root}pubspec.yaml').$1 !=
-                null,
+        manifestRole(policy, binding) != null,
         'Unresolved placement manifest role',
       );
     }
   }
   for (final binding in bindings) {
-    for (final section in ['dependencies', 'dev_dependencies']) {
+    for (final section in requiredSections(policy, binding)) {
       final rules = binding[section] as Map<String, Object?>?;
       for (final name in rules?['required'] as List<Object?>? ?? const []) {
-        final allowed = declarations['package:$name'] as List<Object?>?;
+        final allowed =
+            declarations[packageSelector(policy, binding, name)]
+                as List<Object?>?;
         require(
           allowed == null ||
               allowed.cast<Map<String, Object?>>().any(
@@ -407,13 +442,9 @@ void _validatePlacements(
 void _validateBindingRole(
   Map<String, Object?> policy,
   Map<String, Object?> binding,
-  String root,
 ) {
   final explicit = binding['owner'];
-  final lexical = ownership(
-    policy,
-    '${root == './' ? '' : root}pubspec.yaml',
-  ).$1;
+  final lexical = ownership(policy, manifestPath(policy, binding)).$1;
   require(
     explicit == null ||
         (policy['nodes'] as List<Object?>).cast<Map<String, Object?>>().any(
@@ -425,7 +456,7 @@ void _validateBindingRole(
     explicit == null || lexical == null || explicit == lexical,
     'Contradicting manifest module owner',
   );
-  for (final section in ['dependencies', 'dev_dependencies']) {
+  for (final section in requiredSections(policy, binding)) {
     final rules = binding[section] as Map<String, Object?>?;
     final required = rules?['required'] as List<Object?>? ?? const [];
     require(
@@ -588,6 +619,20 @@ String _normalizePublicFile(Object? raw, String pointer) {
 }
 
 /// Finite specification scans original rules, independently of runtime indexes.
+Map<String, Object?> forUseKind(Map<String, Object?> policy, bool typeOnly) {
+  final rules =
+      policy['forbidden_dependencies'] as Map<String, Object?>? ?? const {};
+  return {
+    ...policy,
+    'forbidden_dependencies': {
+      for (final entry in rules.entries)
+        if ((entry.value as Map<String, Object?>)['type_only'] == null ||
+            (entry.value as Map<String, Object?>)['type_only'] == typeOnly)
+          entry.key: entry.value,
+    },
+  };
+}
+
 List<String> directLocalPointers(
   Map<String, Object?> policy,
   String source,

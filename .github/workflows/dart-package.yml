@@ -16,7 +16,6 @@ on:
       - '!.github/workflows/architecture.yml'
       - '!.github/workflows/decisions.yml'
       - '!.github/workflows/explorer.yml'
-      - '!tool/explorer/**'
       - '!tool/ci/README.md'
       - '!tool/validation/verify_adr.py'
       - '!test/tool/test_verify_adr.py'
@@ -109,6 +108,29 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Dependency preparation failed.' }
           git diff --exit-code -- pubspec.lock
           if ($LASTEXITCODE -ne 0) { throw 'Lock changed during preparation.' }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - name: Remember incompatible Node for the installed negative control
+        run: |
+          "ARCHWAY_OLD_NODE=$(Split-Path (Get-Command node).Source)" >> $env:GITHUB_ENV
+      - uses: ./tool/ci
+      - name: Prepare mixed self-inspection
+        run: |
+          dart --suppress-analytics run bin/archway.dart setup typescript --offline tool/typescript/typescript.bin
+          if ($LASTEXITCODE -ne 0) { throw 'Offline setup failed.' }
+          "ARCHWAY_TEST_NODE=$((Get-Command node).Source)" >> $env:GITHUB_ENV
+      - name: Prepare the independent TypeScript test compiler
+        run: |
+          $oracle = Join-Path $env:RUNNER_TEMP 'archway-compiler'
+          npm install --prefix $oracle --ignore-scripts --no-audit --no-fund typescript@7.1.2
+          if ($LASTEXITCODE -ne 0) { throw 'Compiler installation failed.' }
+          $name = if ($IsWindows) { 'tsc.exe' } else { 'tsc' }
+          $tsc = @(Get-ChildItem "$oracle/node_modules/@typescript/typescript-*/lib/$name")
+          if ($tsc.Count -ne 1 -or (& $tsc[0].FullName --version) -ne 'Version 7.1.2') {
+            throw 'Expected one native TypeScript 7.1.2 compiler.'
+          }
+          "ARCHWAY_TEST_TSC=$($tsc[0].FullName)" >> $env:GITHUB_ENV
       - name: Analyze package
         run: |
           dart --suppress-analytics analyze

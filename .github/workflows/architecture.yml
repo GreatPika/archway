@@ -7,6 +7,14 @@ on:
       - 'bin/**'
       - 'lib/**'
       - architecture.yaml
+      - 'tool/**/*.ts'
+      - 'tool/**/*.tsx'
+      - 'tool/**/*.mts'
+      - 'tool/**/*.cts'
+      - 'tool/typescript/**'
+      - tool/ci/action.yml
+      - test/self_check_test.dart
+      - 'test/support/**'
       - pubspec.yaml
       - pubspec.lock
       - 'contracts/**'
@@ -41,10 +49,13 @@ jobs:
           persist-credentials: false
       - if: steps.version.outputs.publish == 'true'
         uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+      - if: steps.version.outputs.publish == 'true'
+        uses: ./tool/ci
       - name: Check architecture and build a fresh site
         if: steps.version.outputs.publish == 'true'
         run: |
           dart --suppress-analytics pub get --enforce-lockfile
+          dart --suppress-analytics run bin/archway.dart setup typescript --offline tool/typescript/typescript.bin
           dart --suppress-analytics test test/self_check_test.dart
           mkdir "$RUNNER_TEMP/site"
           # Stdout produces links relative to the site root.

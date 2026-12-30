@@ -11,17 +11,156 @@ import 'dart:io';
 import 'package:archway/src/cli/cli.dart';
 import 'package:archway/src/cli/cli_output.dart'
     show RenderedExport, CliIdentity, CliOutcome, CliRenderer, CliStatus;
+import 'package:archway/src/core/assessment/project_evidence.dart';
+import 'package:archway/src/inspection/inspection_adapter_binding.dart';
 import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:archway/src/policy_loading/policy_loader.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../tool/validation/json_schema.dart';
 import 'support/json_values.dart';
 
 // Keep platform export-route setup, permission skips, and byte-preservation
 // assertions together in each CLI scenario; their nesting is fixture control.
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index, maximum-nesting-level
 void main() {
+  for (final entries in [
+    ['private.dart', 'other.dart'],
+    ['other.dart', 'private.dart'],
+    ['private.dart', null],
+    [null, 'private.dart'],
+    ['proved.dart', 'proved.dart'],
+  ]) {
+    test('actual map qualifies the repeated named target $entries', () async {
+      final root = await graphRoot();
+      File('${root.path}/src/core/b.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync("import 'package:river/public.dart';");
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final cli = CLI(
+        bindings: InspectionBindings([_repeatedBinding(entries)]),
+      );
+      final exit = await cli.run([
+        '--root',
+        root.path,
+        ..._actual,
+      ], CliStreams(out, err));
+      expect(exit, 0, reason: err.toString());
+      final document = out.toString();
+      expect(document, contains('package#58;river'));
+      expect(document, isNot(contains('private.dart')));
+      expect(document, isNot(contains('other.dart')));
+      expect(document.contains('proved.dart'), entries.first == 'proved.dart');
+    });
+  }
+
+  for (final (status, exit, directive, code) in [
+    ('ok', 0, "import 'dart:io';", ''),
+    ('negative', 1, "import '../app/a.dart';", 'DEPENDENCY_NOT_ALLOWED'),
+    (
+      'incomplete',
+      2,
+      "import '../app/a.dart'; import 'missing.dart';",
+      'UNRESOLVED_IMPORT',
+    ),
+  ]) {
+    test(
+      'actual Mermaid publishes $status with check exit and evidence',
+      () async {
+        final root = await _preparedGraph(directive);
+        var completed = 0;
+        final out = StringBuffer();
+        final err = StringBuffer();
+        final result = await CLI(onCheckedInputs: (_) => completed++)
+            .run(['--root', root.path, ..._actual], CliStreams(out, err));
+        expect(result, exit, reason: err.toString());
+        expect(completed, status == 'incomplete' ? 0 : 1);
+        if (exit == 0) {
+          expect(err.toString(), isEmpty);
+        } else {
+          _expectDiagnostic(
+            (result, out.toString(), err.toString()),
+            exit,
+            status,
+            code,
+          );
+        }
+        _expectMermaid(out.toString(), status, exit);
+      },
+    );
+  }
+  test(
+    'actual export preserves negative output and protects existing inputs',
+    () async {
+      final root = await _preparedGraph("import '../app/a.dart';");
+      const file = [..._actual, '--out', 'map.mmd'];
+      final saved = await run(root, file);
+      _expectDiagnostic(saved, 1, 'negative', 'DEPENDENCY_NOT_ALLOWED');
+      expect(saved.$2, isEmpty);
+      final target = File('${root.path}/map.mmd');
+      final bytes = target.readAsBytesSync();
+      expect(utf8.decode(bytes), contains('negative'));
+      _expectDiagnostic(
+        await run(root, file),
+        2,
+        'error',
+        'EXPORT_TARGET_EXISTS',
+      );
+      expect(target.readAsBytesSync(), bytes);
+      final policy = File('${root.path}/architecture.yaml');
+      final original = policy.readAsBytesSync();
+      _expectDiagnostic(
+        await run(root, [
+          ..._actual,
+          '--out',
+          'architecture.yaml',
+          '--overwrite',
+        ]),
+        2,
+        'error',
+        'EXPORT_WRITE_FAILED',
+      );
+      expect(policy.readAsBytesSync(), original);
+    },
+  );
+  test('actual admission failures never publish a document', () async {
+    final root = await graphRoot();
+    File('${root.path}/architecture.yaml').writeAsStringSync('version: 4');
+    for (final (args, exit, status) in [
+      ([..._actual, '--actual'], 64, 'usage_error'),
+      (['export', '--actual=true', '--format', 'html'], 64, 'usage_error'),
+      (_actual, 2, 'invalid_policy'),
+    ]) {
+      final result = await run(root, [...args, '--out', 'map']);
+      expect(result.$1, exit);
+      expect(result.$2, isEmpty);
+      _expectStatus(result.$3, status);
+      expect(File('${root.path}/map').existsSync(), isFalse);
+    }
+    final missing = Directory('${root.path}/absent');
+    _expectDiagnostic(
+      await run(missing, _actual),
+      64,
+      'usage_error',
+      'USAGE_ERROR',
+    );
+  });
+  test(
+    'actual cancellation before policy publication writes only diagnostics',
+    () async {
+      final root = await graphRoot();
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final exit = await CLI(cancelled: Future<void>.value())
+          .run(['--root', root.path, ..._actual], CliStreams(out, err));
+      expect(exit, 2);
+      expect(out.toString(), isEmpty);
+      _expectStatus(err.toString(), 'error');
+    },
+  );
+
   test(
     'HTML resolves contracts from the normalized output directory',
     () async {
@@ -932,9 +1071,9 @@ void main() {
       expect(export.$1, 0);
       expect(
         export.$2,
-        'archway [--root ROOT] export [--policy PATH] --format mermaid|html '
+        'archway [--root ROOT] export [--policy PATH] [--actual] --format mermaid|html '
         '[--explorer-dictionary PATH] [--out PATH [--overwrite]]\n'
-        'Exports the complete declared graph. Mermaid or standalone HTML goes to stdout or the file; '
+        'Exports declared permissions by default. --actual checks prepared projects and maps observed dependencies, including violations and gaps. Mermaid or standalone HTML goes to stdout or the file; '
         'JSON diagnostics go to stderr. --explorer-dictionary supplies a root-relative Explorer interface dictionary for HTML only.\n',
       );
       expect(exportErr.toString(), '');
@@ -947,7 +1086,7 @@ void main() {
 }
 
 const _graphPolicy = {
-  'version': 4,
+  'version': 5,
   'subsystems': <Object?>[],
   'projects': [
     {
@@ -1032,7 +1171,7 @@ void _expectWriteFailure(
   final frame = jsonObject(jsonDecode(result.$3));
   expect(frame, {
     'command': 'export',
-    'schema_version': 6,
+    'schema_version': 7,
     'tool_versions': {'archway': archwayVersion, 'projects': <Object?>[]},
     'resolved_root': selection.root,
     'policy_path': selection.policyPath,
@@ -1054,3 +1193,119 @@ void _expectWriteFailure(
     ],
   });
 }
+
+const _actual = [..._mermaidExport, '--actual'];
+final _exportSchema = ContractSchema(
+  jsonDecode(
+    File('contracts/json/export-diagnostics.schema.json').readAsStringSync(),
+  ),
+);
+void _expectDiagnostic(
+  (int, String, String) result,
+  int exit,
+  String status,
+  String code,
+) {
+  expect(result.$1, exit, reason: result.$3);
+  expect(result.$3, matches(r'^\{[^\r\n]*\}\n$'));
+  final frame = jsonObject(jsonDecode(result.$3));
+  expect(_exportSchema.errors(frame), isEmpty);
+  expect(frame['status'], status);
+  expect(frame['exit_code'], exit);
+  expect(
+    jsonObjects(frame['diagnostics']).map((d) => d['code']),
+    contains(code),
+  );
+}
+
+Future<Directory> _preparedGraph(String directive) async {
+  final root = await graphRoot();
+  for (final entry in {
+    'pubspec.yaml': 'name: app\nenvironment: {sdk: ^3.14.0}',
+    '.dart_tool/package_config.json': '{"configVersion":2,"packages":[{"name":"app","rootUri":"../","packageUri":"lib/","languageVersion":"3.14"}]}',
+    'src/app/a.dart': '',
+    'src/core/b.dart': directive,
+  }.entries) {
+    File('${root.path}/${entry.key}')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(entry.value);
+  }
+  return root;
+}
+
+void _expectMermaid(String source, String status, int exit) {
+  final document = source.replaceAllMapped(
+    RegExp(r'#(\d+);'),
+    (m) => String.fromCharCode(int.parse(m[1] as String)),
+  );
+  expect(document, contains('flowchart LR'));
+  expect(document, contains(status));
+  expect(document, contains('dart:app:'));
+  expect(document, contains('src/core/b.dart:1:1'));
+  expect(document, contains(exit == 0 ? 'dart:io' : 'src/app/a.dart'));
+  expect(document, isNot(contains('leaf')));
+  expect(' -->'.allMatches(document), hasLength(1));
+  if (exit != 0) expect(document, contains('/nodes/1/allows'));
+  if (status == 'incomplete') expect(document, contains('missing.dart'));
+}
+
+void _expectStatus(String stderr, String status) {
+  final frame = jsonObject(jsonDecode(stderr));
+  expect(_exportSchema.errors(frame), isEmpty);
+  expect(frame['status'], status);
+}
+
+InspectionAdapterBinding _repeatedBinding(List<String?> files) =>
+    InspectionAdapterBinding(
+      format: dartProjectFormat,
+      adapterVersion: 'fixture',
+      repeatedEvidenceCode: 'DART_ANALYSIS_FAILED',
+      contextDescriptorRecovery: 'Repair descriptor',
+      contextMembershipRecovery: 'Repair membership',
+      open: (_, _) => InspectionAdapter(
+        admit: (request) async {
+          final cells = [
+            for (final _ in files) SourceCell('src/core/b.dart', 'ctx'),
+          ];
+          final evidence = ProjectEvidence(
+            request,
+            [
+              ContextAdmission('ctx', {'root': './'}, cells),
+            ],
+            [],
+            [],
+            discoveryComplete: true,
+          );
+          return ProjectSession(
+            evidence,
+            acquire: () async {
+              for (final (index, cell) in cells.indexed) {
+                cell.coverage = WorkCoverage.complete;
+                CellRecorder(
+                  evidence,
+                  cell,
+                ).record(_riverImport(cell, files[index]), 0);
+              }
+            },
+            retire: () => Future<void>.value(),
+          );
+        },
+      ),
+    );
+
+DirectDependencyFact _riverImport(SourceCell cell, String? entry) =>
+    DirectDependencyFact(
+      source: cell.file,
+      contextId: cell.contextId,
+      span: (startLine: 1, startColumn: 1, endLine: 1, endColumn: 36),
+      branch: 0,
+      kind: DependencyRelation('import', participatesInGraph: true),
+      specifier: 'package:river/public.dart',
+      typeOnly: false,
+      target: DirectNamedTarget(
+        DirectNamedTargetKind.external,
+        'package:river/public.dart',
+        'package:river',
+        entryFile: entry,
+      ),
+    );

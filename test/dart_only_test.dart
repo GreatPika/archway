@@ -17,9 +17,8 @@ import 'package:test/test.dart';
 
 import 'support/json_values.dart';
 
-// Init, adapter admission and corpus selection enforce the same Dart-only
-// support contract. Literal unsupported-input, no-write and coverage controls
-// distinguish refusal from silently accepting another source language.
+// Keep default init and unsupported-template controls alongside explicitly
+// Dart-only policy loading and corpus selection.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index
 void main() {
   test('private mixed policy queries never open native bindings and public defaults reject them', () async {
@@ -140,7 +139,7 @@ void main() {
     expect(await root.list().length, 0);
   });
 
-  for (final template in ['typescript', 'mixed']) {
+  for (final template in ['javascript', 'mixed']) {
     test(
       'init rejects unsupported $template template without writes',
       () async {
@@ -162,7 +161,7 @@ void main() {
   }
 
   test(
-    'TypeScript policy declaration is rejected at its adapter pointer',
+    'Dart-only formats reject a TypeScript declaration at its adapter pointer',
     () async {
       final root = await fixture(
         scope: [],
@@ -230,7 +229,7 @@ Future<Directory> fixture({
   addTearDown(() => root.delete(recursive: true));
   await File('${root.path}/architecture.yaml').writeAsString(
     jsonEncode({
-      'version': 4,
+      'version': 5,
       'subsystems': <Object?>[],
       'projects': projects,
       'scope': scope,

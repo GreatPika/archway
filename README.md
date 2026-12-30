@@ -1,6 +1,6 @@
 # Archway
 
-Archway checks Dart imports against rules you define in YAML. You can let
+Archway checks Dart and TypeScript imports against rules you define in YAML. You can let
 the UI depend on business logic and catch imports that go the other way.
 
 See [Archway’s own rules](architecture.yaml) and [interactive graph](https://greatpika.github.io/archway/).
@@ -8,13 +8,25 @@ See [Archway’s own rules](architecture.yaml) and [interactive graph](https://g
 ## Install the preview
 
 Requires Git and Dart SDK `^3.14.0`.
+For offline use, prepare the SDK and dependencies first. Dart needs no Node.js.
 
 ```sh
-dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.7.1}}'
+dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.8.0}}'
 archway --help
 ```
 
 [Release notes](https://github.com/GreatPika/archway/releases)
+
+## Upgrade or roll back
+
+This release requires **policy v5** and emits **JSON v7**, including errors
+and export diagnostics. Save your policy bytes, prior release and consumers
+before installing. Update [readers](contracts/json/public-contract.md) first,
+including `priority_unknown` on path queries. In an existing Dart v4 policy,
+change only the root version to `5` by hand. Run `archway validate`, prepare
+the project, then run `archway check`. Archway never converts policies.
+To roll back, restore the saved policy, release and readers together and
+rerun both commands. Keep any installed components needed by that release.
 
 ## Catch a forbidden import
 
@@ -34,7 +46,7 @@ Save this as `architecture.yaml` beside `pubspec.yaml`. The `allows` lists
 let `app` import `core` and forbid the reverse.
 
 ```yaml
-version: 4
+version: 5
 projects:
   - {id: demo, adapter: dart, package_roots: [./]}
 scope: [lib/]
@@ -72,6 +84,32 @@ const title = label;" > lib/app/title.dart
 archway check
 ```
 
+## Check TypeScript
+
+Use `archway init --template typescript` for a new policy. It points to
+`tsconfig.json` and leaves scope empty. For a mixed project, keep the Dart
+entry and add this item under `projects` with a distinct ID.
+
+```yaml
+  - {id: web, adapter: typescript, package_roots: [./], tsconfig: tsconfig.json}
+```
+
+Set scope and ownership for your sources. Prepare the project, dependencies
+and configuration separately. Run `archway validate` before checking.
+Only TypeScript inspection needs system Node.js `26.15.0` on PATH outside
+the repository and a matching component. Linux, macOS and Windows are preview
+candidates only. No platform is release-qualified. Other hosts are unsupported.
+For this repository follow the [mixed self-check](tool/ci/README.md#mixed-self-check).
+
+For this preview, clone the repository at `v0.8.0` and build the component
+in `tool/typescript` with
+`npm ci --ignore-scripts` and `npm run build -- --release`, then pass the
+archive to `archway setup typescript --offline typescript.bin`. Setup verifies the archive
+and stores only the extracted files outside the project. Keep `typescript.bin`
+separately for offline reinstallation. Keep earlier digests for rollback.
+`archway check` never installs tools. Missing prerequisites leave TypeScript
+incomplete and preserve independent Dart findings.
+
 ## Check a planned import
 
 Even before `page.dart` exists, this query returns `"policy_decision":"allowed"`.
@@ -95,7 +133,10 @@ For another skills directory, add `--dir DIR` to either sync command.
 
 To explore declared permissions offline, run
 `archway export --format html --out architecture.html` and open the file
-in a browser with JavaScript enabled.
+in a browser with JavaScript enabled. For observed dependencies, prepare
+the projects and run `archway export --actual --format html --out actual.html`.
+Use `--format mermaid` for a flowchart. Both formats retain findings and gaps
+on check exits 1 and 2. Read stderr for diagnostics before using a partial map.
 
 [Commands](contracts/json/public-contract.md#cli-grammar) ·
 [Exit codes](contracts/json/public-contract.md#exact-statusexit-mapping) ·

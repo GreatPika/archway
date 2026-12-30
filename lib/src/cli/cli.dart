@@ -7,6 +7,10 @@ import '../bootstrap/bootstrap.dart';
 import '../inspection/inspection.dart';
 import '../inspection/inspection_adapter_binding.dart';
 import '../adapters/dart/dart_adapter.dart';
+import '../adapters/typescript/typescript_adapter.dart';
+import '../setup/component.dart';
+import '../setup/installation.dart';
+import '../setup/typescript_component.dart';
 import '../io/physical_paths.dart';
 import '../core/plan/plan.dart';
 import '../core/plan/policy_definition.dart';
@@ -15,6 +19,7 @@ import 'cli_output.dart';
 import 'explorer_dictionary.dart';
 import 'invocation.dart';
 import 'mermaid.dart';
+import 'observed_map.dart';
 import 'skill.dart';
 
 export 'cli_output.dart' show CliStreams, archwayVersion;
@@ -24,11 +29,16 @@ export 'cli_output.dart' show CliStreams, archwayVersion;
 // forwarding service would only move the same dependencies behind another layer.
 // ignore: coupling-between-object-classes
 class CLI {
-  final InspectionBindings bindings;
+  static final _installedBindings = InspectionBindings([
+    dartAdapterBinding,
+    installedTypeScriptBinding,
+  ]);
+  final InspectionBindings? _providedBindings;
+  InspectionBindings get bindings => _providedBindings ?? _installedBindings;
   final Future<void>? cancelled;
   final void Function(InputRecheck)? onCheckedInputs;
   CLI({InspectionBindings? bindings, this.cancelled, this.onCheckedInputs})
-    : bindings = bindings ?? InspectionBindings([dartAdapterBinding]);
+    : _providedBindings = bindings;
 
   // Admission must finish before routes acquire policy or write output.
   // keeping its failure precedence here makes the public run seam auditable.
@@ -63,6 +73,11 @@ class CLI {
         ),
       );
     }
+    if (invocation.command == 'setup') {
+      return renderer.write(
+        await _setup(root, invocation.options['--offline']),
+      );
+    }
     if (invocation.command == 'skill') {
       return renderer.write(syncSkill(invocation, root));
     }
@@ -73,36 +88,60 @@ class CLI {
       root,
       invocation.options['--policy'] ?? 'architecture.yaml',
     );
-    if (invocation.command == 'check') {
-      final report = await Inspection(
-        bindings: bindings,
-        cancelled: cancelled,
-        onCheckedInputs: onCheckedInputs,
-      ).check(selection);
-      return renderer.write(
-        CliOutcome.inspection(
-          CliIdentity('check', root, selection.policyPath, report.policyHash),
-          report,
-        ),
-      );
+    if (invocation.requiresInspection) {
+      return _inspect(invocation, selection, renderer);
     }
     return _runPolicy(invocation, selection, renderer);
+  }
+
+  Future<int> _inspect(
+    Invocation invocation,
+    RepositorySelection selection,
+    CliRenderer renderer,
+  ) async {
+    final actual = invocation.command == 'export';
+    final report = await Inspection.deferred(
+      () => bindings,
+      cancelled: cancelled,
+      onCheckedInputs: onCheckedInputs,
+    ).check(selection, includeDeclarations: actual);
+    final identity = CliIdentity(
+      invocation.command,
+      selection.root,
+      selection.policyPath,
+      report.policyHash,
+    );
+    if (!actual) {
+      return renderer.write(CliOutcome.inspection(identity, report));
+    }
+    final result = CliOutcome(
+      identity,
+      CliStatus.parse(report.status),
+      invocation.exportPayload,
+      exportDiagnostics(report),
+      projectVersions: report.projectVersions,
+    );
+    if (report.payload['policy_valid'] != true) return renderer.write(result);
+    return _export(invocation, selection, renderer, (
+      result,
+      (dictionary) =>
+          _renderObserved(report, invocation, selection.policyPath, dictionary),
+    ));
   }
 
   // A single admitted load supplies policy identity and diagnostics to either a
   // completed query or export. Keeping publication here prevents an export write
   // from bypassing load failure and cancellation.
   // Active vocabulary usage errors share the accepted-load publication boundary.
-  // Measured complexity 11 and maintainability 0.496 preserve that transaction.
-  // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity, maintainability-index
+  // ignore: halstead-volume, source-lines-of-code
   Future<int> _runPolicy(
     Invocation invocation,
     RepositorySelection selection,
     CliRenderer renderer,
   ) async {
-    final loaded = await loadPlan(
+    final loaded = await loadPlanWithFormats(
       selection,
-      formats: bindings.formats,
+      formats: () => bindings.formats,
       cancelled: cancelled,
       evaluateExamples: invocation.command == 'validate',
     );
@@ -130,6 +169,26 @@ class CLI {
       diagnostics,
     );
     if (plan == null) return renderer.write(result);
+    return _export(invocation, selection, renderer, (
+      result,
+      (dictionary) => invocation.options['--format'] == 'html'
+          ? formatExplorerHtml(
+              plan,
+              selection.policyPath,
+              outputPath: invocation.options['--out'],
+              dictionary: dictionary,
+            )
+          : formatMermaid(plan, identity.policyHash as String),
+    ));
+  }
+
+  Future<int> _export(
+    Invocation invocation,
+    RepositorySelection selection,
+    CliRenderer renderer,
+    (CliOutcome, String Function(Map<String, Object?>?)) publication,
+  ) async {
+    final (result, render) = publication;
     final dictionaryPath = invocation.options['--explorer-dictionary'];
     Map<String, Object?>? dictionary;
     if (dictionaryPath != null) {
@@ -153,25 +212,29 @@ class CLI {
         );
       }
     }
-    final document = invocation.options['--format'] == 'html'
-        ? formatExplorerHtml(
-            plan,
-            selection.policyPath,
-            outputPath: invocation.options['--out'],
-            dictionary: dictionary,
-          )
-        : formatMermaid(plan, identity.policyHash as String);
     return renderer.export(
       result,
       RenderedExport(
         selection,
-        document,
+        render(dictionary),
         invocation.options['--out'],
         invocation.options.containsKey('--overwrite'),
         dictionaryPath: dictionaryPath,
       ),
     );
   }
+}
+
+String _renderObserved(
+  Report report,
+  Invocation invocation,
+  String policyPath,
+  Map<String, Object?>? dictionary,
+) {
+  final graph = observedMap(report);
+  if (invocation.options['--format'] != 'html') return observedMermaid(graph);
+  graph['source'] = explorerSource(policyPath, invocation.options['--out']);
+  return explorerPage(graph, dictionary);
 }
 
 bool _writeInformation(List<String> args, CliStreams streams) {
@@ -267,13 +330,17 @@ CliOutcome _allowsQuery(
     identity,
     decision.decision == 'allowed' ? CliStatus.ok : CliStatus.negative,
     {
-      'mode': paths ? 'paths' : 'ids',
-      'policy_only': true,
-      'decision_scope': paths ? 'file' : 'module',
       if (pair != null) ...{
+        'mode': 'paths',
+        'policy_only': true,
+        'decision_scope': 'file',
+        'priority_unknown': pair.priorityUnknown,
         'from': pair.from.toJson(),
         'to': pair.to.toJson(),
       } else ...{
+        'mode': 'ids',
+        'policy_only': true,
+        'decision_scope': 'module',
         'from_id': from,
         'to_id': to,
       },
@@ -413,6 +480,26 @@ CliOutcome _unknownNode(
   ...diagnostics,
   cliDiagnostic('UNKNOWN_NODE_ID', 'error', 'Unknown node ID: $id.'),
 ]);
+
+Future<CliOutcome> _setup(String root, String? offline) async {
+  final identity = CliIdentity('setup', root);
+  try {
+    await installComponent(
+      typeScriptComponent,
+      userStore(),
+      root,
+      offline: offline == null ? null : File(offline),
+    );
+    return CliOutcome(identity, CliStatus.ok, {
+      'language': 'typescript',
+      'digest': 'sha256:${typeScriptComponent.digest}',
+    }, []);
+  } on Exception catch (error) {
+    return CliOutcome(identity, CliStatus.error, null, [
+      cliDiagnostic('SETUP_FAILED', 'error', error.toString()),
+    ]);
+  }
+}
 
 Future<CliOutcome> _initialize(Invocation invocation, String root) async {
   final identity = CliIdentity('init', root);

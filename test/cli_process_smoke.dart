@@ -98,7 +98,7 @@ class _CliProbe {
     const name = 'selected.yaml';
     final policy = File(p.join(root.path, name));
     const header = """
-version: 4
+version: 5
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: [ui/, billing/]
 exclude: []
@@ -262,9 +262,21 @@ examples:
       jsonObject(defaultInit['payload'])['template'] == 'dart',
       'Default template must be Dart',
     );
-    for (final unsupported in ['typescript', 'mixed']) {
-      await invoke(['init', '--template', unsupported], 64);
-    }
+    final typescriptRoot = Directory(p.join(base.path, 'TypeScript'))
+      ..createSync();
+    final typescript = await invoke([
+      '--root',
+      typescriptRoot.path,
+      'init',
+      '--template',
+      'typescript',
+    ], 0);
+    final payload = jsonObject(typescript['payload']);
+    _check(
+      payload['template'] == 'typescript' && payload['outcome'] == 'created',
+      'Explicit TypeScript template must be created',
+    );
+    await invoke(['init', '--template', 'mixed'], 64);
     return File(p.join(defaultRoot.path, 'architecture.yaml'))
         .readAsBytesSync();
   }

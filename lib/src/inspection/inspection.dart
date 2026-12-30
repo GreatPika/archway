@@ -47,10 +47,18 @@ class Inspection {
   })?
   startProcess;
   final Future<void>? cancelled;
-  final InspectionBindings bindings;
+  final InspectionBindings Function() _bindings;
+  late final InspectionBindings bindings = _bindings();
   final void Function(InputRecheck)? onCheckedInputs;
   Inspection({
-    required this.bindings,
+    required InspectionBindings bindings,
+    this.startProcess,
+    this.cancelled,
+    this.onCheckedInputs,
+  }) : _bindings = (() => bindings);
+
+  Inspection.deferred(
+    this._bindings, {
     this.startProcess,
     this.cancelled,
     this.onCheckedInputs,
@@ -62,10 +70,14 @@ class Inspection {
   // Only the independent G recheck permits the final completeness decision.
   // All admissions precede extraction and returned sessions retire before merge and independent replay; keep that failure bracket together.
   // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
-  Future<Report> check(RepositorySelection selection) async {
-    final loaded = await loadPlan(
+  Future<Report> check(
+    RepositorySelection selection, {
+    bool includeDeclarations = false,
+  }) async {
+    final declarations = includeDeclarations ? <Map<String, String>>[] : null;
+    final loaded = await loadPlanWithFormats(
       selection,
-      formats: bindings.formats,
+      formats: () => bindings.formats,
       cancelled: cancelled,
       evaluateExamples: true,
     );
@@ -368,7 +380,10 @@ class Inspection {
         // issued preparation and sessions settle, even if another release failed.
         for (final opening in opened.values) {
           try {
-            opening.adapter?.dispose?.call();
+            final adapter = opening.adapter;
+            if (adapter == null) continue;
+            inputs.guarded.addAll(adapter.guardedInputs);
+            adapter.dispose?.call();
           } on Object catch (error, stack) {
             cleanupFailure ??= (error: error, stack: stack);
           }
@@ -480,6 +495,7 @@ class Inspection {
         paths: structuralConflicts,
         originalChanged: inputs.originalChanged,
       ), evidence);
+      assessment.declarations = declarations;
       final qualifiedCoverage = assessment.projectEvidence(
         plan,
         evidence,
@@ -614,6 +630,7 @@ class Inspection {
         'nodes': plan?.nodeCount ?? 0,
       },
       diagnostics,
+      declarations: declarations ?? const [],
       projectVersions: [
         for (final project in orderedProjects)
           {

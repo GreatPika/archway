@@ -1,4 +1,12 @@
 export const englishEntries = {
+  "observed.title": "Observed dependencies",
+  "observed.links": "Direct dependencies",
+  "observed.violations": "Violations",
+  "observed.gaps": "Unresolved sites and evidence gaps",
+  "observed.toolErrors": "Inspection errors",
+  "observed.declarations": "Manifest declarations",
+  "observed.warnings": "Warnings",
+  "observed.diagnostics": "Diagnostics",
   "page.title": "{product} · Architecture Explorer",
   "navigation.architectureLabel": "Architecture",
   "navigation.toggleTreeLabel": "Toggle architecture tree",

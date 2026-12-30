@@ -14,6 +14,7 @@ class ContractInvariantFailure extends FormatException {
 /// Structural JSON Schema validation and these semantic invariants are separate.
 /// This finite specification does not execute Archway or certify compilers.
 void invariants(Map<String, Object?> result) {
+  _require(result['schema_version'] == 7, 'Expected JSON v7.');
   final p = result['payload'];
   final command = result['command'];
   if (p is! Map<String, Object?>) return;
@@ -107,6 +108,13 @@ void _allowsInvariants(Map<String, Object?> p) {
       ? p['from_id'] == p['to_id']
       : (from as Map<String, Object?>)['owner_id'] != null &&
             from['owner_id'] == (to as Map<String, Object?>)['owner_id'];
+  if (p['mode'] == 'paths' && same && p['policy_decision'] != 'allowed') {
+    _require(
+      ['use_kind_unknown', 'not_allowed'].contains(p['reason']),
+      'same-owner direct prohibition',
+    );
+    return;
+  }
   if (same && p['policy_decision'] != 'allowed') {
     throw const ContractInvariantFailure(
       ContractInvariant.sameOwnerIsAllowed,
@@ -294,14 +302,35 @@ void _completenessInvariants(
       .cast<Map<String, Object?>>();
   final projects = (coverage['projects'] as List<Object?>)
       .cast<Map<String, Object?>>();
-  _selectedCandidateInvariants(files);
+  _selectedCandidateInvariants(files, {
+    for (final project in projects)
+      if (project['adapter'] == 'typescript') project['project_id'],
+  });
   _completeAnalysisInvariants(p, files, projects);
   _incompleteStatusInvariant(result, p);
 }
 
-void _selectedCandidateInvariants(List<Map<String, Object?>> files) {
+void _selectedCandidateInvariants(
+  List<Map<String, Object?>> files,
+  Set<Object?> plural,
+) {
   for (final file in files) {
     if (file['assignment'] == 'assigned') {
+      final candidates = (file['candidates'] as List<Object?>)
+          .cast<Map<String, Object?>>();
+      if (candidates.length > 1 && plural.contains(file['project_id'])) {
+        _require(
+          file['context_id'] == null &&
+              candidates.every(
+                (pair) => pair['project_id'] == file['project_id'],
+              ),
+          'single selected project',
+        );
+        _sortedUnique([
+          for (final pair in candidates) pair['context_id'],
+        ], 'sorted plural contexts');
+        continue;
+      }
       _require(
         sameJson(file['candidates'], [
           {'project_id': file['project_id'], 'context_id': file['context_id']},

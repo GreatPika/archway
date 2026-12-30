@@ -95,6 +95,7 @@ ProjectFormat _format(
 ) => ProjectFormat(
   specifierComparison: SpecifierComparison.uriHead,
   adapterId: 'fixture',
+  supportsTypeOnly: true,
   adapterLabel: 'Fixture',
   sourceExtensions: extensions,
   mainManifestBasename: 'unit.meta',
@@ -118,7 +119,7 @@ void main() {
     () async {
       final root = await _root();
       await _writePolicy(root, {
-        'version': 4,
+        'version': 5,
         'projects': [
           {
             'id': 'app',
@@ -159,7 +160,7 @@ void main() {
   test('invalid preparation pairing releases every opened adapter despite cleanup failure', () async {
     final root = await _root();
     await _writePolicy(root, {
-      'version': 4,
+      'version': 5,
       'projects': [
         {
           'id': 'a',
@@ -839,7 +840,7 @@ void main() {
 // The literal fixture has 42 source lines.
 // ignore: source-lines-of-code
 Map<String, Object?> _sharedVerdictPolicy({required bool mixed}) => {
-  'version': 4,
+  'version': 5,
   'subsystems': <Object?>[],
   'projects': [
     {
@@ -1024,7 +1025,7 @@ Future<void> _activeVocabulary() async {
       },
     ];
     final policy = <String, Object?>{
-      'version': 4,
+      'version': 5,
       'projects': projects,
       'scope': ['lib/'],
       'exclude': <String>[],
@@ -1133,7 +1134,7 @@ Future<void> _mixedDeclarations() async {
       },
   };
   final policy = <String, Object?>{
-    'version': 4,
+    'version': 5,
     'projects': [
       for (final id in ['dartApp', 'nativeApp', 'nativeAgain'])
         {
@@ -1239,7 +1240,7 @@ Future<void> _mixedDeclarations() async {
 Future<void> _projectPlacementKey() async {
   final root = await _root();
   final policy = <String, Object?>{
-    'version': 4,
+    'version': 5,
     'projects': [
       {
         'id': 'dartApp',
@@ -1303,7 +1304,7 @@ Future<void> _projectPlacementKey() async {
 Future<void> _duplicateProjectPrecedence() async {
   final root = await _root();
   await _writePolicy(root, {
-    'version': 4,
+    'version': 5,
     'projects': [
       {
         'id': 'same',
@@ -1349,7 +1350,7 @@ Future<void> _extensionCollision() async {
     additionalUseNamespaces: {},
   );
   await _writePolicy(root, {
-    'version': 4,
+    'version': 5,
     'projects': [
       {
         'id': 'left',
@@ -1392,7 +1393,7 @@ Future<void> _namespaceCollision() async {
     additionalUseNamespaces: {},
   );
   await _writePolicy(root, {
-    'version': 4,
+    'version': 5,
     'projects': [
       {
         'id': 'left',
@@ -1422,7 +1423,7 @@ Future<void> _namespaceCollision() async {
 Future<void> _mixedVocabulary() async {
   final root = await _root();
   await _writePolicy(root, {
-    'version': 4,
+    'version': 5,
     'projects': [
       {
         'id': 'dartApp',
@@ -1460,7 +1461,7 @@ Future<void> _codeCycles() async {
   final root = await _root();
   final names = ['a', 'b', 'c', 'd', 'e', 'f'];
   final policy = <String, Object?>{
-    'version': 4,
+    'version': 5,
     'projects': [
       for (final id in ['left', 'right'])
         {
@@ -2755,7 +2756,7 @@ Future<void> _namedMasks() async {
     await File('${root.path}/src/$file.unit').writeAsString('native fixture');
   }
   final policy = <String, Object?>{
-    'version': 4,
+    'version': 5,
     'projects': [
       {
         'id': 'app',
@@ -3054,7 +3055,7 @@ Future<Directory> _root() async {
 Map<String, Object?> _policy() => jsonObject(
   jsonDecode(
     jsonEncode({
-      'version': 4,
+      'version': 5,
       'projects': [
         {
           'id': 'app',
@@ -3266,7 +3267,7 @@ Future<void> _policyCapture() async {
   expect(plan.isSourcePath('x.unit'), true);
   expect(plan.projects.single.format.sourceExtensions, {'.unit'});
   final foreignNamespacePolicy = <String, Object?>{
-    'version': 4,
+    'version': 5,
     'projects': [
       {
         'id': 'app',
@@ -3907,7 +3908,7 @@ Future<void> _safeProjection() async {
   );
   final external = await _root();
   final first = File('${external.path}/one.unit');
-  final second = File('${root.path}/bad[one].unit');
+  final second = File('${root.path}/bad{one}.unit');
   await first.writeAsString('\n\n\n\n\n\nSOURCE_BODY_SENTINEL\n');
   await second.writeAsString('\n\nENVIRONMENT_DUMP_SENTINEL\n');
   await _prepareDistinctPosixRoutes([external, root]);
@@ -3925,9 +3926,9 @@ Future<void> _safeProjection() async {
     {
       'code': 'FIXTURE_LOCATION',
       'message': 'Unportable gap.',
-      'path': 'bad[one].unit',
+      'path': 'bad{one}.unit',
       'source_range': {
-        'path': 'bad[one].unit',
+        'path': 'bad{one}.unit',
         'start': {'line': 3, 'column': 1},
         'end': {'line': 3, 'column': 4},
       },
@@ -3981,7 +3982,7 @@ Future<void> _safeProjection() async {
     {
       'code': 'FIXTURE_LOCATION',
       'severity': 'error',
-      'message': 'Unportable gap. Resource: bad%5Bone%5D.unit:3:1-3:4.',
+      'message': 'Unportable gap. Resource: bad%7Bone%7D.unit:3:1-3:4.',
       'path': null,
       'source_range': null,
       'project_id': 'app',
@@ -4321,7 +4322,7 @@ Future<Directory> _stageProjects() async {
       await _writeStagePackage(package, index);
     }
   }
-  await File('${root.path}/architecture.yaml').writeAsString("""version: 4
+  await File('${root.path}/architecture.yaml').writeAsString("""version: 5
 subsystems: []
 projects:
   - {id: left, adapter: dart, package_roots: [left/0/, left/1/, left/2/, left/3/, left/4/, left/5/]}

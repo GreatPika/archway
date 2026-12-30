@@ -10,6 +10,46 @@ import 'package:test/test.dart';
 // ignore: source-lines-of-code, halstead-volume, cyclomatic-complexity, maintainability-index
 void main() {
   test(
+    'TypeScript preview, creation and conflict preserve the starter',
+    () async {
+      final root = await Directory.systemTemp.createTemp('archway-template-');
+      addTearDown(() => root.delete(recursive: true));
+      final policy = File('${root.path}/architecture.yaml');
+      const content = '''# Archway: typescript template
+version: 5
+subsystems: []
+projects:
+  - id: app
+    adapter: typescript
+    package_roots: [./]
+    tsconfig: tsconfig.json
+scope: []
+exclude: []
+nodes: []
+''';
+      final bootstrap = Bootstrap();
+      final preview = await bootstrap.initialize(root.path, 'typescript', true);
+      expect(preview.plannedFiles.single.content, content);
+      expect(await root.list().isEmpty, isTrue);
+      final created = await bootstrap.initialize(
+        root.path,
+        'typescript',
+        false,
+      );
+      expect(created.createdPaths, ['architecture.yaml']);
+      expect(await policy.readAsString(), content);
+      await policy.writeAsString('keep');
+      final conflict = await bootstrap.initialize(
+        root.path,
+        'typescript',
+        false,
+      );
+      expect(conflict.conflictingPaths, ['architecture.yaml']);
+      expect(await policy.readAsString(), 'keep');
+    },
+  );
+
+  test(
     'existing policy files, directories and dangling links prevent all writes',
     () async {
       for (final kind in ['file', 'directory', 'link']) {
@@ -104,7 +144,7 @@ void main() {
           .split('\n')
           .where((line) => !line.startsWith('#'))
           .join('\n'),
-      'version: 4\nsubsystems: []\nprojects:\n  - id: app\n    adapter: dart\n    package_roots: [./]\nscope: []\nexclude: []\nnodes: []\n',
+      'version: 5\nsubsystems: []\nprojects:\n  - id: app\n    adapter: dart\n    package_roots: [./]\nscope: []\nexclude: []\nnodes: []\n',
     );
     expect(
       await File('${root.path}/architecture.yaml').readAsString(),

@@ -19,7 +19,7 @@ Future<Directory> physicalFixture(
   );
   final root = Directory(await temporary.resolveSymbolicLinks());
   addTearDown(() => root.delete(recursive: true));
-  await File('${root.path}/architecture.yaml').writeAsString('''version: 4
+  await File('${root.path}/architecture.yaml').writeAsString('''version: 5
 subsystems: []
 projects: [{id: app, adapter: dart, package_roots: [./]}]
 scope: $scope
@@ -651,7 +651,7 @@ try {
   test('unrepresentable and non-NFC entries are incomplete without a global failure', () async {
     for (final name in [
       'bad*.dart',
-      'bad[1].dart',
+      'bad{1}.dart',
       'CON.dart',
       'bad .dart.',
       'e\u0301.dart',

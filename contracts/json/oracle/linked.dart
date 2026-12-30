@@ -14,6 +14,7 @@ import 'policy.dart'
         EntrypointRuleFailure,
         decide,
         decideNamed,
+        forUseKind,
         ownership,
         validatePolicy;
 import 'reachability.dart'
@@ -38,6 +39,7 @@ void verifyLinked(
   List<Map<String, Object?>>? operands,
   ReachabilityInventory? reachabilityInventory,
 }) {
+  require(result['schema_version'] == 7, 'Expected JSON v7.');
   validatePolicy(policy);
   final payload = result['payload'] as Map<String, Object?>;
   if (result['command'] == 'allows') {
@@ -46,9 +48,7 @@ void verifyLinked(
   }
   if (result['command'] == 'node') {
     final node = payload['node'] as Map<String, Object?>?;
-    if (node != null) {
-      _verifyNodeAncestry(node, policy);
-    }
+    if (node != null) _verifyNodeAncestry(node, policy);
   }
   if (result['command'] == 'subsystem') {
     if (payload['mode'] == 'catalogue') {
@@ -164,7 +164,7 @@ ReachabilityFact _ownedReachabilityFact(
   return ReachabilityFact(
     fact.wire,
     provedKey: fact.provedKey,
-    branch: fact.branch,
+    branch: dependency['branch'] == null ? null : fact.branch,
     sourceOwner: dependency['source_module_id'] as String?,
     targetOwner: dependency['target_module_id'] as String?,
   );
@@ -282,18 +282,16 @@ void _verifyAllowsDecision(
   Map<String, Object?> payload,
   Map<String, Object?> policy,
 ) {
-  if (payload['mode'] == 'dependency') {
-    _verifyNamedDecision(payload, policy);
+  if (payload['mode'] != 'ids') {
+    _verifyPossibleKinds(payload, policy);
     return;
   }
-  final mode = payload['mode'] as String;
-  final (source, target) = mode == 'ids'
-      ? (payload['from_id'] as String, payload['to_id'] as String)
-      : (
-          (payload['from'] as Map<String, Object?>)['path'] as String,
-          (payload['to'] as Map<String, Object?>)['path'] as String,
-        );
-  final expected = decide(policy, source, target, mode: mode);
+  final expected = decide(
+    policy,
+    payload['from_id'] as String,
+    payload['to_id'] as String,
+    mode: 'ids',
+  );
   if ((payload['policy_decision'], payload['reason']) !=
       (expected.$1, expected.$2)) {
     throw const EntrypointRuleFailure(
@@ -304,33 +302,6 @@ void _verifyAllowsDecision(
   require(
     payload['rule_pointer'] == expected.$3,
     'rule pointer differs from linked policy',
-  );
-}
-
-void _verifyNamedDecision(
-  Map<String, Object?> payload,
-  Map<String, Object?> policy,
-) {
-  final from = payload['from'] as Map<String, Object?>;
-  final source = from['path'] as String;
-  require(
-    (from['owner_id'], from['ownership']) == ownership(policy, source),
-    'named source ownership differs from linked policy',
-  );
-  final expected = decideNamed(
-    policy,
-    source,
-    payload['to'] as Map<String, Object?>,
-  );
-  require(
-    (
-          payload['policy_decision'],
-          payload['reason'],
-          payload['rule_pointer'],
-          payload['priority_unknown'],
-        ) ==
-        expected,
-    'named decision differs from linked policy',
   );
 }
 
@@ -532,4 +503,77 @@ void _verifyAncestry(
             ancestors.join('/'),
     'ancestry differs from linked policy',
   );
+}
+
+typedef _Decision = (String, String, String?, bool);
+
+void _verifyPossibleKinds(
+  Map<String, Object?> payload,
+  Map<String, Object?> policy,
+) {
+  final from = payload['from'] as Map<String, Object?>;
+  final source = from['path'] as String;
+  require(
+    (from['owner_id'], from['ownership']) == ownership(policy, source),
+    'source ownership',
+  );
+  final target = payload['to'] as Map<String, Object?>;
+  _Decision evaluate(bool typeOnly) =>
+      _oneKind(forUseKind(policy, typeOnly), source, target, payload['mode']);
+  final runtime = evaluate(false);
+  final expected = _allowsTypeUse(policy, source)
+      ? _combine(runtime, evaluate(true))
+      : runtime;
+  if ((
+        payload['policy_decision'],
+        payload['reason'],
+        payload['rule_pointer'],
+        payload['priority_unknown'],
+      ) !=
+      expected) {
+    throw const EntrypointRuleFailure(
+      EntrypointRule.linkedAllowsDecision,
+      'possible kinds differ from linked policy',
+    );
+  }
+}
+
+_Decision _oneKind(
+  Map<String, Object?> policy,
+  String source,
+  Map<String, Object?> target,
+  Object? mode,
+) {
+  if (mode == 'dependency') return decideNamed(policy, source, target);
+  final (decision, reason, pointer) = decide(
+    policy,
+    source,
+    target['path'] as String,
+  );
+  return (decision, reason, pointer, false);
+}
+
+_Decision _combine(_Decision a, _Decision b) {
+  if (a.$1 != b.$1) return ('undetermined', 'use_kind_unknown', null, false);
+  final denied = a.$1 == 'denied';
+  final same = a.$2 == b.$2;
+  return (
+    a.$1,
+    same
+        ? a.$2
+        : denied
+        ? 'not_allowed'
+        : 'use_kind_unknown',
+    same && a.$3 == b.$3 ? a.$3 : null,
+    denied && (!same || a.$4 || b.$4),
+  );
+}
+
+bool _allowsTypeUse(Map<String, Object?> policy, String source) {
+  final languages = (policy['projects'] as List<Object?>)
+      .cast<Map<String, Object?>>()
+      .map((p) => p['adapter'])
+      .toSet();
+  return languages.contains('typescript') &&
+      !(languages.contains('dart') && RegExp(r'[^/]\.dart$').hasMatch(source));
 }

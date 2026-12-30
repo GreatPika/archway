@@ -41,7 +41,7 @@ void main() {
           addTearDown(() => temporary.delete(recursive: true));
           await File('$root/architecture.yaml').writeAsString(
             jsonEncode({
-              'version': 4,
+              'version': 5,
               'subsystems': <Object?>[],
               'scope': <String>[],
               'exclude': <String>[],

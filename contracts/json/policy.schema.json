@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:archway:policy:4",
+  "$id": "urn:archway:policy:5",
   "type": "object",
   "properties": {
     "version": {
       "type": "integer",
-      "const": 4
+      "const": 5
     },
     "intra_module_file_cycles": {
       "type": "boolean"
@@ -20,7 +20,10 @@
             "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
           },
           "adapter": {
-            "const": "dart"
+            "enum": [
+              "dart",
+              "typescript"
+            ]
           },
           "package_roots": {
             "type": "array",
@@ -28,6 +31,16 @@
             "items": {
               "$ref": "#/$defs/path"
             }
+          },
+          "tsconfig": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/path"
+              },
+              {
+                "pattern": "^(?![\\s\\S]*(?:^|[/\\\\])\\.{1,2}$)[\\s\\S]*[^/\\\\]$"
+              }
+            ]
           }
         },
         "required": [
@@ -35,7 +48,26 @@
           "adapter",
           "package_roots"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "adapter": {
+              "const": "typescript"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "tsconfig"
+          ]
+        },
+        "else": {
+          "not": {
+            "required": [
+              "tsconfig"
+            ]
+          }
+        }
       },
       "minItems": 1
     },
@@ -195,8 +227,7 @@
         "owners": {
           "type": "object",
           "propertyNames": {
-            "type": "string",
-            "pattern": "^package:[A-Za-z_][A-Za-z0-9_]*$"
+            "$ref": "#/$defs/directPackageSelector"
           },
           "additionalProperties": {
             "type": "string",
@@ -216,76 +247,10 @@
                 "$ref": "#/$defs/path"
               },
               "dependencies": {
-                "type": "object",
-                "properties": {
-                  "allow": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
-                    }
-                  },
-                  "deny": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
-                    }
-                  },
-                  "required": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
-                    }
-                  },
-                  "constraints": {
-                    "type": "object",
-                    "propertyNames": {
-                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
-                    },
-                    "additionalProperties": {
-                      "$ref": "#/$defs/declarationPathConstraint"
-                    }
-                  }
-                },
-                "additionalProperties": false
+                "$ref": "#/$defs/declarationSection"
               },
               "dev_dependencies": {
-                "type": "object",
-                "properties": {
-                  "allow": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
-                    }
-                  },
-                  "deny": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
-                    }
-                  },
-                  "required": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
-                    }
-                  },
-                  "constraints": {
-                    "type": "object",
-                    "propertyNames": {
-                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
-                    },
-                    "additionalProperties": {
-                      "$ref": "#/$defs/declarationPathConstraint"
-                    }
-                  }
-                },
-                "additionalProperties": false
+                "$ref": "#/$defs/declarationSection"
               },
               "dependency_overrides": {
                 "type": "object",
@@ -293,21 +258,19 @@
                   "allow": {
                     "type": "array",
                     "items": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                      "$ref": "#/$defs/nativeName"
                     }
                   },
                   "deny": {
                     "type": "array",
                     "items": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                      "$ref": "#/$defs/nativeName"
                     }
                   },
                   "constraints": {
                     "type": "object",
                     "propertyNames": {
-                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                      "$ref": "#/$defs/nativeName"
                     },
                     "additionalProperties": {
                       "$ref": "#/$defs/declarationPathConstraint"
@@ -319,6 +282,12 @@
               "owner": {
                 "type": "string",
                 "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+              },
+              "optional_dependencies": {
+                "$ref": "#/$defs/declarationSection"
+              },
+              "peer_dependencies": {
+                "$ref": "#/$defs/declarationSection"
               }
             },
             "required": [
@@ -331,7 +300,7 @@
         "declarations": {
           "type": "object",
           "propertyNames": {
-            "pattern": "^package:[A-Za-z_][A-Za-z0-9_]*$"
+            "$ref": "#/$defs/directPackageSelector"
           },
           "additionalProperties": {
             "type": "array",
@@ -542,8 +511,7 @@
                         "main_required": {
                           "type": "array",
                           "items": {
-                            "type": "string",
-                            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                            "$ref": "#/$defs/nativeName"
                           }
                         }
                       },
@@ -1443,6 +1411,9 @@
               ],
               "additionalProperties": false
             }
+          },
+          "type_only": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -1535,7 +1506,7 @@
     },
     "path": {
       "type": "string",
-      "pattern": "^(?!/|[A-Za-z]:)[^\\x00-\\x1f*?\\[\\]{}]+(?![\\s\\S])"
+      "pattern": "^(?!/|[A-Za-z]:)[^\\x00-\\x1f*?{}]+(?![\\s\\S])"
     },
     "directoryBasenames": {
       "type": "array",
@@ -1685,7 +1656,7 @@
     },
     "structuralTemplate": {
       "type": "string",
-      "pattern": "^(?![\\s\\S]*(?:^|/)\\.\\.(?:/|$))(?:[^\\x00-\\x1f\\x7f:*?\"<>|\\[\\]{}\\\\/]+|\\{[A-Za-z][A-Za-z0-9_.-]*\\}|[^\\x00-\\x1f\\x7f:*?\"<>|\\[\\]{}\\\\/]*\\{package\\.name\\}[^\\x00-\\x1f\\x7f:*?\"<>|\\[\\]{}\\\\/]*)(?:/(?:[^\\x00-\\x1f\\x7f:*?\"<>|\\[\\]{}\\\\/]+|\\{[A-Za-z][A-Za-z0-9_.-]*\\}|[^\\x00-\\x1f\\x7f:*?\"<>|\\[\\]{}\\\\/]*\\{package\\.name\\}[^\\x00-\\x1f\\x7f:*?\"<>|\\[\\]{}\\\\/]*))*/?$"
+      "pattern": "^(?![\\s\\S]*(?:^|/)\\.\\.(?:/|$))(?:[^\\x00-\\x1f\\x7f:*?\"<>|{}\\\\/]+|\\{[A-Za-z][A-Za-z0-9_.-]*\\}|[^\\x00-\\x1f\\x7f:*?\"<>|{}\\\\/]*\\{package\\.name\\}[^\\x00-\\x1f\\x7f:*?\"<>|{}\\\\/]*)(?:/(?:[^\\x00-\\x1f\\x7f:*?\"<>|{}\\\\/]+|\\{[A-Za-z][A-Za-z0-9_.-]*\\}|[^\\x00-\\x1f\\x7f:*?\"<>|{}\\\\/]*\\{package\\.name\\}[^\\x00-\\x1f\\x7f:*?\"<>|{}\\\\/]*))*/?$"
     },
     "coordinateValues": {
       "type": "object",
@@ -1732,17 +1703,31 @@
         },
         {
           "type": "string",
-          "pattern": "^(?![\\\\/]|[A-Za-z]:)(?=[\\s\\S]*\\*)(?!\\.{1,2}(?:[\\\\/]|$))(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|(?:[cC][oO][mM]|[lL][pP][tT])[1-9¹²³])(?:\\.|[\\\\/]|$))(?![^\\\\/]*[. ](?:[\\\\/]|$))(?:\\*\\*|(?:[^\\x00-\\x1f\\x7f:*?\"<>|\\[\\]{}\\\\/]|\\*(?!\\*))+)(?:[\\\\/](?!\\.{1,2}(?:[\\\\/]|$))(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|(?:[cC][oO][mM]|[lL][pP][tT])[1-9¹²³])(?:\\.|[\\\\/]|$))(?![^\\\\/]*[. ](?:[\\\\/]|$))(?:\\*\\*|(?:[^\\x00-\\x1f\\x7f:*?\"<>|\\[\\]{}\\\\/]|\\*(?!\\*))+))*(?![\\s\\S])"
+          "pattern": "^(?![\\\\/]|[A-Za-z]:)(?=[\\s\\S]*\\*)(?!\\.{1,2}(?:[\\\\/]|$))(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|(?:[cC][oO][mM]|[lL][pP][tT])[1-9¹²³])(?:\\.|[\\\\/]|$))(?![^\\\\/]*[. ](?:[\\\\/]|$))(?:\\*\\*|(?:[^\\x00-\\x1f\\x7f:*?\"<>|{}\\\\/]|\\*(?!\\*))+)(?:[\\\\/](?!\\.{1,2}(?:[\\\\/]|$))(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|(?:[cC][oO][mM]|[lL][pP][tT])[1-9¹²³])(?:\\.|[\\\\/]|$))(?![^\\\\/]*[. ](?:[\\\\/]|$))(?:\\*\\*|(?:[^\\x00-\\x1f\\x7f:*?\"<>|{}\\\\/]|\\*(?!\\*))+))*(?![\\s\\S])"
         }
       ]
     },
     "useSelector": {
-      "type": "string",
-      "pattern": "^(package|dart):[A-Za-z_][A-Za-z0-9_]*$"
+      "oneOf": [
+        {
+          "$ref": "#/$defs/dartUseSelector"
+        },
+        {
+          "type": "string",
+          "pattern": "^(?:npm|node):(?:@[A-Za-z0-9_-][A-Za-z0-9_.-]*/)?[A-Za-z0-9_-][A-Za-z0-9_.-]*(?![\\s\\S])"
+        }
+      ]
     },
     "directPackageSelector": {
-      "type": "string",
-      "pattern": "^package:[A-Za-z_][A-Za-z0-9_]*(?![\\s\\S])"
+      "oneOf": [
+        {
+          "$ref": "#/$defs/dartPackageSelector"
+        },
+        {
+          "type": "string",
+          "pattern": "^npm:(?:@[A-Za-z0-9_-][A-Za-z0-9_.-]*/)?[A-Za-z0-9_-][A-Za-z0-9_.-]*(?![\\s\\S])"
+        }
+      ]
     },
     "layers": {
       "type": "array",
@@ -1769,6 +1754,51 @@
         ],
         "additionalProperties": false
       }
+    },
+    "nativeName": {
+      "type": "string",
+      "pattern": "^(?:@[A-Za-z0-9_-][A-Za-z0-9_.-]*/)?[A-Za-z0-9_-][A-Za-z0-9_.-]*(?![\\s\\S])"
+    },
+    "declarationSection": {
+      "type": "object",
+      "properties": {
+        "allow": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nativeName"
+          }
+        },
+        "deny": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nativeName"
+          }
+        },
+        "required": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nativeName"
+          }
+        },
+        "constraints": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/nativeName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/declarationPathConstraint"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "dartUseSelector": {
+      "type": "string",
+      "pattern": "^(package|dart):[A-Za-z_][A-Za-z0-9_]*$"
+    },
+    "dartPackageSelector": {
+      "type": "string",
+      "pattern": "^package:[A-Za-z_][A-Za-z0-9_]*(?![\\s\\S])"
     }
   }
 }

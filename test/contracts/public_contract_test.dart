@@ -20,6 +20,7 @@ import 'contract_json.dart';
 // Table-driven fixture and exact-version cases keep structural and semantic acceptance at one conformance boundary.
 // ignore: source-lines-of-code, halstead-volume, maintainability-index, cyclomatic-complexity
 void main() {
+  _versionedFixtures();
   final directory = Directory('contracts/json');
   final schemas = {
     for (final name in ['public-result', 'export-diagnostics', 'policy'])
@@ -29,6 +30,52 @@ void main() {
     for (final entry in schemas.entries) entry.key: ContractSchema(entry.value),
   };
   final index = readFixtureIndex(directory);
+  for (final (name, sample, key, version, old) in [
+    ('policy', 'policy-entrypoints', 'version', 5, 4),
+    ('public-result', 'validate-ok', 'schema_version', 7, 6),
+    ('export-diagnostics', 'export-error', 'schema_version', 7, 6),
+  ]) {
+    test('$name accepts only the current generation', () {
+      final value = readContractJson(directory, 'fixtures/$sample.json');
+      final schema = validators[name]!;
+      expect(
+        [
+          for (final number in [version, old])
+            schema.errors({...value, key: number}).isEmpty,
+        ],
+        [true, false],
+      );
+    });
+  }
+  test('semantic readers reject obsolete envelopes independently', () {
+    final policy = readContractJson(
+      directory,
+      'fixtures/policy-entrypoints.json',
+    );
+    final frame = readContractJson(
+      directory,
+      'fixtures/allows-same-owner-private.json',
+    );
+    verifyLinked(frame, policy);
+    final accepted = <int>[];
+    for (final (index, verify) in [
+      () => validatePolicy({...policy, 'version': 4}),
+      () => verifyLinked({...frame, 'schema_version': 6}, policy),
+      () => invariants({...frame, 'schema_version': 6}),
+      () => invariants({
+        ...readContractJson(directory, 'fixtures/export-error.json'),
+        'schema_version': 6,
+      }),
+    ].indexed) {
+      try {
+        verify();
+        accepted.add(index);
+      } on FormatException {
+        continue;
+      }
+    }
+    expect(accepted, isEmpty);
+  });
   test('parsed policy admits only closed local examples', () {
     final policy = _cyclePolicy();
     final row = <String, Object?>{
@@ -286,6 +333,8 @@ void main() {
         'lib/**/a.unit',
         'lib/**',
         'lib/a*b.unit',
+        'a/[ab].unit',
+        'a/[id]/*.unit',
       ]) {
         rule['to'] = [
           {'path': pattern},
@@ -302,7 +351,6 @@ void main() {
         '/**',
         'a/*/',
         'a/?.unit',
-        'a/[ab].unit',
         'a/{b,c}.unit',
         'a/CON.*',
         'a/*.',
@@ -427,20 +475,20 @@ void main() {
     );
   });
   test(
-    'JSON v6 requires exact query and export shapes and rejects old versions',
+    'JSON v7 requires exact query and export shapes and rejects old versions',
     () async {
       final root = await Directory.systemTemp.createTemp(
         'archway-wire-version-',
       );
       addTearDown(() => root.delete(recursive: true));
       await File('${root.path}/architecture.yaml').writeAsString(
-        'version: 4\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nsubsystems: []\nnodes: []\n',
+        'version: 5\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nsubsystems: []\nnodes: []\n',
       );
       expect(
         jsonObject(
           jsonObject(schemas['policy']!['properties'])['version'],
         )['const'],
-        4,
+        5,
       );
       for (final args in [
         ['validate'],
@@ -460,7 +508,7 @@ void main() {
         expect(exporting ? out.toString() : err.toString(), '');
         final validator =
             validators[exporting ? 'export-diagnostics' : 'public-result']!;
-        expect(frame['schema_version'], 6);
+        expect(frame['schema_version'], 7);
         expect(validator.errors(frame), isEmpty, reason: '$args');
         expect(
           validator.errors({...frame, 'schema_version': 3}),
@@ -1066,7 +1114,7 @@ void main() {
         () => verifyLinked(correct, policy, expectedCycleEdges: edges),
         returnsNormally,
       );
-      // JSON v6 integer-valued decimals retain the same independently authored
+      // JSON v7 integer-valued decimals retain the same independently authored
       // witness, including numeric representative ranking over parallel facts.
       for (final keepParallel in [true, false]) {
         final decimals = jsonObjects(jsonDecode(jsonEncode(_cycleEdges())));
@@ -1174,7 +1222,7 @@ void main() {
         }
         jsonObject(payload['observed'])['edges'] = reported.length;
         // A duplicate fact has its own uniqueness gate; every other corruption
-        // remains a valid standalone JSON v6 report and reaches linked comparison.
+        // remains a valid standalone JSON v7 report and reaches linked comparison.
         expect(validators['public-result']!.errors(value), isEmpty);
         if (change != 'duplicate') {
           expect(() => invariants(value), returnsNormally);
@@ -1198,7 +1246,7 @@ void main() {
       );
     },
   );
-  test('JSON v6 linked allows provenance follows original policy order', () {
+  test('JSON v7 linked allows provenance follows original policy order', () {
     final policy = jsonObject(
       jsonDecode(
         File('${directory.path}/fixtures/policy-entrypoints.json')
@@ -1224,11 +1272,11 @@ void main() {
         payload['from_id'] = 'pricing';
         payload['to_id'] = 'app';
       }
-      value['schema_version'] = 6;
+      value['schema_version'] = 7;
       payload['rule_pointer'] = pointer;
       expect(validators['public-result']!.errors(value), isEmpty);
       expect(() => verifyLinked(value, policy), returnsNormally);
-      value['schema_version'] = 6.0;
+      value['schema_version'] = 7.0;
       expect(validators['public-result']!.errors(value), isEmpty);
       expect(() => verifyLinked(value, policy), returnsNormally);
       payload['rule_pointer'] = '/nodes/1/allows';
@@ -1937,7 +1985,7 @@ void _backingPolicyControls(Map<String, ContractSchema> validators) {
 Map<String, Object?> _backingPolicy({
   List<String> public = const ['src/a.dart'],
 }) => {
-  'version': 4,
+  'version': 5,
   'subsystems': <Object?>[],
   'projects': [
     {
@@ -2029,7 +2077,7 @@ const _absolutePathCase = {
 };
 
 Map<String, Object?> _cyclePolicy() => {
-  'version': 4,
+  'version': 5,
   'subsystems': <Object?>[],
   'projects': [
     {
@@ -2102,7 +2150,7 @@ List<Map<String, Object?>> _cycleEdges() {
   ];
 }
 
-// Keep the literal expected messages beside the complete authored JSON v6 frame.
+// Keep the literal expected messages beside the complete authored JSON v7 frame.
 // Generating expected messages would remove their independent proof value.
 // ignore: source-lines-of-code, halstead-volume
 Map<String, Object?> _cycleReport(
@@ -2186,4 +2234,381 @@ Map<String, Object?> _literalWitness(
     'context_id': 'dart:web:86599d4922183a854d817fda3ff6e3cc01e14b2449d41582d64018ac0f22318e',
     'source_range': _cycleSpan(source, line, column, end),
   };
+}
+
+// This contract matrix reuses the frozen frames and the same readers
+// for positive and isolated malformed controls without shared mutable fixtures.
+// ignore: source-lines-of-code, halstead-volume, maintainability-index
+void _versionedFixtures() {
+  final directory = Directory('contracts/json');
+  Map<String, Object?> read(String name) =>
+      readContractJson(directory, '$name.json');
+  final fixtures = read('fixtures-v7');
+  final policy = ContractSchema(read('policy.schema'));
+  final result = ContractSchema(read('public-result.schema'));
+  final export = ContractSchema(read('export-diagnostics.schema'));
+  for (final kind in ['import', 'require', 'dynamic_import', 'import_type']) {
+    for (final cycle in [false, true]) {
+      test('versioned $kind needs a graph witness cycle=$cycle', () {
+        final (frame, edges) = _graphFixture(directory, kind, cycle);
+        void verify() => _verifyGraph(cycle, frame, edges, read('fixtures-v7'));
+        expect(result.errors(frame), isEmpty);
+        invariants(frame);
+        verify();
+        frame.addAll({'status': 'ok', 'exit_code': 0});
+        jsonObject(frame['payload'])['violations'] = <Object?>[];
+        expect(result.errors(frame), isEmpty);
+        expect(verify, throwsFormatException);
+      });
+    }
+  }
+  test('versioned config accepts internal line separators', () {
+    final value = jsonObject(fixtures['policy']);
+    final project = jsonObjects(value['projects']).single;
+    for (final path in ['a\u2028b.json', 'a\u2029b.json']) {
+      expect(
+        policy.errors({
+          ...value,
+          'projects': [
+            {...project, 'tsconfig': path},
+          ],
+        }),
+        isEmpty,
+      );
+    }
+  });
+  test('versioned TypeScript package binding is a known project', () {
+    final value = {
+      ...jsonObject(fixtures['policy']),
+      'external_dependencies': {
+        'packages': [
+          {'project': 'web', 'root': './'},
+        ],
+      },
+    };
+    expect(policy.errors(value), isEmpty);
+    validatePolicy(value);
+  });
+  test('versioned projects and use kind require the selected dialect', () {
+    final value = jsonObject(fixtures['policy']);
+    final project = jsonObjects(value['projects']).single;
+    final rule = jsonObject(
+      jsonObject(value['forbidden_dependencies'])['types'],
+    );
+    expect(policy.errors(value), isEmpty);
+    for (final invalid in [
+      {...project}..remove('tsconfig'),
+      {...project, 'adapter': 'dart'},
+      {...project, 'adapter': 'other'},
+      {...project, 'package_roots': <String>[]},
+    ]) {
+      expect(
+        policy.errors({
+          ...value,
+          'projects': [invalid],
+        }),
+        isNotEmpty,
+      );
+    }
+    expect(
+      policy.errors({
+        ...value,
+        'forbidden_dependencies': {
+          'types': {...rule, 'type_only': 1},
+        },
+      }),
+      isNotEmpty,
+    );
+  });
+  for (final mode in ['paths', 'dependency']) {
+    test('versioned $mode uncertainty links to both possible kinds', () {
+      final value = read('fixtures/allows-paths-denied');
+      final payload = jsonObject(value['payload'])
+        ..addAll({
+          'mode': mode,
+          'policy_decision': 'undetermined',
+          'reason': 'use_kind_unknown',
+          'rule_pointer': null,
+          'priority_unknown': false,
+          if (mode == 'dependency') 'to': {'dependency': 'npm:@org/1-lib.js'},
+        });
+      verifyLinked(value, jsonObject(fixtures['policy']));
+      expect(result.errors(value), isEmpty);
+      final mixed = read('fixtures-v7');
+      final mixedPolicy = jsonObject(mixed['policy']);
+      jsonObjects(mixedPolicy['projects']).add({
+        'id': 'other',
+        'adapter': 'dart',
+        'package_roots': ['./'],
+      });
+      jsonObject(payload['from'])['path'] = 'src/app/.dart';
+      verifyLinked(value, mixedPolicy);
+      payload['priority_unknown'] = true;
+      expect(result.errors(value), isNotEmpty);
+      payload.addAll({'policy_decision': 'denied', 'reason': 'not_allowed'});
+      expect(result.errors(value), isEmpty);
+      final denied = jsonObject(read('fixtures-v7')['policy']);
+      if (mode == 'paths') {
+        jsonObjects(denied['nodes']).last['public'] = <String>[];
+      } else {
+        denied['external_dependencies'] = {
+          'modules': {
+            'app': {
+              'deny': ['npm:@org/1-lib.js'],
+            },
+          },
+        };
+      }
+      verifyLinked(value, denied);
+      payload['priority_unknown'] = false;
+      expect(() => verifyLinked(value, denied), throwsFormatException);
+      final rules = jsonObject(denied['forbidden_dependencies']);
+      rules['runtime'] = {...jsonObject(rules['types']), 'type_only': false};
+      verifyLinked(value, denied);
+      payload['rule_pointer'] = '/forbidden_dependencies/runtime';
+      expect(() => verifyLinked(value, denied), throwsFormatException);
+      payload['rule_pointer'] = null;
+      payload.remove('priority_unknown');
+      expect(result.errors(value), isNotEmpty);
+    });
+  }
+  test(
+    'versioned plural coverage retains context identities and edge spans',
+    () {
+      final value = read('fixtures/check-complete-fact');
+      final payload = jsonObject(value['payload']);
+      final coverage = jsonObject(payload['coverage']);
+      jsonObjects(coverage['projects']).single
+          .addAll({'adapter': 'typescript', 'contexts': fixtures['contexts']});
+      final file = jsonObjects(coverage['files']).single
+        ..addAll({
+          'context_id': null,
+          'candidates': [
+            for (final id in ['a', 'b'])
+              {'project_id': 'web', 'context_id': id},
+          ],
+        });
+      final edge = jsonObjects(jsonObject(payload['facts'])['edges']).single
+        ..['context_id'] = 'b';
+      expect(result.errors(value), isEmpty);
+      invariants(value);
+      verifyReachability(
+        value,
+        ReachabilityInventory(
+          facts: [ReachabilityFact(edge)],
+          rules: const [],
+          complete: true,
+        ),
+      );
+      file['context_id'] = 'a';
+      expect(result.errors(value), isNotEmpty);
+      file['context_id'] = null;
+      file['candidates'] = jsonObjects(file['candidates']).reversed.toList();
+      expect(() => invariants(value), throwsFormatException);
+      file['candidates'] = jsonObjects(file['candidates']).reversed.toList();
+      final span = jsonObject(edge['source_range']);
+      span['end'] = span['start'];
+      expect(() => invariants(value), throwsFormatException);
+    },
+  );
+  test('versioned diagnostic and witness retain a null TypeScript branch', () {
+    final frame = read('fixtures/check-violations');
+    final payload = jsonObject(frame['payload']);
+    final violation = jsonObjects(payload['violations']).single;
+    final dependency = <String, Object?>{
+      'source': 'src/a.ts',
+      'target': 'src/b.ts',
+      'source_module_id': 'app',
+      'target_module_id': 'web',
+      'kind': 'import',
+      'branch': null,
+    };
+    violation['dependency'] = dependency;
+    violation['witness'] = [
+      {
+        'dependency': dependency,
+        'project_id': 'app',
+        'context_id': 'a',
+        'source_range': _cycleSpan('src/a.ts', 1, 1, 5),
+      },
+    ];
+    jsonObjects(jsonObject(payload['coverage'])['projects']).single['adapter'] =
+        'typescript';
+    expect(result.errors(frame), isEmpty);
+  });
+  test('versioned component failure identifies the affected project', () {
+    final frame = read('fixtures/check-tool-error');
+    final payload = jsonObject(frame['payload']);
+    jsonObjects(jsonObject(payload['coverage'])['projects']).single['adapter'] =
+        'typescript';
+    jsonObjects(payload['tool_errors']).single.addAll({
+      'project_id': 'app',
+      'code': 'TYPESCRIPT_COMPONENT_UNAVAILABLE',
+      'recovery_hints': ['Run archway setup typescript.'],
+    });
+    expect(result.errors(frame), isEmpty);
+    invariants(frame);
+  });
+  test('versioned setup and example errors use the admitted envelope', () {
+    final value = read('fixtures/validate-ok')
+      ..addAll({
+        'command': 'setup',
+        'policy_hash': null,
+        'policy_path': null,
+        'payload': fixtures['setup'],
+      });
+    expect(result.errors(value), isEmpty);
+    final failure = read('fixtures/validate-invalid-policy');
+    jsonObjects(failure['diagnostics']).single.addAll({
+      'code': 'POLICY_EXAMPLE_UNEVALUABLE',
+      'rule_pointer': '/examples/0',
+    });
+    expect(result.errors(failure), isEmpty);
+    failure.addAll({
+      'command': 'setup',
+      'status': 'error',
+      'policy_hash': null,
+      'policy_path': null,
+    });
+    expect(result.errors(failure), isEmpty);
+    expect(
+      result.errors({...failure, 'status': 'usage_error', 'exit_code': 64}),
+      isNotEmpty,
+    );
+    final known = read('fixtures/check-complete-fact');
+    expect(
+      result.errors({...value, 'tool_versions': known['tool_versions']}),
+      isNotEmpty,
+    );
+    failure['status'] = 'invalid_policy';
+    expect(result.errors(failure), isNotEmpty);
+  });
+  for (final row
+      in (fixtures['exports'] as List<Object?>).cast<List<Object?>>()) {
+    test(
+      'versioned actual export ${row.first} needs diagnostics and exact exit',
+      () {
+        final frame = read('fixtures/export-error')
+          ..addAll({'status': row.first, 'exit_code': row.last});
+        expect(export.errors(frame), isEmpty);
+        expect(
+          export.errors({...frame, 'diagnostics': <Object?>[]}),
+          isNotEmpty,
+        );
+        expect(export.errors({...frame, 'exit_code': 0}), isNotEmpty);
+      },
+    );
+  }
+}
+
+// Use one two-file graph with independently authored witnesses so the same
+// omission tests both finite readers and each eligible TypeScript relation.
+// ignore: source-lines-of-code, halstead-volume
+(Map<String, Object?>, List<Map<String, Object?>>) _graphFixture(
+  Directory directory,
+  String kind,
+  bool cycle,
+) {
+  final fixtures = readContractJson(directory, 'fixtures-v7.json');
+  const a = 'src/app/a.ts', b = 'src/app/b.ts';
+  final edges = [
+    for (final (source, target) in [(a, b), (b, a)])
+      {
+        'project_id': 'web',
+        'context_id': 'a',
+        'source': source,
+        'kind': kind,
+        'source_range': _cycleSpan(source, 1, 1, 6),
+        'specifier': './${target.split('/').last}',
+        'type_only': kind == 'import_type',
+        'resolution': {
+          'kind': 'local',
+          'path': target,
+          'canonical_file_uri': 'file:///repo/$target',
+          'via_path': null,
+        },
+      },
+  ];
+  final frame = _cycleReport(directory, edges);
+  final payload = jsonObject(frame['payload']);
+  final coverage = jsonObject(payload['coverage']);
+  jsonObjects(coverage['projects']).single
+      .addAll({'adapter': 'typescript', 'contexts': fixtures['contexts']});
+  for (final file in jsonObjects(coverage['files'])) {
+    file['context_id'] = 'a';
+    file['candidates'] = [
+      {'project_id': 'web', 'context_id': 'a'},
+    ];
+  }
+  payload['violations'] = [
+    {
+      'code': cycle ? 'INTRA_MODULE_FILE_CYCLE' : 'REACHABILITY_FORBIDDEN',
+      'severity': 'error',
+      'path': a,
+      'project_id': 'web',
+      'source_range': _cycleSpan(a, 1, 1, 6),
+      'message': cycle
+          ? 'Intra-module file cycle: "$a" → "$b" → "$a". Edges: "$a":1:1-1:6; "$b":1:1-1:6.'
+          : 'Forbidden reachability rule "ban": "$a" → "$b". Edges: "$a":1:1-1:6 (project "web", context "a").',
+      'rule_pointer': cycle
+          ? '/intra_module_file_cycles'
+          : '/forbidden_reachability/ban',
+      'recovery_hints': <String>[],
+      'witness': [
+        for (final (source, target) in [(a, b), if (cycle) (b, a)])
+          {
+            'project_id': 'web',
+            'context_id': 'a',
+            'source_range': _cycleSpan(source, 1, 1, 6),
+            'dependency': {
+              'source': source,
+              'target': target,
+              'source_module_id': 'app',
+              'target_module_id': 'app',
+              'kind': kind,
+              'branch': null,
+            },
+          },
+      ],
+    },
+  ];
+  return (frame, edges);
+}
+
+void _verifyGraph(
+  bool cycle,
+  Map<String, Object?> frame,
+  List<Map<String, Object?>> edges,
+  Map<String, Object?> fixtures,
+) {
+  final policy = jsonObject(fixtures['policy'])
+    ..['intra_module_file_cycles'] = true;
+
+  if (cycle) {
+    verifyLinked(frame, policy, expectedCycleEdges: edges);
+  } else {
+    verifyReachability(
+      frame,
+      ReachabilityInventory(
+        facts: [
+          for (final edge in edges)
+            ReachabilityFact(
+              edge,
+              branch: null,
+              sourceOwner: 'app',
+              targetOwner: 'app',
+            ),
+        ],
+        rules: const [
+          ReachabilityRule(
+            id: 'ban',
+            pointer: '/forbidden_reachability/ban',
+            sources: {(path: 'src/app/a.ts', key: null, uri: null)},
+            targets: {(path: 'src/app/b.ts', key: null, uri: null)},
+          ),
+        ],
+        complete: true,
+      ),
+    );
+  }
 }

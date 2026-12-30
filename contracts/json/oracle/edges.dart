@@ -1,6 +1,12 @@
 import '../../compatibility/lexical_reference.dart' show normalize;
 import 'policy.dart'
-    show decide, ownership, directLocalPointers, directNamedPointers;
+    show
+        decide,
+        forUseKind,
+        isTypeScriptProject,
+        ownership,
+        directLocalPointers,
+        directNamedPointers;
 import 'validation.dart' show escapePointerSegment, require;
 
 String? edgeViolation(Map<String, Object?> policy, Map<String, Object?> edge) =>
@@ -269,6 +275,7 @@ List<Object?> _edgeDiagnostic(
   Map<String, Object?> edge,
   ({Map<String, String> keys, Map<Object, String?> files}) named,
 ) {
+  policy = forUseKind(policy, edge['type_only'] == true);
   final resolution = edge['resolution'] as Map<String, Object?>;
   if (resolution['kind'] == 'local' && resolution['path'] is String) {
     return (
@@ -329,7 +336,11 @@ Map<String, Object?> finiteDependency(
         ? ownership(policy, target).$1
         : owners?[target],
     'kind': edge['kind'],
-    'branch': ['part', 'part_of'].contains(edge['kind'])
+    'branch':
+        isTypeScriptProject(policy, edge['project_id']) ||
+            RegExp(r'[^/]\.(?:tsx?|[mc]ts)$')
+                .hasMatch(edge['source'] as String) ||
+            ['part', 'part_of'].contains(edge['kind'])
         ? null
         : edge['branch'] ?? 0,
   };

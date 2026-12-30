@@ -11,6 +11,9 @@ on:
       - pubspec.yaml
       - pubspec.lock
       - 'tool/explorer/**'
+      - 'tool/typescript/**'
+      - tool/ci/action.yml
+      - 'contracts/**'
       - .github/workflows/explorer.yml
   pull_request:
     paths: *inputs
@@ -36,5 +39,8 @@ jobs:
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
       - run: dart pub get --enforce-lockfile
         working-directory: .
+      - uses: ./tool/ci
       - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: git diff --exit-code -- ../../lib/src/cli/explorer_template.g.dart
       - run: npm test

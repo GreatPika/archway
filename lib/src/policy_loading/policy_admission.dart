@@ -323,32 +323,35 @@ Plan _validatedPlan(
     forbiddenDependencies: _directDependencyRules(policy, nodes, subsystems),
     forbiddenReachability: _reachabilityRules(policy, nodes, subsystems),
     excludeDirectoryBasenames: _excludedDirectoryBasenames(policy, ''),
-    structure: StructuralConfiguration(
-      inspectionOptions: _inspectionOptions(projects.values, structure),
-      forbidSelfDependencies: structure?['forbid_self_dependencies'] == true,
-      requiredDependencies: _requiredEdges(structure),
-      dependencyRoots: _dependencyRoots(structure),
-      occupiedNodes: occupiedNodes,
-      occupiedOwns: _occupiedNodes(policy, 'owns').keys,
-      routes: routes,
-      discovery: discovery,
-      requiredFiles: _requiredFiles(
-        policy,
-        projects,
-        bindings,
-        nodes,
-        discovery,
-        selectedBindings,
-        templates,
-      ),
-      forbiddenPaths: _forbiddenPaths(
-        policy,
-        nodes,
-        discovery,
-        routes,
-        selectedBindings,
-      ),
-    ),
+    structure: structure == null
+        ? null
+        : StructuralConfiguration(
+            inspectionOptions: _inspectionOptions(projects.values, structure),
+            forbidSelfDependencies:
+                structure['forbid_self_dependencies'] == true,
+            requiredDependencies: _requiredEdges(structure),
+            dependencyRoots: _dependencyRoots(structure),
+            occupiedNodes: occupiedNodes,
+            occupiedOwns: _occupiedNodes(policy, 'owns').keys,
+            routes: routes,
+            discovery: discovery,
+            requiredFiles: _requiredFiles(
+              policy,
+              projects,
+              bindings,
+              nodes,
+              discovery,
+              selectedBindings,
+              templates,
+            ),
+            forbiddenPaths: _forbiddenPaths(
+              policy,
+              nodes,
+              discovery,
+              routes,
+              selectedBindings,
+            ),
+          ),
     packageBindings: bindings,
     externalRules: _externalRules(policy),
     externalOwners: _externalOwners(policy),
@@ -2526,7 +2529,7 @@ DirectDependencyRule _directRule(
         '$pointer/except_from/$index/path',
         file: true,
       ),
-  ]);
+  ], typeOnly: row['type_only'] as bool?);
 }
 
 DirectSelector _directSelector(

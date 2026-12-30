@@ -47,8 +47,8 @@ void main() {
       expect(values, values.toSet().toList()..sort(), reason: field);
     }
   });
-  test('26 decision fixtures retain ordering and duplicate invariance', () {
-    expect(fixtures, hasLength(26));
+  test('27 decision fixtures retain ordering and duplicate invariance', () {
+    expect(fixtures, hasLength(27));
     for (final fixture in fixtures) {
       final actual = assign(fixture);
       expect(actual, {
@@ -90,10 +90,13 @@ void main() {
         reason: '${fixture['id']}: duplicates',
       );
       if (actual['assignment'] == 'assigned') {
-        expect({
-          for (final candidate in jsonObjects(actual['candidates']))
-            (candidate['project_id'], candidate['context_id']),
-        }, hasLength(1));
+        final pairs = jsonObjects(actual['candidates']);
+        final selected = pairs.map((pair) => pair['project_id']).toSet().single;
+        final project = jsonObjects(fixture['projects'])
+            .singleWhere((p) => p['id'] == selected);
+        if (project['allows_multiple_contexts'] != true) {
+          expect(pairs, hasLength(1));
+        }
       }
     }
   });

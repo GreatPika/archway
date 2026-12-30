@@ -59,11 +59,15 @@ class RuntimeFailure implements Exception {
   final bool _cleanupUnconfirmed;
   final String? _operation;
   final RuntimeFailureReason? _reason;
+  // Only explicitly requested bounded data received before the first failure.
+  // Consumers may recover input observations, never successful process results.
+  final List<int> received;
   RuntimeFailure(
     this._cause,
     this._cleanupUnconfirmed, [
     this._operation,
     this._reason,
+    this.received = const [],
   ]);
   Map<String, dynamic>? get cleanupDiagnostic =>
       _cleanupUnconfirmed ? _cleanupDiagnostic() : null;
@@ -166,6 +170,7 @@ class RuntimeProcesses {
     required int stdoutLimit,
     required int stderrLimit,
     int? totalLimit,
+    bool retainFailedOutput = false,
   }) async {
     if (_launchBlocked) {
       throw RuntimeFailure(
@@ -394,7 +399,13 @@ class RuntimeProcesses {
         stderrSubscription?.cancel().ignore();
       }
       Error.throwWithStackTrace(
-        RuntimeFailure(error, _launchBlocked, failedOperation, failedReason),
+        RuntimeFailure(
+          error,
+          _launchBlocked,
+          failedOperation,
+          failedReason,
+          retainFailedOutput ? out.takeBytes() : const [],
+        ),
         stackTrace,
       );
     } finally {

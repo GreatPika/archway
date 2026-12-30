@@ -568,6 +568,9 @@ Future<void> main(List<String> args) async {
       );
       await sandbox.verify(version, 'installed Git descriptor');
       await _verifyInstalledProcessSuites(repository, bundle);
+      if (Platform.environment.containsKey('ARCHWAY_OLD_NODE')) {
+        await _verifyMixedCheck(repository, bundle);
+      }
       if (remote) await sandbox.verifyRemoteTag(url, args[3], commit);
     } finally {
       await sandbox.dispose();
@@ -575,6 +578,26 @@ Future<void> main(List<String> args) async {
     return;
   }
   await probe(args);
+}
+
+Future<void> _verifyMixedCheck(String repository, String bundle) async {
+  final result = await runProcess(
+    [
+      Platform.resolvedExecutable,
+      'test',
+      'test/self_check_test.dart',
+      '--name',
+      '^installed ',
+      '-r',
+      'expanded',
+    ],
+    environment: {...Platform.environment, 'ARCHWAY_INSTALLED': bundle},
+    workingDirectory: repository,
+    timeout: const Duration(minutes: 6),
+  );
+  stdout.add(result.stdout);
+  stderr.add(result.stderr);
+  if (result.exitCode != 0) throw StateError('Installed mixed check failed.');
 }
 
 Future<void> _verifyInstalledProcessSuites(
@@ -721,11 +744,11 @@ Future<void> probe(List<String> args, {String? expectedVersion}) async {
     final policy = File(p.join(project.path, 'architecture.yaml'));
     final starter = loadYaml(policy.readAsStringSync()) as Map;
     final subsystems = starter['subsystems'];
-    if (starter['version'] != 4 ||
+    if (starter['version'] != 5 ||
         subsystems is! List ||
         subsystems.isNotEmpty) {
       throw StateError(
-        'Installed init must create an explicit Dart project under policy version 4.',
+        'Installed init must create an explicit Dart project under policy version 5.',
       );
     }
     final actualPolicy = await policy.rename(
@@ -1200,6 +1223,7 @@ Future<void> _verifyInstalledPolicies(
           'policy_only': true,
           'decision_scope': paths ? 'file' : 'module',
           if (paths) ...{
+            'priority_unknown': false,
             'from': {
               'path': 'lib/app/main.dart',
               'ownership': 'owned',
@@ -1300,7 +1324,7 @@ Future<void> _verifyInstalledHtml(
 Future<void> _prepareLinkedDartCorpus(Directory project) async {
   File file(String relative) => File(p.join(project.path, relative));
   file('architecture.yaml').writeAsStringSync('''
-version: 4
+version: 5
 subsystems: []
 projects:
   - {id: app, adapter: dart, package_roots: [./]}
@@ -1462,7 +1486,7 @@ void _verifyPayload(
 // The first-declared subsystem sorts last. A direct
 // grant follows the order, while the observed reverse import has no grant.
 const _layeredPolicy = '''
-version: 4
+version: 5
 projects:
   - {id: app, adapter: dart, package_roots: [./]}
 scope: [lib/]

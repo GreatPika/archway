@@ -1,6 +1,6 @@
 name: archway
-description: Check Dart dependencies against an explicit architecture policy.
-version: 0.7.1
+description: Check Dart and TypeScript dependencies against an explicit architecture policy.
+version: 0.8.0
 repository: https://github.com/GreatPika/archway
 publish_to: none
 environment:
@@ -8,6 +8,7 @@ environment:
 dependencies:
   analyzer: 14.8.0
   package_config: 3.0.0
+  protobuf: 6.1.0
   pub_semver: 2.2.1
   crypto: 3.0.8
   yaml: 3.1.4

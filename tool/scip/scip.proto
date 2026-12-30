@@ -1,0 +1,40 @@
+// Wire projection of https://github.com/scip-code/scip/blob/main/scip.proto
+// SHA256 b38021b65ef90cbbf6af9c829ff75192859ad9b5da05439ef154bea4ceb2bf03
+// Apache-2.0, see LICENSE. Omit fields outside the join and keep enum numbers
+// as int32 so unknown encodings cannot silently become unspecified.
+// protoc 32.1, protoc_plugin 25.1.0. From repository root:
+// protoc -I tool/scip --dart_out="$TMPDIR" tool/scip/scip.proto
+// cp "$TMPDIR/scip.pb.dart" lib/src/adapters/scip/scip.g.dart
+syntax = "proto3";
+package scip;
+message Index {
+  Metadata metadata = 1;
+  repeated Document documents = 2;
+}
+message Metadata {
+  string project_root = 3;
+  int32 text_document_encoding = 4;
+}
+message Document {
+  string relative_path = 1;
+  repeated Occurrence occurrences = 2;
+  int32 position_encoding = 6;
+}
+message Occurrence {
+  repeated int32 range = 1;
+  string symbol = 2;
+  int32 symbol_roles = 3;
+  SingleLineRange single_line_range = 8;
+  MultiLineRange multi_line_range = 9;
+}
+message SingleLineRange {
+  int32 line = 1;
+  int32 start_character = 2;
+  int32 end_character = 3;
+}
+message MultiLineRange {
+  int32 start_line = 1;
+  int32 start_character = 2;
+  int32 end_line = 3;
+  int32 end_character = 4;
+}

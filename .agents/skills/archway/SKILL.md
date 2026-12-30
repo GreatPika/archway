@@ -4,6 +4,14 @@ description: Use for architecture.yaml, file placement, imports, dependency chan
 ---
 
 Run from the project root with root-relative paths. Planned files work too.
+Init creates a v5 Dart app at ./ with empty scope. For TypeScript use
+`init --template typescript` and prepare tsconfig.json. Mixed policies can
+declare both adapters. TypeScript and mixed checks require system Node
+and `setup typescript`. Keep prior components for rollback.
+Save policy, release and readers before upgrading. Adapt readers to JSON v7,
+including path priority_unknown, then set the Dart root version to 5 manually.
+Run archway validate before check. Restore all saved inputs together to roll back.
+Prepare packages before checking. Prepared Dart checks work offline without Node.
 
 - Before creating or moving files, use `owner` or `node --path` for responsibility, public API and grants. Explore layers with `subsystem`.
 - Before importing, use `allows --paths` from consumer to target. Module grants alone do not guarantee file access. Use `--dependency` for named dependencies.
@@ -24,15 +32,18 @@ allows [--policy PATH] FROM_ID TO_ID
 allows [--policy PATH] --paths FROM TO
 allows [--policy PATH] --dependency FROM_PATH KEY [--specifier URI] [--target-file PATH]
 check [--policy PATH] [--detail full]
-export [--policy PATH] --format mermaid|html [--explorer-dictionary PATH] [--out PATH [--overwrite]]
+export [--policy PATH] [--actual] --format mermaid|html [--explorer-dictionary PATH] [--out PATH [--overwrite]]
 skill sync [--dir DIR] [--check]
+setup typescript [--offline FILE]
 ```
 
 Use `archway COMMAND --help` for details and `archway --version` for identity.
 Read JSON status, diagnostics and payload even on nonzero exit. Export sends diagnostics to stderr.
+Use `export --actual` on prepared projects to map observed links. It publishes a map on `ok`, `negative` and `incomplete`.
+Read the status on exit 2. Only `incomplete` publishes a map. For `invalid_policy` or `error`, follow the diagnostics.
 
 ok=0, negative=1, invalid_policy=2, incomplete=2, error=2, usage_error=64
 
 Inspect policy_decision, reason and rule_pointer for permissions. Only allowed confirms permission.
 Review violations and unknowns even when analysis is incomplete.
-<!-- archway:sha256:b8ceffcb9150e65587c72027ccd1a2877463323ee1e569c7c67b2ef26c8ae34e -->
+<!-- archway:sha256:52656931580f55a342570f175c6819a704827cee0115b63efe6f6e761835b108 -->

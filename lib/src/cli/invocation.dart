@@ -1,3 +1,4 @@
+import '../bootstrap/bootstrap.dart';
 import '../core/plan/repository_path.dart';
 import '../core/plan/project_format.dart';
 
@@ -16,6 +17,7 @@ const policyCommands = {
 const _optionGrammar = {
   '--root': (value: true, commands: Invocation.commands),
   '--policy': (value: true, commands: policyCommands),
+  '--offline': (value: true, commands: {'setup'}),
   '--template': (value: true, commands: {'init'}),
   '--check': (value: false, commands: {'skill'}),
   '--dir': (value: true, commands: {'skill'}),
@@ -28,6 +30,7 @@ const _optionGrammar = {
   '--target-file': (value: true, commands: {'allows'}),
   '--limit': (value: true, commands: {'node'}),
   '--offset': (value: true, commands: {'node'}),
+  '--actual': (value: false, commands: {'export'}),
   '--format': (value: true, commands: {'export'}),
   '--detail': (value: true, commands: {'check'}),
   '--explorer-dictionary': (value: true, commands: {'export'}),
@@ -68,14 +71,16 @@ List<_Argument> _scan(List<String> args) {
 // One mutable invocation owns the ordered admission stages: later normalization
 // deliberately cannot replace the earlier grammar error or partial metadata.
 // Splitting that state across stage owners would duplicate the invocation.
-// Named admission stays in this ordered invocation transaction (11 methods).
 // ignore: weighted-methods-per-class, number-of-methods
 class Invocation {
   String? command;
   final options = <String, String>{};
   final operands = <String>[];
   static const exportFormats = {'mermaid', 'html'};
-  static const commands = {'init', ...policyCommands, 'skill'};
+  static const commands = {'init', ...policyCommands, 'skill', 'setup'};
+
+  bool get requiresInspection =>
+      command == 'check' || options.containsKey('--actual');
 
   Map<String, Object?> get exportPayload {
     String? out;
@@ -104,6 +109,9 @@ class Invocation {
     _admitPagination();
     _normalizeSelection();
     _admitInit();
+    if (command == 'setup' && operands.single != 'typescript') {
+      throw const FormatException('Expected setup typescript.');
+    }
     if (command == 'skill') _admitSkill(operands.single, options);
   }
 
@@ -130,6 +138,7 @@ class Invocation {
         ? 2
         : command == 'owner' ||
               command == 'skill' ||
+              command == 'setup' ||
               ((command == 'node' && !options.containsKey('--path') ||
                       command == 'subsystem') &&
                   operands.isNotEmpty)
@@ -294,8 +303,8 @@ class Invocation {
   void _admitInit() {
     if (command != 'init') return;
     options.putIfAbsent('--template', () => 'dart');
-    if (options['--template'] != 'dart') {
-      throw const FormatException('init supports only --template dart.');
+    if (!Bootstrap.templates.contains(options['--template'])) {
+      throw const FormatException('Expected --template dart or typescript.');
     }
   }
 }
@@ -316,7 +325,11 @@ const commandSynopsis = '${_prefix}COMMAND [OPTIONS] [OPERANDS]';
 final _help = {
   'init': (
     forms: ['[--template TEMPLATE] [--dry-run] [--no-skill]'],
-    description: 'Creates architecture.yaml and the project skill unless --no-skill is set. Never overwrites files. Template: dart.',
+    description: 'Creates architecture.yaml and the project skill unless --no-skill is set. Never overwrites files. Templates: dart (default), typescript.',
+  ),
+  'setup': (
+    forms: ['typescript [--offline FILE]'],
+    description: 'Install the verified TypeScript component in the user store. Use a local archive with --offline. Node is installed separately.',
   ),
   'skill': (
     forms: ['sync [--dir DIR] [--check]'],
@@ -328,7 +341,7 @@ final _help = {
   ),
   'owner': (
     forms: ['$_policy PATH'],
-    description: 'Returns lexical ownership for an existing or future path.',
+    description: 'Returns lexical ownership for an existing or future path. Square brackets are literal.',
   ),
   'node': (
     forms: [
@@ -356,9 +369,9 @@ final _help = {
   ),
   'export': (
     forms: [
-      "$_policy --format ${Invocation.exportFormats.join('|')} [--explorer-dictionary PATH] [--out PATH [--overwrite]]",
+      "$_policy [--actual] --format ${Invocation.exportFormats.join('|')} [--explorer-dictionary PATH] [--out PATH [--overwrite]]",
     ],
-    description: 'Exports the complete declared graph. Mermaid or standalone HTML goes to stdout or the file; JSON diagnostics go to stderr. --explorer-dictionary supplies a root-relative Explorer interface dictionary for HTML only.',
+    description: 'Exports declared permissions by default. --actual checks prepared projects and maps observed dependencies, including violations and gaps. Mermaid or standalone HTML goes to stdout or the file; JSON diagnostics go to stderr. --explorer-dictionary supplies a root-relative Explorer interface dictionary for HTML only.',
   ),
 };
 
@@ -373,7 +386,9 @@ List<String> get commandGrammar => [
 
 String invocationHelp(String? command) {
   if (command == null) {
-    return '$commandSynopsis\nCommands: ${Invocation.commands.join(', ')}.\nUse COMMAND --help or --version. Operational results use JSON; check accepts --detail full for complete evidence. Mermaid or HTML export with separate JSON diagnostics.';
+    return '$commandSynopsis\nCommands: ${Invocation.commands.join(', ')}.\nUse COMMAND --help or --version. Operational results use JSON; check accepts --detail full for complete evidence. Mermaid or HTML export with separate JSON diagnostics.\n'
+        'Init creates policy v5 at ./ for Dart by default. Prepare packages before checking. TypeScript and mixed checks need system Node and setup typescript. Dart alone needs neither.\n'
+        'Save policy, release and readers. Adapt readers to JSON v7, set version to 5 manually, then validate before check. Restore all three to roll back.';
   }
   return [
     for (final form in _forms(command)) '$_prefix$form',

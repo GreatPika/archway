@@ -44,15 +44,15 @@ final class NativeNameAlphabet {
   static bool _isStarter(String value) {
     if (value.length != 1) return false;
     final unit = value.codeUnitAt(0);
-    return unit == 95 || unit >= 65 && unit <= 90 || unit >= 97 && unit <= 122;
+    return unit == 95 ||
+        unit == 45 ||
+        unit >= 48 && unit <= 57 ||
+        unit >= 65 && unit <= 90 ||
+        unit >= 97 && unit <= 122;
   }
 
   static bool _isContinuation(String value) =>
-      value == '-' ||
-      _isStarter(value) ||
-      value.length == 1 &&
-          value.codeUnitAt(0) >= 48 &&
-          value.codeUnitAt(0) <= 57;
+      value == '.' || _isStarter(value);
 
   static bool _caseClosed(Set<String> values) => values.every(
     (value) =>
@@ -120,6 +120,9 @@ final class ProjectFormat {
 
   /// Boolean structure setting compiled into an active acquisition option.
   final String? structureOption;
+  final String? configField;
+  final bool allowsMultipleContextsPerSource;
+  final bool supportsTypeOnly;
 
   /// Ordered section IDs mapped to whether required native names are permitted.
   final Map<String, bool> declarationSections;
@@ -145,6 +148,9 @@ final class ProjectFormat {
     String? policyUseSelectorPattern,
     String? policyPackageSelectorPattern,
     this.structureOption,
+    this.configField,
+    this.allowsMultipleContextsPerSource = false,
+    this.supportsTypeOnly = false,
   }) : sourceExtensions = Set.unmodifiable(sourceExtensions),
        declarationSections = Map.unmodifiable(declarationSections),
        _policyUseSelector = policyUseSelectorPattern == null
@@ -158,6 +164,7 @@ final class ProjectFormat {
          ...additionalUseNamespaces,
        ]) {
     final token = RegExp(r'^[a-z][a-z0-9_]*$');
+    _validateConfigField(token);
     if (!token.hasMatch(adapterId) ||
         adapterLabel.isEmpty ||
         !token.hasMatch(packageNamespace) ||
@@ -182,6 +189,19 @@ final class ProjectFormat {
       }
     } on FormatException catch (error, stack) {
       Error.throwWithStackTrace(ArgumentError(error.message), stack);
+    }
+  }
+
+  void _validateConfigField(RegExp token) {
+    final key = configField;
+    if (key != null &&
+        (!token.hasMatch(key) ||
+            const {'id', 'adapter', 'package_roots'}.contains(key))) {
+      throw ArgumentError.value(
+        key,
+        'configField',
+        'Expected a distinct project field.',
+      );
     }
   }
 

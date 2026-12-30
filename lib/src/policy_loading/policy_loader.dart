@@ -16,6 +16,19 @@ Future<PlanLoad> loadPlan(
   required ProjectFormats formats,
   Future<void>? cancelled,
   bool evaluateExamples = false,
+}) => loadPlanWithFormats(
+  selection,
+  formats: () => formats,
+  cancelled: cancelled,
+  evaluateExamples: evaluateExamples,
+);
+
+/// Resolve the installed vocabulary after sampling cancellation and before I/O.
+Future<PlanLoad> loadPlanWithFormats(
+  RepositorySelection selection, {
+  required ProjectFormats Function() formats,
+  Future<void>? cancelled,
+  bool evaluateExamples = false,
 }) async {
   final cancellation = _LoadCancellation(cancelled);
   try {
@@ -28,17 +41,18 @@ Future<PlanLoad> loadPlan(
 // Finish pure validation and construction before any local contract probes.
 // Keep native policy and reference waits in the same cancellation transaction,
 // without adding yield boundaries inside semantic admission.
-// ignore: source-lines-of-code, cyclomatic-complexity, halstead-volume
+// ignore: source-lines-of-code, halstead-volume
 Future<PlanLoad> _loadPlan(
   RepositorySelection selection,
   _LoadCancellation cancellation,
-  ProjectFormats formats,
+  ProjectFormats Function() resolveFormats,
   bool evaluateExamples,
 ) async {
   String? hash;
   // Give an already-completed signal its delivery turn before starting I/O.
   await Future<void>.value();
   if (cancellation.cancelled) return _cancelledLoad(hash);
+  final formats = resolveFormats();
   final List<int> bytes;
   try {
     final native = '${selection.root}/${selection.policyPath}';
@@ -67,32 +81,47 @@ Future<PlanLoad> _loadPlan(
       formats: formats,
       evaluateExamples: evaluateExamples,
     );
-    final warnings = <PolicyDiagnostic>[];
-    for (final reference in localContracts) {
-      if (cancellation.cancelled) return _cancelledLoad(hash);
-      final exists = await cancellation.wait(
-        () => File('${selection.root}/${reference.value}').exists(),
-      );
-      if (cancellation.cancelled) return _cancelledLoad(hash);
-      if (!(exists as bool)) {
-        warnings.add(
-          PolicyDiagnostic(
-            'CONTRACT_NOT_FOUND',
-            'warning',
-            'Contract reference does not exist.',
-            reference.pointer,
-            reference.value,
-          ),
-        );
-      }
-    }
-    return _completedLoad(plan, hash, warnings, cancellation);
+    return await _completeLoad(plan, localContracts, cancellation, (
+      root: selection.root,
+      hash: hash,
+    ));
   } on PolicyAdmissionError catch (error) {
     return PlanLoad('invalid_policy', hash, null, [
       error.diagnostic,
       ...error.related,
     ]);
   }
+}
+
+Future<PlanLoad> _completeLoad(
+  Plan plan,
+  List<({String value, String pointer})> localContracts,
+  _LoadCancellation cancellation,
+  ({String root, String? hash}) loaded,
+) async {
+  final (:root, :hash) = loaded;
+  final warnings = <PolicyDiagnostic>[];
+  for (final reference in localContracts) {
+    if (cancellation.cancelled) return _cancelledLoad(hash);
+    final exists = await cancellation.wait(
+      () => File('$root/${reference.value}').exists(),
+    );
+    if (cancellation.cancelled) return _cancelledLoad(hash);
+    if (!(exists as bool)) {
+      warnings.add(
+        PolicyDiagnostic(
+          'CONTRACT_NOT_FOUND',
+          'warning',
+          'Contract reference does not exist.',
+          reference.pointer,
+          reference.value,
+        ),
+      );
+    }
+  }
+  warnings.addAll(_cycleWarnings(plan.nodes));
+  if (cancellation.cancelled) return _cancelledLoad(hash);
+  return PlanLoad('ok', hash, plan, warnings);
 }
 
 PlanLoad _cancelledLoad(String? hash) => PlanLoad('error', hash, null, const [
@@ -102,18 +131,6 @@ PlanLoad _cancelledLoad(String? hash) => PlanLoad('error', hash, null, const [
     'Policy loading was cancelled.',
   ),
 ]);
-
-// Publish only the fully validated plan, after the final cancellation boundary.
-PlanLoad _completedLoad(
-  Plan plan,
-  String? hash,
-  List<PolicyDiagnostic> warnings,
-  _LoadCancellation cancellation,
-) {
-  warnings.addAll(_cycleWarnings(plan.nodes));
-  if (cancellation.cancelled) return _cancelledLoad(hash);
-  return PlanLoad('ok', hash, plan, warnings);
-}
 
 class PlanLoad {
   final String status;

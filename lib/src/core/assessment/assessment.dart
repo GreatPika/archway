@@ -63,11 +63,18 @@ class _FileAssessment {
       final project = comparePlanText(a.projectId, b.projectId);
       return project != 0 ? project : comparePlanText(a.contextId, b.contextId);
     });
+    final coherentContexts =
+        candidates.length > 1 &&
+        candidates.first.projectId == candidates.last.projectId &&
+        plan
+            .projectsById[candidates.first.projectId]!
+            .format
+            .allowsMultipleContextsPerSource;
     final assignment = unresolved.isNotEmpty
         ? _Assignment.failed
         : candidates.isEmpty
         ? _Assignment.missing
-        : candidates.length > 1
+        : candidates.length > 1 && !coherentContexts
         ? _Assignment.ambiguous
         : _Assignment.assigned;
     return _FileAssessment(
@@ -174,7 +181,7 @@ class _FileAssessment {
     return {
       'path': path,
       'project_id': selected?.projectId,
-      'context_id': selected?.contextId,
+      'context_id': candidates.length == 1 ? selected?.contextId : null,
       'candidates': List<Map<String, Object?>>.unmodifiable(
         candidates.map(
           (pair) => Map<String, Object?>.unmodifiable({
@@ -542,6 +549,7 @@ class InspectionAssessment {
     _files.clear();
   }
 
+  List<Map<String, String>>? declarations;
   final projects = <Map<String, Object?>>[];
   final facts = <Map<String, Object?>>[];
   final missingDependencies = <Map<String, Object?>>[];
@@ -1164,7 +1172,7 @@ class InspectionAssessment {
   // Source and declaration evidence pass through the same raw eligibility check.
   // Dependent uncertainty is prepared before the single coverage projection.
   // Once-only eligible policy evaluation prepares uncertainty before coverage.
-  // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity, maintainability-index
+  // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity
   ({int analyzedFiles, Map<String, int> failedAssignmentsByProject})
   projectEvidence(
     Plan plan,
@@ -1196,7 +1204,11 @@ class InspectionAssessment {
         declarationPartial.add(project.key);
       }
     }
-    final repeated = _reconcileRepeatedEvidence(evidence, conflictedProjects);
+    final repeated = _reconcileRepeatedEvidence(
+      plan,
+      evidence,
+      conflictedProjects,
+    );
     _admitQualifiedFacts(plan, evidence, conflictedProjects, repeated);
     final coverage = _projectFileCoverage(
       plan,
@@ -1233,6 +1245,7 @@ class InspectionAssessment {
   // terminal pass; its literal recovery adds no separate reconciliation stage.
   // ignore: halstead-volume, source-lines-of-code
   _RepeatedAdmission _reconcileRepeatedEvidence(
+    Plan plan,
     Map<String, ProjectEvidence> evidence,
     Set<String> conflictedProjects,
   ) {
@@ -1244,7 +1257,7 @@ class InspectionAssessment {
     );
     for (final entry in evidence.entries) {
       if (!conflictedProjects.contains(entry.key)) {
-        _admitFactPairs(entry.key, entry.value, admitted);
+        _admitFactPairs(entry.key, entry.value, admitted, plan);
       }
       for (final group in entry.value.takeRepeatedGroups()) {
         if (conflictedProjects.contains(entry.key)) {
@@ -1283,17 +1296,23 @@ class InspectionAssessment {
 
   // One rejection pass retains fact identity, incomplete coverage and its
   // diagnostic, while downgrading each source's memberships only once.
-  // ignore: halstead-volume
   void _admitFactPairs(
     String projectId,
     ProjectEvidence evidence,
     _RepeatedAdmission admitted,
+    Plan plan,
   ) {
+    final supportsTypeOnly =
+        plan.projectsById[projectId]!.format.supportsTypeOnly;
     // Partial coverage is idempotent per source. Remember only rejected sources
     // in this call so repeated invalid facts do not rescan their memberships.
     Set<String>? downgradedSources;
     for (final fact in evidence.facts) {
-      if (evidence.candidates(fact.source).contains(fact.contextId)) continue;
+      final unsupported = fact.typeOnly && !supportsTypeOnly;
+      if (!unsupported &&
+          evidence.candidates(fact.source).contains(fact.contextId)) {
+        continue;
+      }
       admitted.withheld.add(fact);
       admitted.partialProjects.add(projectId);
       if ((downgradedSources ??= <String>{}).add(fact.source)) {
@@ -1301,28 +1320,42 @@ class InspectionAssessment {
           admitted.groupCoverage[cell] = WorkCoverage.partial;
         }
       }
-      final path = portableDiagnosticPath(fact.source);
-      var message =
-          '${evidence.request.adapterLabel} dependency fact has no admitted source/context pair.';
-      if (path == null) {
-        final identity = fact.source
-            .split('/')
-            .map(Uri.encodeComponent)
-            .join('/');
-        message = '$message Resource: $identity.';
-      }
-      unknowns.add(
-        inspectionDiagnostic(
-          evidence.request.repeatedEvidenceCode,
-          message,
-          project: projectId,
-          path: path,
-          recoveryHints: const [
-            'Return dependency facts only for admitted source/context pairs, then rerun check.',
-          ],
-        ),
-      );
+      _reportRejectedFact(evidence.request, projectId, fact, unsupported);
     }
+  }
+
+  void _reportRejectedFact(
+    ProjectRequest request,
+    String projectId,
+    DirectDependencyFact fact,
+    bool unsupported,
+  ) {
+    final path = portableDiagnosticPath(fact.source);
+    var message = unsupported
+        ? '${request.adapterLabel} does not support type-only dependencies.'
+        : '${request.adapterLabel} dependency fact has no admitted source/context pair.';
+    if (path == null) {
+      final identity = fact.source
+          .split('/')
+          .map(Uri.encodeComponent)
+          .join('/');
+      message = '$message Resource: $identity.';
+    }
+    unknowns.add(
+      inspectionDiagnostic(
+        request.repeatedEvidenceCode,
+        message,
+        project: projectId,
+        path: path,
+        recoveryHints: unsupported
+            ? const [
+                'Check the adapter and source format before reporting a type-only dependency.',
+              ]
+            : const [
+                'Return dependency facts only for admitted source/context pairs, then rerun check.',
+              ],
+      ),
+    );
   }
 
   ({
@@ -1569,6 +1602,8 @@ class InspectionAssessment {
     var partial = false;
     for (final root in index.entries) {
       for (final collection in root.value.collections.entries) {
+        // The map includes all proved occurrences, even in sections without rules.
+        declarations?.addAll(_manifestRows(project, collection));
         if (!collection.value.selectedForDeclarations) continue;
         for (final name in collection.value.names.entries) {
           final decision = plan.declarationPermission(
@@ -1867,7 +1902,6 @@ class InspectionAssessment {
     final unknownFiles = <(String, String)>{};
     final rules = plan.structure;
     for (final fact in surviving) {
-      facts.add(InspectionFactRow(projectId, fact));
       if (fact.target case final DirectNamedTarget named) {
         files?.addNamed(
           fact,
@@ -1887,6 +1921,7 @@ class InspectionAssessment {
           unknownFiles.add((fact.source, fact.contextId));
         }
       } else {
+        facts.add(InspectionFactRow(projectId, fact));
         _admitLocalBoundary(plan, projectId, fact, cycles, files);
       }
     }
@@ -1972,8 +2007,11 @@ class InspectionAssessment {
             .directLocalMatches(
               fact.source,
               path,
-              sourceOwnership: localPair?.source ?? sourceOwnership,
-              targetOwnership: localPair?.target,
+              typeOnly: fact.typeOnly,
+              assigned: (
+                source: localPair?.source ?? sourceOwnership,
+                target: localPair?.target,
+              ),
             )
             .rules,
         projectId,
@@ -2002,6 +2040,8 @@ class InspectionAssessment {
     bool disputedFile,
   ) {
     final target = fact.target as DirectNamedTarget;
+    final entry = disputedFile ? null : target.entryFile;
+    facts.add(InspectionFactRow(projectId, fact, entry: entry));
     final ownership = _files[fact.source]?.ownership;
     final targetOwner = plan.declaredDependencyOwner(target.dependencyKey);
     final dependency = dependencyWire(fact, ownership?.ownerId, targetOwner);
@@ -2011,17 +2051,12 @@ class InspectionAssessment {
     }
     final direct = plan.directNamedMatches(
       fact.source,
-      target.dependencyKey,
-      disputedFile ? null : target.entryFile,
+      (key: target.dependencyKey, entry: entry),
+      typeOnly: fact.typeOnly,
       sourceOwnership: ownership,
     );
     _recordDirectViolations(direct.rules, projectId, fact, dependency);
-    final verdict = _ordinaryNamedVerdict(
-      plan,
-      fact,
-      ownership,
-      disputedFile ? null : target.entryFile,
-    );
+    final verdict = _ordinaryNamedVerdict(plan, fact, ownership, entry);
     final fileUnknown = direct.needsEntry || (verdict?.fileUnknown ?? false);
     if (fileUnknown) {
       final detail = _entryFileDiagnostic(
@@ -2723,6 +2758,24 @@ Iterable<Map<String, Object?>> _missingDependencies(
           pointer: '/structure/dependency_roots/${users.key}',
         );
       }
+    }
+  }
+}
+
+Iterable<Map<String, String>> _manifestRows(
+  String project,
+  MapEntry<String, PackageDeclarationCollection> section,
+) sync* {
+  for (final name in section.value.names.entries) {
+    for (final occurrence in name.value) {
+      yield {
+        'project': project,
+        'path': occurrence.path,
+        'section': section.key,
+        'name': name.key,
+        'pointer': ?occurrence.pointer,
+        'range': ?occurrence.range,
+      };
     }
   }
 }

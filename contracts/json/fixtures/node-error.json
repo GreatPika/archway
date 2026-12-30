@@ -1,6 +1,6 @@
 {
   "command": "node",
-  "schema_version": 6,
+  "schema_version": 7,
   "tool_versions": {
     "archway": "1.0.0-design",
     "projects": []

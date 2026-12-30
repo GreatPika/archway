@@ -1,10 +1,14 @@
 # Working on Archway
 
-Archway checks Dart dependencies. Queries support planned files. Inspection uses prepared
+Archway checks Dart and TypeScript dependencies. Queries support planned files. Inspection uses prepared
 projects without installing dependencies, running generators or executing project code.
 
-For a local self-check, run `dart pub get --enforce-lockfile` from the repository root, then
-`dart run bin/archway.dart check` and the [self-check](test/self_check_test.dart) via `dart test test/self_check_test.dart`.
+Use [policy v5 and JSON v7](README.md#upgrade-or-roll-back). Follow the linked
+backup and rollback procedure before upgrading installed commands or readers.
+Default init uses Dart. The repository checks both Dart and TypeScript.
+Before running the suite or checking this checkout, follow the
+[mixed self-check](tool/ci/README.md#mixed-self-check). Dart-only projects
+need no Node or TypeScript component.
 For CLI help, use `dart run bin/archway.dart --help`.
 
 ## Working rules
@@ -17,7 +21,7 @@ For CLI help, use `dart run bin/archway.dart --help`.
   Update links when owners or workflows change. Keep status and detailed procedures with their owners.
   Define each new authority’s scope, audience, entry point, update triggers and verification.
 - Use the [root policy](architecture.yaml) for ownership, grants and contracts. Keep types with their owner.
-  [ADR-0012](docs/adr/ADR-0012-isolate-bounded-execution.md) permits extracting demonstrated
+  [ADR-0015](docs/adr/ADR-0015-qualify-mixed-checks.md) permits extracting demonstrated
   shared mechanisms before a second supplier ships. Speculative adapter registries, cross-language
   bases, generic services and embedding APIs still require a second implementation.
 - Before boundary changes, consult accepted [ADRs](docs/adr/README.md).
@@ -35,7 +39,7 @@ For CLI help, use `dart run bin/archway.dart --help`.
 - Apply [testing rules](.agents/rules/testing.md) to tests and support.
 - For diagnostics and suppressions, follow [static analysis](.agents/rules/static-analysis.md).
 - Apply [README rules](.agents/rules/readme.md) to README edits and reviews.
-- After [Explorer](tool/explorer/) edits, run `npm ci --ignore-scripts`, `npm run build` and `npm test` there.
+- After [Explorer](tool/explorer/) edits, follow the [build and test procedure](tool/ci/README.md#explorer).
 - See [CI](tool/ci/README.md) for fixtures and installed checks.
 - Follow [GitHub release notes](.agents/rules/releases.md) for drafts, reviews and change links.
 - Close implementation work only after acceptance and integration.

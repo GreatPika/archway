@@ -1,11 +1,9 @@
-import 'package:archway/src/cli/response_version.g.dart';
-
 import '../../../tool/validation/json_values.dart'
     show compareUnicode, sameJson;
 
 import 'dart:convert';
 
-import 'validation.dart' show require;
+import 'validation.dart' show require, graphRelation;
 
 /// Authored canonical endpoint; named endpoints are terminal, never local files.
 typedef ReachabilityEndpoint = ({String? path, String? key, String? uri});
@@ -21,7 +19,7 @@ class ReachabilityFact {
   });
   final Map<String, Object?> wire;
   final String? provedKey;
-  final int branch;
+  final int? branch;
   final String? sourceOwner;
   final String? targetOwner;
 }
@@ -151,7 +149,7 @@ Map<_Pair, Map<String, Object?>> _pairs(List<ReachabilityFact> facts) {
   final pairs = <_Pair, Map<String, Object?>>{};
   for (final fact in facts) {
     final edge = {...fact.wire, 'branch': fact.branch};
-    if (!['import', 'export', 'part'].contains(edge['kind'])) continue;
+    if (!graphRelation(edge['kind'])) continue;
     final resolution = edge['resolution'] as Map<String, Object?>;
     final target = _target(resolution, fact.provedKey);
     if (target == null) continue;
@@ -346,7 +344,7 @@ void _verifyAttribution(Map<String, Object?> edge) {
 void _verifyState(Map<String, Object?> result, bool complete) {
   final payload = result['payload'] as Map<String, Object?>;
   require(
-    result['schema_version'] == responseSchemaVersion,
+    result['schema_version'] == 7,
     'reachability requires the current response schema',
   );
   require(

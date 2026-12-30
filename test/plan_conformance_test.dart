@@ -253,7 +253,7 @@ void main() {
     );
     addTearDown(() => root.delete(recursive: true));
     final policy = <String, Object?>{
-      'version': 4,
+      'version': 5,
       'projects': [
         {
           'id': 'app',
@@ -683,7 +683,6 @@ void main() {
       for (final (entries, suffix) in <(Object?, String)>[
         (null, ''),
         (<Object?>[], ''),
-        ({'npm:@scope/river': <String, Object?>{}}, '/npm:@scope~1river'),
         (
           {'package:river/file.dart': <String, Object?>{}},
           '/package:river~1file.dart',
@@ -842,7 +841,7 @@ void main() {
         },
         null,
       ),
-      for (final key in ['http', 'dart:io', 'npm:http', 'package:@scope/x'])
+      for (final key in ['http', 'dart:io', 'package:@scope/x'])
         (
           {
             'declarations': {key: <Object?>[]},
@@ -994,23 +993,6 @@ void main() {
             },
             'dependency_overrides/constraints/$suffix',
           ),
-        (
-          {
-            'dependencies': {
-              'constraints': {
-                '@scope/core': {
-                  'source': 'path',
-                  'roots': [
-                    {'project': 'fixture', 'root': './'},
-                  ],
-                  'entrypoint': 'lib/api.dart',
-                },
-              },
-            },
-          },
-          'dependencies/constraints/@scope~1core',
-        ),
-
         ({'dependency_overrides': null}, 'dependency_overrides'),
         (
           {
@@ -1033,22 +1015,6 @@ void main() {
             },
           },
           'dependency_overrides/deny/0',
-        ),
-        (
-          {
-            'dependency_overrides': {
-              'deny': ['@scope/river'],
-            },
-          },
-          'dependency_overrides/deny/0',
-        ),
-        (
-          {
-            'dependency_overrides': {
-              'allow': ['bad-name'],
-            },
-          },
-          'dependency_overrides/allow/0',
         ),
         for (final owner in <Object?>[null, 7, [], {}, '', 'bad/name'])
           ({'dependencies': <String, Object?>{}, 'owner': owner}, 'owner'),
@@ -1079,14 +1045,6 @@ void main() {
           },
           'dev_dependencies/allow',
         ),
-        (
-          {
-            'dev_dependencies': {
-              'deny': ['bad-name'],
-            },
-          },
-          'dev_dependencies/deny/0',
-        ),
       ])
         (
           {
@@ -1103,9 +1061,6 @@ void main() {
           '',
           'package:river',
           'dart:io',
-          '@scope/pkg',
-          '1bad',
-          'bad-name',
           'river/x',
           'river\n',
           'réseau',
@@ -1126,6 +1081,7 @@ void main() {
           ),
     ]),
   );
+  _dartNameConformance();
   _pathShapeConformance();
   _pathOrderConformance();
   _pathBoundaryConformance();
@@ -1207,7 +1163,7 @@ void main() {
           ),
       ]) {
         final policy = {
-          'version': 4,
+          'version': 5,
           'projects': [
             {
               'id': 'app',
@@ -1249,19 +1205,19 @@ void main() {
     final root = await Directory.systemTemp.createTemp('archway-yaml-');
     addTearDown(() => root.delete(recursive: true));
     const empty =
-        'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n';
+        'version: 5\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n';
     for (final source in [
       '$empty---\n$empty',
-      '${empty}version: 4\n',
-      'version: 4\nsubsystems: []\nprojects: [{id: a, id: b}]\nscope: []\nexclude: []\nnodes: []\n',
+      '${empty}version: 5\n',
+      'version: 5\nsubsystems: []\nprojects: [{id: a, id: b}]\nscope: []\nexclude: []\nnodes: []\n',
       '${empty}1: ignored\n',
       '${empty}extra: {false: ignored}\n',
-      'version: 4\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: [{id: app, 42: wrong}]\n',
+      'version: 5\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: [{id: app, 42: wrong}]\n',
       '${empty}extra: {<<: ignored}\n',
       '${empty}extra: .nan\n',
       '${empty}extra: .inf\n',
       '${empty}extra: -.Inf\n',
-      'version: 4\nsubsystems: []\nprojects: &empty []\nscope: *empty\nexclude: []\nnodes: []\n',
+      'version: 5\nsubsystems: []\nprojects: &empty []\nscope: *empty\nexclude: []\nnodes: []\n',
       '${empty}extra: &value plain\n',
       '${empty}extra: &value []\n',
       '${empty}extra: &value {}\n',
@@ -1299,7 +1255,7 @@ void main() {
     addTearDown(() => root.delete(recursive: true));
     final cases = <(Map<String, Object?>, String)>[
       ({'version': '2'}, '/version'),
-      ({'version': 4.0, 'subsystems': <Object?>[]}, '/version'),
+      ({'version': 5.0, 'subsystems': <Object?>[]}, '/version'),
       ({'scope': 'src/'}, '/scope'),
       (
         {
@@ -1419,7 +1375,7 @@ void main() {
     for (final (changes, pointer) in cases) {
       await File('${root.path}/architecture.yaml').writeAsString(
         jsonEncode({
-          'version': 4,
+          'version': 5,
           'subsystems': <Object?>[],
           'projects': [
             {
@@ -1451,7 +1407,7 @@ void main() {
       addTearDown(() => root.delete(recursive: true));
       final file = File('${root.path}/architecture.yaml');
       final policy = <String, Object?>{
-        'version': 4,
+        'version': 5,
         'subsystems': <Object?>[],
         'projects': [
           {
@@ -1492,6 +1448,7 @@ void main() {
         'a/../b': 'b',
         r'a\b\': 'a/b/',
         'src/A.ts': 'src/A.ts',
+        'src/[a].ts': 'src/[a].ts',
         'src/COM0.dart': 'src/COM0.dart',
         'src/LPT10/main.dart': 'src/LPT10/main.dart',
         'src/CoM⁴.dart': 'src/CoM⁴.dart',
@@ -1522,7 +1479,6 @@ void main() {
         'a/\u007fb',
         'a/*.ts',
         'https://a/b',
-        'src/[a].ts',
         'src/{a}.ts',
       ]) {
         expect(
@@ -1540,7 +1496,7 @@ void main() {
       final root = await Directory.systemTemp.createTemp('archway-yaml-valid-');
       addTearDown(() => root.delete(recursive: true));
       await File('${root.path}/architecture.yaml').writeAsString(
-        '%YAML 1.2\n---\nversion: 4 # comment\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: [src/]\nexclude: []\nnodes:\n'
+        '%YAML 1.2\n---\nversion: 5 # comment\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: [src/]\nexclude: []\nnodes:\n'
         '  - id: yes\n    responsibility: |\n      Keep exact text.\n    owns: ["src/"]\n    public: [\'src/future\']\n    allows: []\n',
       );
       final result = await loadPlan(
@@ -1566,7 +1522,7 @@ void main() {
     addTearDown(() => root.delete(recursive: true));
     final file = File('${root.path}/architecture.yaml');
     final empty =
-        'version: 4\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n'
+        'version: 5\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n'
         'subsystems: []\n';
     for (final source in [
       '!!map\n$empty',
@@ -1593,9 +1549,9 @@ void main() {
         '!<tag:yaml.org,2002:int>',
         '!<tag:example.test,2026:value>',
       ])
-        empty.replaceFirst('version: 4', 'version: $tag 2'),
+        empty.replaceFirst('version: 5', 'version: $tag 2'),
       for (final value in ['2', '"2"', "'2'", '|-\n  2', '>-\n  2'])
-        empty.replaceFirst('version: 4', 'version: ! $value'),
+        empty.replaceFirst('version: 5', 'version: ! $value'),
       for (final value in [
         '1',
         '0',
@@ -1611,7 +1567,7 @@ void main() {
         '""',
         '.nan',
       ])
-        empty.replaceFirst('version: 4', 'version: !!float $value'),
+        empty.replaceFirst('version: 5', 'version: !!float $value'),
       for (final directive in [
         '%TAG !! tag:yaml.org,2002:',
         '%TAG !core! tag:yaml.org,2002:',
@@ -1621,7 +1577,7 @@ void main() {
       ])
         '$directive\n---\n$empty',
       '%TAG !core! tag:yaml.org,2002:\n---\n'
-          '${empty.replaceFirst('version: 4', 'version: !core!int 2')}',
+          '${empty.replaceFirst('version: 5', 'version: !core!int 2')}',
     ]) {
       await file.writeAsString(source);
       final result = await loadPlan(
@@ -1658,7 +1614,7 @@ void main() {
     ]) {
       final source =
           '# !<tag:yaml.org,2002:int> malformed comment text\n'
-          '%YAML 1.2\n---\nversion: 4\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes:\n'
+          '%YAML 1.2\n---\nversion: 5\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes:\n'
           '  - id: app\n    responsibility: $scalar\n    owns: []\n    public: []\n    allows: []\n'
           'subsystems: []\n';
       await File('${root.path}/architecture.yaml').writeAsString(source);
@@ -1737,8 +1693,9 @@ void main() {
 // Literal cases compare public schema admission with real loader pointers and resulting Plan behavior.
 // ignore: halstead-volume
 Future<void> _expectExternalDependencyShapes(
-  List<(Object?, String?)> cases,
-) async {
+  List<(Object?, String?)> cases, {
+  bool admittedBySchema = false,
+}) async {
   final root = await Directory.systemTemp.createTemp('archway-package-shape-');
   addTearDown(() => root.delete(recursive: true));
   final file = File('${root.path}/architecture.yaml');
@@ -1760,7 +1717,11 @@ Future<void> _expectExternalDependencyShapes(
         selection,
         formats: ProjectFormats([dartProjectFormat]),
       );
-      expect(schema.errors(policy).isEmpty, pointer == null, reason: '$block');
+      expect(
+        schema.errors(policy).isEmpty,
+        admittedBySchema || pointer == null,
+        reason: '$block',
+      );
       expect(
         loaded.status,
         pointer == null ? 'ok' : 'invalid_policy',
@@ -1779,7 +1740,7 @@ Future<void> _expectExternalDependencyShapes(
 
 Map<String, Object?> _externalDependencyPolicy({required bool hierarchical}) =>
     {
-      'version': 4,
+      'version': 5,
       'projects': [
         {
           'id': 'fixture',
@@ -1877,7 +1838,9 @@ void _pathShapeConformance() {
         ('a\n', false),
         ('a\r', false),
         ('a\u0000', false),
-        for (final marker in '*?[]{}'.split('')) ('a$marker', false),
+        for (final route in ['[id]', '[...slug]', '[[...slug]]'])
+          ('a/$route/page.tsx', true),
+        for (final marker in '*?{}'.split('')) ('a$marker', false),
         ('/a', false),
         ('a:b', false),
         ('', false),
@@ -1923,7 +1886,7 @@ String _asPolicyYaml(Map<String, Object?> policy) =>
         .replaceAll('\u2029', r'\u2029');
 
 Map<String, Object?> _pathPolicy(String field, Object? value) => {
-  'version': 4,
+  'version': 5,
   'scope': field == 'scope' ? [value] : ['./'],
   'exclude': field == 'exclude' ? [value] : <Object?>[],
   'projects': [
@@ -2010,7 +1973,7 @@ void _pathBoundaryConformance() {
     final baseline = _pathPolicy('scope', './');
     for (final (policy, code, pointer) in [
       (baseline, null, null),
-      ({...baseline, 'version': 4.0}, 'POLICY_SCHEMA_INVALID', '/version'),
+      ({...baseline, 'version': 5.0}, 'POLICY_SCHEMA_INVALID', '/version'),
       (_pathPolicy('public', 'src/api.dart'), null, null),
       (
         _pathPolicy('public', 'src/a/..'),
@@ -2039,3 +2002,93 @@ void _pathBoundaryConformance() {
     }
   });
 }
+
+void _dartNameConformance() {
+  // Assertions run through the same schema and loader as the closed shape cases.
+  // ignore: missing-test-assertion
+  test('Dart rejects names admitted by the shared schema', () async {
+    const prefix = '/external_dependencies';
+    await _expectExternalDependencyShapes([
+      (
+        {
+          'modules': {
+            'client': {
+              'entrypoints': {'npm:@scope/river': <String, Object?>{}},
+            },
+          },
+        },
+        '$prefix/modules/client/entrypoints/npm:@scope~1river',
+      ),
+      (
+        {
+          'declarations': {'npm:http': <Object?>[]},
+        },
+        '$prefix/declarations/npm:http',
+      ),
+      for (final (fields, pointer) in _foreignPackageNames)
+        (
+          {
+            'packages': [
+              {'project': 'fixture', 'root': './', ...fields},
+            ],
+          },
+          '$prefix/packages/0/$pointer',
+        ),
+    ], admittedBySchema: true);
+  });
+}
+
+final _foreignPackageNames = [
+  (
+    {
+      'dependencies': {
+        'constraints': {
+          '@scope/core': {
+            'source': 'path',
+            'roots': [
+              {'project': 'fixture', 'root': './'},
+            ],
+            'entrypoint': 'lib/api.dart',
+          },
+        },
+      },
+    },
+    'dependencies/constraints/@scope~1core',
+  ),
+
+  (
+    {
+      'dependency_overrides': {
+        'deny': ['@scope/river'],
+      },
+    },
+    'dependency_overrides/deny/0',
+  ),
+  (
+    {
+      'dependency_overrides': {
+        'allow': ['bad-name'],
+      },
+    },
+    'dependency_overrides/allow/0',
+  ),
+  (
+    {
+      'dev_dependencies': {
+        'deny': ['bad-name'],
+      },
+    },
+    'dev_dependencies/deny/0',
+  ),
+
+  for (final field in ['allow', 'deny', 'required'])
+    for (final name in ['@scope/pkg', '1bad', 'bad-name'])
+      (
+        {
+          'dependencies': {
+            field: [name],
+          },
+        },
+        'dependencies/$field/0',
+      ),
+];

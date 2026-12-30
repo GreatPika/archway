@@ -137,7 +137,7 @@ PlanVocabulary _validateShape(
       (policy.containsKey('forbidden_dependencies')
           ? _directShapeError(
               policy['forbidden_dependencies'],
-              _directShape,
+              policyDirectShape,
               '/forbidden_dependencies',
               vocabulary,
             )
@@ -148,7 +148,7 @@ PlanVocabulary _validateShape(
 }
 
 // Project shape, identity and normalized roots are admitted together before
-// any rule can consult this generation's active vocabulary.
+// any rule can consult the active vocabulary.
 // ignore: source-lines-of-code, halstead-volume
 PlanVocabulary _bindProjects(List<Object?> projects, ProjectFormats formats) {
   if (projects.length < policyMinimumProjects) {
@@ -172,30 +172,16 @@ PlanVocabulary _bindProjects(List<Object?> projects, ProjectFormats formats) {
         ),
       );
     }
-    final roots = <String>[];
-    for (final (position, root)
-        in (definition['package_roots'] as List<Object?>).indexed) {
-      try {
-        roots.add(normalizeRepositoryPath(root as String, directory: true));
-      } on FormatException catch (error, stack) {
-        Error.throwWithStackTrace(
-          PolicyAdmissionError(
-            PolicyDiagnostic(
-              'POLICY_PATH_INVALID',
-              'error',
-              error.message,
-              '/projects/$index/package_roots/$position',
-            ),
-          ),
-          stack,
-        );
-      }
-    }
+    final format = formats.byAdapter[definition['adapter']]!;
+    final field = format.configField;
     bound[id] = PlanProject(
       id,
-      formats.byAdapter[definition['adapter']]!,
-      (roots.toSet().toList()..sort(comparePlanText)),
+      format,
+      _packageRoots(definition['package_roots'] as List<Object?>, index),
       index,
+      configFile: field == null
+          ? null
+          : _configFile(definition[field], '/projects/$index/$field'),
     );
   }
   final PlanVocabulary vocabulary;
@@ -210,7 +196,27 @@ PlanVocabulary _bindProjects(List<Object?> projects, ProjectFormats formats) {
   return vocabulary;
 }
 
-const _directShape = policyDirectShape;
+List<String> _packageRoots(List<Object?> values, int index) {
+  final roots = <String>[];
+  for (final (position, root) in values.indexed) {
+    try {
+      roots.add(normalizeRepositoryPath(root as String, directory: true));
+    } on FormatException catch (error, stack) {
+      Error.throwWithStackTrace(
+        PolicyAdmissionError(
+          PolicyDiagnostic(
+            'POLICY_PATH_INVALID',
+            'error',
+            error.message,
+            '/projects/$index/package_roots/$position',
+          ),
+        ),
+        stack,
+      );
+    }
+  }
+  return roots.toSet().toList()..sort(comparePlanText);
+}
 
 String? _directShapeError(
   Object? value,
@@ -222,6 +228,7 @@ String? _directShapeError(
     return _directAlternativeError(value, alternatives, pointer, vocabulary);
   }
   return switch (shape['type']) {
+    'boolean' => value is bool ? null : pointer,
     'string' => _directString(value, shape, vocabulary) ? null : pointer,
     'array' => _directArrayError(value, shape, pointer, vocabulary),
     'object' => _directObjectError(value, shape, pointer, vocabulary),
@@ -529,12 +536,13 @@ String? _validateProject(
   ProjectFormats formats,
 ) {
   if (value is! Map<Object?, Object?>) return pointer;
-  if (!formats.byAdapter.containsKey(value['adapter'])) {
+  final format = formats.byAdapter[value['adapter']];
+  if (format == null) {
     return '$pointer/adapter';
   }
   final error = _validateFields(
     value,
-    ['id', 'adapter', 'package_roots'],
+    ['id', 'adapter', 'package_roots', ?format.configField],
     [],
     pointer,
   );
@@ -546,6 +554,15 @@ String? _validateProject(
     '$pointer/package_roots',
     nonempty: true,
   );
+}
+
+String _configFile(Object? value, String pointer) {
+  if (!_schemaPath(value)) throw _invalidShape(pointer);
+  try {
+    return normalizeRepositoryPath(value as String, file: true);
+  } on FormatException catch (_, stack) {
+    Error.throwWithStackTrace(_invalidShape(pointer), stack);
+  }
 }
 
 String? _validateNode(Object? value, String pointer) {

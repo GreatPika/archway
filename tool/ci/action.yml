@@ -1,0 +1,16 @@
+name: Build TypeScript candidate
+description: Prepare the pinned component from this checkout and verify CLI expectations
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: '26.15.0'
+    - shell: pwsh
+      working-directory: tool/typescript
+      run: |
+        npm ci --ignore-scripts
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare TypeScript.' }
+        npm run build -- --release
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot build TypeScript.' }
+        git diff --exit-code -- ../../lib/src/setup/typescript_release.g.dart package-lock.json

@@ -15,7 +15,7 @@ Future<ProcessResult> _run(Directory root, {bool check = false}) =>
     ], workingDirectory: root.path);
 
 // One disposable tree binds synthetic schema versions/minimum to every output
-// directory; extracting mutations would obscure that complete setup (HV 1151.016).
+// directory; extracting mutations would obscure that complete setup.
 // ignore: halstead-volume
 Directory _fixture() {
   final root = Directory.systemTemp.createTempSync('archway-generation-');
@@ -46,6 +46,7 @@ void _setVersion(Directory root, String name, String field, int value) {
   final schema = jsonObject(jsonDecode(file.readAsStringSync()));
   jsonObject(schema['properties'])[field] = {'const': value};
   if (name == 'public-result') {
+    _changeDiagnostic(schema);
     schema.remove('oneOf');
     jsonObject(schema['properties']).remove('command');
   }
@@ -160,22 +161,34 @@ void _verifyProjections(Directory root, File docs, File export) {
         .readAsStringSync(),
     contains('const policyVersion = 9;'),
   );
+  expect(
+    File('${root.path}/lib/src/cli/response_version.g.dart').readAsStringSync(),
+    contains('const responseSchemaVersion = 15;'),
+  );
   _verifyResult(root);
   _verifyExport(export);
 }
 
 void _verifyExport(File export) {
-  final original = File('contracts/json/export-diagnostics.schema.json');
-  final expected = jsonObject(jsonDecode(original.readAsStringSync()));
-  expected[r'$id'] = 'urn:archway:export-diagnostics:15';
+  expect(
+    jsonDecode(export.readAsStringSync()),
+    _expectedSchema('export-diagnostics'),
+  );
+}
+
+Map<String, Object?> _expectedSchema(String name) {
+  final file = File('contracts/json/$name.schema.json');
+  final expected = jsonObject(jsonDecode(file.readAsStringSync()));
+  _changeDiagnostic(expected);
+  expected[r'$id'] = 'urn:archway:$name:15';
   jsonObject(expected['properties'])['schema_version'] = {'const': 15};
-  expect(jsonDecode(export.readAsStringSync()), expected);
+  return expected;
 }
 
 void _verifyResult(Directory root) {
   final file = File('${root.path}/contracts/json/public-result.schema.json');
   final schema = jsonObject(jsonDecode(file.readAsStringSync()));
-  expect(schema[r'$id'], 'urn:archway:public-result:15');
+  expect(schema, _expectedSchema('public-result'));
   final fields = jsonObject(schema['properties']);
   final commands = jsonObject(fields['command'])['enum'] as List<Object?>;
   expect(commands, containsAll(['check', 'init', null]));
@@ -325,7 +338,7 @@ void _policyProjectionTests() {
       jsonDecode(File(policySchemaSource).readAsStringSync()),
     );
     final definitions = jsonObject(schema[r'$defs']);
-    definitions['useSelector'] = {
+    definitions['dartUseSelector'] = {
       'type': 'string',
       'pattern': '^future:only\u0024',
     };
@@ -343,7 +356,7 @@ void _policyProjectionTests() {
       (schema) => schema['allOf'] = [true],
       (schema) {
         final definitions = jsonObject(schema[r'$defs']);
-        definitions['useSelector'] = {
+        definitions['dartUseSelector'] = {
           'type': 'string',
           'pattern': '^future:',
           'maxLength': 20,
@@ -469,3 +482,11 @@ Map<String, List<int>> _fileBytes(Directory root) => {
   for (final file in root.listSync(recursive: true).whereType<File>())
     file.path: file.readAsBytesSync(),
 };
+
+void _changeDiagnostic(Map<String, Object?> schema) {
+  final diagnostic = jsonObject(jsonObject(schema[r'$defs'])['diagnostic']);
+  jsonObject(diagnostic['properties'])['message'] = {
+    'type': 'string',
+    'minLength': 11,
+  };
+}

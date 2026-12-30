@@ -135,6 +135,7 @@ Future<void> main(List<String> arguments) async {
     );
     for (final args in [
       ['owner', 'src/app/planned.ts'],
+      ['owner', 'src/app/[[...slug]]/page.tsx'],
       ['owner', 'outside/file'],
       ['node', 'app'],
       ['node', '--path', 'src/app/planned.ts'],
@@ -155,7 +156,7 @@ Future<void> main(List<String> arguments) async {
       ['owner'],
       ['owner', '../escape'],
       ['owner', 'C:relative'],
-      ['owner', 'src/[x]'],
+      ['owner', 'src/{x}'],
       ['node', 'app', '--path', 'src/app/a'],
       ['node', '--path'],
       ['node', 'app', '--limit', '1'],
