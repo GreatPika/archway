@@ -7,11 +7,11 @@ See [Archway’s own rules](architecture.yaml) and [interactive graph](https://g
 
 ## Install the preview
 
-Requires Dart SDK `^3.14.0`. Install this checkout from its root.
+Requires Git and Dart SDK `^3.14.0`.
 For offline use, prepare the SDK and dependencies first. Dart needs no Node.js.
 
 ```sh
-dart install "archway@{path: '$PWD'}"
+dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.8.0}}'
 archway --help
 ```
 
@@ -101,11 +101,10 @@ the repository and a matching component. Linux, macOS and Windows are preview
 candidates only. No platform is release-qualified. Other hosts are unsupported.
 For this repository follow the [mixed self-check](tool/ci/README.md#mixed-self-check).
 
-Run `archway setup typescript` to download the release archive or use
-`archway setup typescript --offline FILE` with a matching local archive.
-For a source preview, build it in `tool/typescript` with
+For this preview, clone the repository at `v0.8.0` and build the component
+in `tool/typescript` with
 `npm ci --ignore-scripts` and `npm run build -- --release`, then pass the
-resulting `typescript.bin` to the matching CLI. Setup verifies the archive
+archive to `archway setup typescript --offline typescript.bin`. Setup verifies the archive
 and stores only the extracted files outside the project. Keep `typescript.bin`
 separately for offline reinstallation. Keep earlier digests for rollback.
 `archway check` never installs tools. Missing prerequisites leave TypeScript
