@@ -1,8 +1,11 @@
+import 'package:path/path.dart' as p;
+
 import '../../core/assessment/project_evidence.dart';
 import '../../core/plan/policy_definition.dart';
 import '../../core/plan/project_format.dart';
 import '../../observations/guarded_inputs.dart';
-import 'guarded_process.dart';
+import '../guarded_node/guarded_process.dart';
+import '../guarded_scip/acquisition.dart';
 
 const _starters =
     'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-';
@@ -30,7 +33,16 @@ final typeScriptProjectFormat = ProjectFormat(
   specifierComparison: SpecifierComparison.literal,
 );
 
-typedef TypeScriptSource = ({String route, String physical});
+String _configFile(ProjectRequest request) =>
+    request.project.configFile ?? (throw const FormatException());
+
+String typeScriptIndexConfig(ProjectRequest request) =>
+    p.join(request.selection.root, _configFile(request));
+
+GuardedInputs typeScriptInputs(String root) => GuardedInputs(
+  root,
+  closedSearchSuffixes: ['node_modules', p.join('node_modules', '@types')],
+);
 
 /// Retains the original compiler routes and detached options for acquisition.
 /// A semantic gap does not erase membership or independent configurations.
@@ -38,7 +50,7 @@ final class TypeScriptContext {
   final ContextAdmission admission;
   final String options;
   final String? gap;
-  final Map<String, TypeScriptSource> sources;
+  final Map<String, SourceRoute> sources;
   TypeScriptContext._(this.admission, this.options, this.gap, this.sources);
 }
 
@@ -55,15 +67,14 @@ Future<TypeScriptAdmission> admitTypeScript(
   GuardedProcess tool,
   GuardedInputs inputs,
 ) async {
-  final config = request.project.configFile;
-  if (config == null || request.selection.root != inputs.root) {
+  if (request.selection.root != inputs.root) {
     throw const FormatException();
   }
   final result = await tool.run(
-    TypeScriptPhase.admission,
+    NodePhase.admission,
     inputs,
     data: {
-      'config': config,
+      'config': _configFile(request),
       'roots': _packageRoots(request),
       'demands': [
         for (final demand in request.declarationDemands) _demand(demand),
@@ -146,11 +157,11 @@ TypeScriptContext _context(
   throw const FormatException();
 }
 
-Map<String, TypeScriptSource> _sources(
+Map<String, SourceRoute> _sources(
   ProjectRequest request,
   List<Object?> members,
 ) {
-  final sources = <String, TypeScriptSource>{};
+  final sources = <String, SourceRoute>{};
   for (final member in members) {
     if (member
         case [final String file, final String route, final String physical]
@@ -193,19 +204,23 @@ PackageDeclarationRoot _declarations(
   List<Map<String, Object?>> issues,
 ) {
   if (row is! Map<String, Object?>) throw const FormatException();
+  final directory = row['directory'];
+  final records = row['records'];
+  if (directory is! String? || records is! Map<String, Object?>?) {
+    throw const FormatException('Declaration root');
+  }
   final selection = demand.selection;
   final path = selection.root == './'
       ? 'package.json'
       : '${selection.root}package.json';
   final builder = DeclarationRootBuilder()
     ..mainPath = path
-    ..canonicalDirectory = row['directory'] as String?
+    ..canonicalDirectory = directory
     ..selectedForDeclarations = selection.sections.isNotEmpty
     ..selectedSections = selection.sections.keys.toSet()
     ..mainPresenceSections = demand.mainPresence
         ? typeScriptProjectFormat.declarationSections.keys
         : null;
-  final records = row['records'] as Map<String, Object?>?;
   if (records != null) _main(builder, row);
   _sections(builder, demand, records ?? const {}, issues);
   return builder.freeze();

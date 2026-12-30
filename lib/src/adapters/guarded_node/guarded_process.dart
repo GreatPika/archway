@@ -8,7 +8,7 @@ import '../../observations/guarded_inputs.dart';
 import '../../runtime/runtime_process.dart';
 import '../../setup/component.dart';
 
-enum TypeScriptPhase { admission, indexing, profile }
+enum NodePhase { admission, indexing, profile }
 
 class GuardedProcess {
   final RuntimeProcesses processes;
@@ -18,15 +18,15 @@ class GuardedProcess {
   GuardedProcess(this.processes, this.node, this.component, this.digests);
 
   Future<Object?> run(
-    TypeScriptPhase phase,
+    NodePhase phase,
     GuardedInputs inputs, {
     String? output,
     Object? data,
   }) async {
     final root = inputs.root;
     final executable = _externalNode(root);
-    final stage = phase == TypeScriptPhase.indexing ? 'index' : phase.name;
-    if ((output != null) != (phase == TypeScriptPhase.indexing)) {
+    final stage = phase == NodePhase.indexing ? 'index' : phase.name;
+    if ((output != null) != (phase == NodePhase.indexing)) {
       throw const FormatException();
     }
     if (output != null) _validateOutput(root, output);
@@ -65,10 +65,10 @@ class GuardedProcess {
         'phase': stage,
         'limit': inputs.limit,
         'fileLimit': GuardedInputs.fileLimit,
+        'closedSearchSuffixes': inputs.closedSearchSuffixes,
         'indexLimit': indexLimit,
         'resultLimit': resultLimit,
         'output': output,
-        'config': data is String ? data : p.join(root, 'tsconfig.json'),
         'data': data,
       })
       ..close();
@@ -169,16 +169,16 @@ final class _RequestBytes implements Sink<List<int>> {
 Future<Uint8List> stockIndex(
   GuardedProcess tool,
   GuardedInputs inputs,
-  String config,
+  Object data,
 ) async {
   final dir = Directory.systemTemp.createTempSync('archway-scip-');
   try {
     final file = File(p.join(dir.resolveSymbolicLinksSync(), 'index.scip'));
     final response = await tool.run(
-      TypeScriptPhase.indexing,
+      NodePhase.indexing,
       inputs,
       output: file.path,
-      data: p.join(inputs.root, config),
+      data: data,
     );
     if (tool.processes.cancelled ||
         !inputs.accepted ||
@@ -194,7 +194,11 @@ Future<Uint8List> stockIndex(
   }
 }
 
-Future<String> preflightNode(GuardedProcess tool, String root) async {
+Future<String> preflightNode(
+  GuardedProcess tool,
+  String root,
+  String requiredNode,
+) async {
   final response = await tool.processes.run(
     tool._externalNode(root),
     tool._nodeEnvironment(root),
@@ -240,21 +244,21 @@ Future<Object?> _response(
   return result;
 }
 
-GuardedProcess installedProcess(RuntimeProcesses runtime, String root) {
+GuardedProcess installedProcess(
+  RuntimeProcesses runtime,
+  String root,
+  Component component,
+  Set<String> candidateHosts,
+) {
   if (!candidateHosts.contains(Platform.operatingSystem)) {
     throw FormatException('unsupported host ${Platform.operatingSystem}');
   }
-  final directory = typeScriptComponent.destination(userStore(), root);
-  if (!typeScriptComponent.installed(directory)) {
+  final directory = component.destination(userStore(), root);
+  if (!component.installed(directory)) {
     throw const FormatException('missing component');
   }
   final node = _systemNode(root);
-  return GuardedProcess(
-    runtime,
-    node,
-    directory.path,
-    typeScriptComponent.digests,
-  );
+  return GuardedProcess(runtime, node, directory.path, component.digests);
 }
 
 String _systemNode(String root) {

@@ -1,8 +1,10 @@
 import 'dart:io';
 
-import 'package:archway/src/adapters/typescript/guarded_process.dart';
+import 'package:archway/src/adapters/guarded_node/guarded_process.dart';
+import 'package:archway/src/adapters/typescript/admission.dart';
 import 'package:archway/src/observations/guarded_inputs.dart';
 import 'package:archway/src/runtime/runtime_process.dart';
+import 'package:archway/src/setup/typescript_component.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -21,9 +23,9 @@ Future<void> main() async {
       path,
       _digests(path),
     );
-    await preflightNode(tool, Platform.environment['NODE_PATH']!);
+    await preflightNode(tool, Platform.environment['NODE_PATH']!, requiredNode);
     final result = await tool.run(
-      TypeScriptPhase.admission,
+      NodePhase.admission,
       GuardedInputs(Platform.environment['NODE_PATH']!),
     );
     stdout.write(result);
@@ -58,7 +60,7 @@ Future<void> main() async {
       f.copySync(p.join(component, p.basename(f.path)));
     }
     digests = {};
-    inputs = GuardedInputs(root);
+    inputs = typeScriptInputs(root);
     tool = GuardedProcess(
       RuntimeProcesses(null, null),
       node,
@@ -83,7 +85,13 @@ exports.run=({root,data})=>{
   }
 
   Future<Object?> run([Object? data]) =>
-      tool.run(TypeScriptPhase.admission, inputs, data: data);
+      tool.run(NodePhase.admission, inputs, data: data);
+  test('a plain guard refuses ancestor type searches', () async {
+    inputs = GuardedInputs(root);
+    prepare('fs.statSync(data,{throwIfNoEntry:false})');
+    await run(p.join(base, 'node_modules', '@types'));
+    expect(inputs.accepted, isFalse);
+  });
   test(
     'type searches stop before ancestor node_modules and replay locally',
     () async {
@@ -127,7 +135,7 @@ return [dir.isDirectory(),dir.size,dir.mode & 511,dir.mtimeMs]
       final modules = p.join(root, 'node_modules');
       final types = Directory(p.join(modules, '@types'))
         ..createSync(recursive: true);
-      inputs = GuardedInputs(modules);
+      inputs = typeScriptInputs(modules);
       prepare('return fs.statSync(data,{throwIfNoEntry:false}).isDirectory()');
       expect(await run(types.path), isTrue);
       expect(inputs.recheck(), isEmpty);
@@ -182,7 +190,12 @@ return [dir.isDirectory(),dir.size,dir.mode & 511,dir.mtimeMs]
     );
     seal();
     final output = File(p.join(base, 'index.scip'));
-    await tool.run(TypeScriptPhase.indexing, inputs, output: output.path);
+    await tool.run(
+      NodePhase.indexing,
+      inputs,
+      output: output.path,
+      data: p.join(root, 'tsconfig.json'),
+    );
     expect(output.lengthSync(), greaterThan(0));
     expect(inputs.accepted, isTrue);
     expect(inputs.recheck(), isEmpty);
@@ -192,7 +205,12 @@ return [dir.isDirectory(),dir.size,dir.mode & 511,dir.mtimeMs]
   test('refuses an existing index before writing', () async {
     seal();
     final output = File(p.join(base, 'index.scip'))..writeAsStringSync('keep');
-    await tool.run(TypeScriptPhase.indexing, inputs, output: output.path);
+    await tool.run(
+      NodePhase.indexing,
+      inputs,
+      output: output.path,
+      data: p.join(root, 'tsconfig.json'),
+    );
     expect(output.readAsBytesSync(), 'keep'.codeUnits);
     expect(inputs.accepted, isFalse);
   });
@@ -254,6 +272,7 @@ return [dir.isDirectory(),dir.size,dir.mode & 511,dir.mtimeMs]
     'require(local("plugin.cjs"))',
     'require("child_process").execFileSync(process.execPath,["--version"])',
     'require("worker_threads")',
+    'require("zlib")',
     'require("net")',
     'require("fs/promises")',
   ]) {

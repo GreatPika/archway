@@ -14,12 +14,17 @@ class GuardedInputs {
   static const fileLimit = 16 << 20;
   final String root;
   final int limit;
+  final List<String> closedSearchSuffixes;
   final _first = <String, ({String payload, bool changed})>{};
 
   var _bytes = 0;
   var _phases = 0;
   var _accepted = true;
-  GuardedInputs(this.root, {this.limit = 16 << 20});
+  GuardedInputs(
+    this.root, {
+    this.limit = 16 << 20,
+    List<String> closedSearchSuffixes = const [],
+  }) : closedSearchSuffixes = List.unmodifiable(closedSearchSuffixes);
   int get bytes => _bytes;
   bool get accepted => _accepted;
 
@@ -111,7 +116,7 @@ class GuardedInputs {
         changed.add(file);
         report?.earlier.add(file);
       }
-      if (_matches(stable ? root : null, key, entry.value.payload, report)) {
+      if (_matches(stable ? this : null, key, entry.value.payload, report)) {
         continue;
       }
       changed.add(file);
@@ -179,16 +184,16 @@ final class GuardedReplay {
 }
 
 bool _matches(
-  String? root,
+  GuardedInputs? inputs,
   List<Object?> key,
   String payload,
   GuardedReplay? report,
 ) {
   final file = key[1] as String;
   try {
-    if (root == null) throw const FormatException();
+    if (inputs == null) throw const FormatException();
     final value = _replay(
-      root,
+      inputs,
       key.first as String,
       file,
       key.last as Map<String, Object?>,
@@ -215,12 +220,13 @@ bool _sameRoot(String root) {
 }
 
 List<Object> _replay(
-  String root,
+  GuardedInputs inputs,
   String op,
   String file,
   Map<String, Object?> options,
 ) {
-  if (op == 'statSync' && _closedSearch(root, file, options)) {
+  final root = inputs.root;
+  if (op == 'statSync' && _closedSearch(inputs, file, options)) {
     return [file, [], 'closed'];
   }
   final route = guardedPath(
@@ -236,7 +242,12 @@ List<Object> _replay(
   return [resolved, route.hops, value];
 }
 
-bool _closedSearch(String root, String file, Map<String, Object?> options) {
+bool _closedSearch(
+  GuardedInputs inputs,
+  String file,
+  Map<String, Object?> options,
+) {
+  final root = inputs.root;
   if (options.length != 1 ||
       options['throwIfNoEntry'] != false ||
       file == root ||
@@ -245,10 +256,19 @@ bool _closedSearch(String root, String file, Map<String, Object?> options) {
       p.normalize(file) != file) {
     return false;
   }
-  final modules = p.basename(file) == '@types' ? p.dirname(file) : file;
-  return p.isWithin(file, root) ||
-      p.basename(modules) == 'node_modules' &&
-          p.isWithin(p.dirname(modules), root);
+  return p.isWithin(file, root) || _ancestorProbe(inputs, file);
+}
+
+bool _ancestorProbe(GuardedInputs inputs, String file) {
+  for (final suffix in inputs.closedSearchSuffixes) {
+    if (!file.endsWith(p.separator + suffix)) continue;
+    var ancestor = file;
+    for (final _ in p.split(suffix)) {
+      ancestor = p.dirname(ancestor);
+    }
+    if (p.isWithin(ancestor, inputs.root)) return true;
+  }
+  return false;
 }
 
 Object _read(

@@ -352,6 +352,7 @@ nodes: [{id: app, responsibility: Dart production sources, owns: [bin/, lib/], a
         expect(result['owner_id'], switch (path) {
           '${_tools}guard.ts' => 'guard',
           '${_tools}index.ts' => 'indexer',
+          '${_tools}tree_sitter.ts' => 'tree_sitter',
           _ => 'profile',
         });
       }

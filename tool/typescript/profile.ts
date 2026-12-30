@@ -1,12 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { createHash } from 'node:crypto'
 import ts from 'typescript'
-import { Language, Parser } from 'web-tree-sitter'
+import { parsedSources, utf8Offsets } from './tree_sitter'
 import { Packages, type PackageInputs } from './packages'
 import { inventory } from './syntax'
-
-declare const grammarAbi: number
 
 type Context = { id: string; options: string; gap: string | null; sources: [string, string, string][] }
 type Document = { file: string; candidates: [number, number, number | null][]; callees: [number, number, string][] }
@@ -38,21 +35,13 @@ function group(contexts: Context[]) {
   return files
 }
 
-function locations(text: string, sites: Site[]) {
+function siteBoundaries(sites: Site[]) {
   const points = new Set<number>()
   for (const site of sites) {
     points.add(site.start).add(site.end)
     if (site.callee) points.add(site.callee.getStart()).add(site.callee.end)
   }
-  let last = 0,
-    bytes = 0
-  const offsets = new Map<number, number>()
-  for (const point of [...points].sort((a, b) => a - b)) {
-    bytes += Buffer.byteLength(text.slice(last, point))
-    offsets.set(point, bytes)
-    last = point
-  }
-  return offsets
+  return points
 }
 
 function resolve(cell: Cell, kind: string, spec: string, mode: ts.ResolutionMode) {
@@ -178,52 +167,36 @@ export async function run({ root, data, resultLimit }: Request) {
   const files = group(data.contexts)
   const packages = new Packages(root, data.packages)
   const entries = new Set(data.entryFileKeys)
-  const languages = new Map<string, Language>()
   const rows: unknown[] = []
   let remaining = resultLimit - 1
-  await Parser.init({
-    wasmBinary: fs.readFileSync(path.join(__dirname, 'tree-sitter.wasm'))
-  } as unknown as EmscriptenModule)
-  const parser = new Parser()
-  try {
-    for (const doc of data.documents) {
-      const cells = files.get(doc.file)!
-      const route = cells[0].route
-      const name = route.endsWith('.tsx') ? 'tsx' : 'typescript'
-      if (!languages.has(name)) {
-        const bytes = fs.readFileSync(path.join(__dirname, 'tree-sitter-' + name + '.wasm'))
-        const language = await Language.load(bytes)
-        if (language.abiVersion !== grammarAbi) throw new Error('Unsupported grammar ABI')
-        languages.set(name, language)
-      }
-      parser.setLanguage(languages.get(name)!)
-      const bytes = fs.readFileSync(route)
-      const hash = createHash('sha256').update(bytes).digest('hex')
-      const source = ts.createSourceFile(route, bytes.toString('utf8'), ts.ScriptTarget.Latest, true)
-      const sites = inventory(parser, source)
-      const offsets = locations(source.text, sites)
-      const candidates = new Map(doc.candidates.map(([a, b, id]) => [a + ':' + b, id === null ? null : data.documents[id].file]))
-      const conflicts = new Set(
-        doc.callees
-          .filter(([, , symbol]) => !/^scip-typescript npm @types\/node [^ ]+ .*require\.$/.test(symbol))
-          .map(([a, b]) => a + ':' + b)
-      )
-      for (const cell of cells) {
-        if (cell.physical !== cells[0].physical || path.extname(route) !== path.extname(cell.route))
-          throw new Error('Inconsistent source identity')
-        const row = [
-          doc.file,
-          cell.id,
-          hash,
-          project(source, sites, cell, cells.length > 1, candidates, conflicts, packages, entries, offsets)
-        ]
-        remaining -= Buffer.byteLength(JSON.stringify(row)) + 1
-        if (remaining < 0) throw new Error('Profile overflow')
-        rows.push(row)
-      }
+  const sources = parsedSources(data.documents, doc => {
+    const route = files.get(doc.file)![0].route
+    return { route, grammar: route.endsWith('.tsx') ? 'tsx' : 'typescript' }
+  })
+  for await (const { doc, route, text, hash, node } of sources) {
+    const cells = files.get(doc.file)!
+    const source = ts.createSourceFile(route, text, ts.ScriptTarget.Latest, true)
+    const sites = inventory(node, source)
+    const offsets = utf8Offsets(source.text, siteBoundaries(sites))
+    const candidates = new Map(doc.candidates.map(([a, b, id]) => [a + ':' + b, id === null ? null : data.documents[id].file]))
+    const conflicts = new Set(
+      doc.callees
+        .filter(([, , symbol]) => !/^scip-typescript npm @types\/node [^ ]+ .*require\.$/.test(symbol))
+        .map(([a, b]) => a + ':' + b)
+    )
+    for (const cell of cells) {
+      if (cell.physical !== cells[0].physical || path.extname(route) !== path.extname(cell.route))
+        throw new Error('Inconsistent source identity')
+      const row = [
+        doc.file,
+        cell.id,
+        hash,
+        project(source, sites, cell, cells.length > 1, candidates, conflicts, packages, entries, offsets)
+      ]
+      remaining -= Buffer.byteLength(JSON.stringify(row)) + 1
+      if (remaining < 0) throw new Error('Profile overflow')
+      rows.push(row)
     }
-    return rows
-  } finally {
-    parser.delete()
   }
+  return rows
 }

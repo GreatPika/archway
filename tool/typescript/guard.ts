@@ -60,7 +60,7 @@ function optionsFor(op: string, arg: unknown) {
   return options
 }
 
-// TypeScript also uses forward slashes on Windows.
+// Tools can also use forward slashes on Windows.
 function nativeSeparators(file: string) {
   return path.sep === '\\' ? file.replaceAll('/', path.sep) : file
 }
@@ -69,17 +69,13 @@ function within(base: string, file: string) {
   return file === base || file.startsWith(base + path.sep)
 }
 
-// Compiler searches stop at the repository. Never probe an ancestor's
-// node_modules or @types directory, or infer anything about packages there.
+// Stat probes report a synthetic miss for ancestors of the inspected root
+// and for adapter-listed suffixes below them. Local paths still require replay.
 function closedSearch(file: string) {
   if (within(root,file)) return false
-  let directory = file
-  if (file.endsWith(path.sep + path.join('node_modules', '@types'))) {
-    directory = path.dirname(path.dirname(file))
-  } else if (file.endsWith(path.sep + 'node_modules')) {
-    directory = path.dirname(file)
-  }
-  return directory === path.parse(root).root || root.startsWith(directory + path.sep)
+  if (file === path.parse(root).root || root.startsWith(file + path.sep)) return true
+  return request.closedSearchSuffixes.some((suffix: string) =>
+    file.endsWith(path.sep + suffix) && root.startsWith(file.slice(0, -suffix.length)))
 }
 
 function kind(item: fs.Stats | fs.Dirent) {
@@ -159,7 +155,7 @@ function access(op: string, file: string, arg: unknown, ...extra: unknown[]) {
     if (op === 'readFileSync') return arg ? wholeFile(file).toString('utf8') : wholeFile(file)
     return original[op](file,arg)
   }
-  // TypeScript detects case sensitivity by swapping the case of its own filename.
+  // A tool may detect case sensitivity by swapping the case of its own filename.
   if (op === 'statSync' && file.toLowerCase() === entryPath.toLowerCase()) {
     return original.statSync(file, {throwIfNoEntry:false})
   }
@@ -236,13 +232,18 @@ function descriptor(op:string, args:any[]) {
 
 // The loader admits only the selected phase bundle and these built-ins. Stock
 // workspace commands import child_process, but none of its operations run.
-const builtin = new Set(['buffer','url','child_process','fs','os','path','perf_hooks','crypto','events','process','util','module'])
+declare const guardBuiltins: string[]
+const builtin = new Set(guardBuiltins)
+function disableFunctions(mod: Record<string, unknown>) {
+  for (const name of Object.keys(mod)) if (typeof mod[name] === 'function') mod[name] = deny
+}
+disableFunctions(child)
+if (builtin.has('worker_threads')) disableFunctions(process.getBuiltinModule('worker_threads'))
 registerHooks({resolve(specifier,context,next) {
   if (specifier === entry) return next(entryPath, context)
   if (!builtin.has(specifier.replace(/^node:/,''))) deny()
   return next(specifier,context)
 }})
-for (const name of Object.keys(child)) if (typeof (child as any)[name] === 'function') (child as any)[name] = deny
 for (const [name,fn] of Object.entries(original)) {
   if (typeof fn !== 'function') continue
   const handler = Object.hasOwn(attributes,name) ? access.bind(null,name) :
@@ -273,7 +274,7 @@ function loadPhase() {
 async function execute() {
   let encoded = 'null'
   try {
-    // The stock indexer starts default type-root discovery at process.cwd().
+    // Indexers can start discovery at process.cwd().
     if (phase === 'index') process.chdir(root)
     const result = await loadPhase().run(request)
     encoded = JSON.stringify(result ?? null)

@@ -50,7 +50,7 @@ Future<Map<SourceCell, CellEvidence>> _preparedProfile(
   List<Occurrence> occurrences,
   bool missing,
 ) async {
-  final inputs = GuardedInputs(_root);
+  final inputs = typeScriptInputs(_root);
   final admission = await _admit(files.keys.toSet(), inputs);
   final index = _index(files, admission.contexts, occurrences, missing);
   final result = await profileTypeScript(admission, index, _tool, inputs);

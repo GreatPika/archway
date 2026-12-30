@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archway/src/adapters/typescript/admission.dart';
-import 'package:archway/src/observations/guarded_inputs.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -22,7 +21,7 @@ Future<List<TypeScriptContext>> _admit() async {
   return (await admitTypeScript(
     fixtureRequest(_root, _files),
     _tool,
-    GuardedInputs(_root),
+    typeScriptInputs(_root),
   )).contexts;
 }
 

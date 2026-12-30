@@ -16,7 +16,7 @@ layers:
   - {id: foundation, members: [core, execution, observations, runtime, io]}
 subsystems:
   - id: adapters
-    responsibility: Collect language-specific evidence for inspection
+    responsibility: Collect dependency evidence for inspection
   - id: core
     responsibility: Decide permissions and assess collected evidence without filesystem or compiler access
 intra_module_file_cycles: true
@@ -34,11 +34,17 @@ nodes:
     owns: [tool/typescript/index.ts]
     allows: []
     public: [tool/typescript/index.ts]
+  - id: tree_sitter
+    parent: adapters
+    responsibility: Load verified grammars and scope syntax trees to one source at a time
+    owns: [tool/typescript/tree_sitter.ts]
+    allows: []
+    public: [tool/typescript/tree_sitter.ts]
   - id: profile
     parent: adapters
     responsibility: Admit TypeScript sources and prove syntax and selected packages
     owns: [tool/typescript/admission.ts, tool/typescript/profile.ts, tool/typescript/syntax.ts, tool/typescript/packages.ts]
-    allows: []
+    allows: [tree_sitter]
     public: [tool/typescript/admission.ts, tool/typescript/profile.ts]
   - id: executable
     responsibility: Start Archway through CLI composition
@@ -114,8 +120,20 @@ nodes:
     parent: adapters
     responsibility: Admit TypeScript projects and reconcile guarded syntax and resolution with SCIP
     owns: [lib/src/adapters/typescript/]
-    allows: [inspection, assessment, plan, observations, runtime, scip, setup]
+    allows: [inspection, assessment, plan, observations, scip, guarded_node, guarded_scip, setup]
     public: [lib/src/adapters/typescript/typescript_adapter.dart]
+  - id: guarded_node
+    parent: adapters
+    responsibility: Run verified Node phases with bounded input and output
+    owns: [lib/src/adapters/guarded_node/]
+    allows: [observations, runtime, setup]
+    public: [lib/src/adapters/guarded_node/guarded_process.dart]
+  - id: guarded_scip
+    parent: adapters
+    responsibility: Coordinate guarded sessions, verify SCIP profiles and publish evidence
+    owns: [lib/src/adapters/guarded_scip/]
+    allows: [assessment, observations, guarded_node, scip, inspection, runtime]
+    public: [lib/src/adapters/guarded_scip/acquisition.dart, lib/src/adapters/guarded_scip/session.dart]
   - id: scip
     parent: adapters
     responsibility: Decode bounded indexes and join detached sites to physical evidence
@@ -134,7 +152,7 @@ nodes:
     responsibility: Verify and publish release components outside inspected repositories
     owns: [lib/src/setup/]
     allows: []
-    public: [lib/src/setup/component.dart, lib/src/setup/installation.dart]
+    public: [lib/src/setup/component.dart, lib/src/setup/installation.dart, lib/src/setup/typescript_component.dart]
   - id: bootstrap
     responsibility: Create starter files and report conflicts
     contracts:
@@ -158,6 +176,10 @@ external_dependencies:
       allow: [npm:@sourcegraph/scip-typescript]
       entrypoints:
         npm:@sourcegraph/scip-typescript: {specifiers: {allow: ['@sourcegraph/scip-typescript']}}
+    tree_sitter:
+      allow: [node:fs, node:path, node:crypto, npm:web-tree-sitter]
+      entrypoints:
+        npm:web-tree-sitter: {specifiers: {allow: [web-tree-sitter]}}
     profile:
       allow: [node:fs, node:path, node:crypto, node:module, npm:typescript, npm:web-tree-sitter, npm:yaml]
       entrypoints:
@@ -202,10 +224,17 @@ external_dependencies:
         package:path: {specifiers: {allow: [package:path/path.dart]}}
         package:unorm_dart: {specifiers: {allow: [package:unorm_dart/unorm_dart.dart]}}
     typescript_adapter:
-      allow: [dart:convert, dart:io, dart:typed_data, package:crypto, package:path]
+      allow: [package:path]
+      entrypoints:
+        package:path: {specifiers: {allow: [package:path/path.dart]}}
+    guarded_node:
+      allow: [dart:convert, dart:io, dart:typed_data, package:path]
+      entrypoints:
+        package:path: {specifiers: {allow: [package:path/path.dart]}}
+    guarded_scip:
+      allow: [package:crypto]
       entrypoints:
         package:crypto: {specifiers: {allow: [package:crypto/crypto.dart]}}
-        package:path: {specifiers: {allow: [package:path/path.dart]}}
     scip:
       allow: [dart:core, dart:convert, dart:typed_data, package:protobuf]
       entrypoints:
@@ -298,7 +327,7 @@ forbidden_dependencies:
     to: [{dependency: dart:convert}]
     except_from:
       - {path: lib/src/observations/guarded_inputs.dart}
-      - {path: lib/src/adapters/typescript/guarded_process.dart}
+      - {path: lib/src/adapters/guarded_node/guarded_process.dart}
       - {path: lib/src/adapters/scip/coordinates.dart}
       - {path: lib/src/adapters/scip/index_reader.dart}
       - {path: lib/src/bootstrap/skill_file.dart}
@@ -327,7 +356,7 @@ forbidden_dependencies:
       - {path: lib/src/setup/installation.dart}
       - {path: lib/src/io/guarded_path.dart}
       - {path: lib/src/observations/guarded_inputs.dart}
-      - {path: lib/src/adapters/typescript/guarded_process.dart}
+      - {path: lib/src/adapters/guarded_node/guarded_process.dart}
       - {path: lib/src/bootstrap/skill_file.dart}
       - {path: lib/src/cli/skill.dart}
       - {path: bin/archway.dart}
@@ -360,7 +389,7 @@ forbidden_dependencies:
     except_from:
       - {path: lib/src/setup/installation.dart}
       - {path: lib/src/observations/guarded_inputs.dart}
-      - {path: lib/src/adapters/typescript/guarded_process.dart}
+      - {path: lib/src/adapters/guarded_node/guarded_process.dart}
       - {path: lib/src/adapters/scip/scip.dart}
       - {path: lib/src/adapters/scip/coordinates.dart}
       - {path: lib/src/adapters/scip/index_reader.dart}
@@ -387,7 +416,7 @@ forbidden_dependencies:
       - {path: lib/src/setup/component.dart}
       - {path: lib/src/setup/installation.dart}
       - {path: lib/src/observations/guarded_inputs.dart}
-      - {path: lib/src/adapters/typescript/profile.dart}
+      - {path: lib/src/adapters/guarded_scip/acquisition.dart}
       - {path: lib/src/bootstrap/skill_file.dart}
       - {path: lib/src/adapters/dart/dart_adapter.dart}
       - {path: lib/src/adapters/dart/resources.dart}
@@ -406,7 +435,8 @@ forbidden_dependencies:
       - {path: lib/src/setup/installation.dart}
       - {path: lib/src/io/guarded_path.dart}
       - {path: lib/src/observations/guarded_inputs.dart}
-      - {path: lib/src/adapters/typescript/guarded_process.dart}
+      - {path: lib/src/adapters/guarded_node/guarded_process.dart}
+      - {path: lib/src/adapters/typescript/admission.dart}
       - {path: lib/src/bootstrap/bootstrap.dart}
       - {path: lib/src/cli/export_file.dart}
       - {path: lib/src/inspection/corpus.dart}
@@ -495,6 +525,15 @@ forbidden_reachability:
       - {module: bootstrap}
       - {module: cli}
       - {module: executable}
+  guarded-component:
+    from: [{module: guarded_node}]
+    to: [{path: lib/src/setup/typescript_component.dart}, {path: lib/src/setup/installation.dart}]
+  guarded-inspection:
+    from: [{module: guarded_scip}]
+    to:
+      - {path: lib/src/inspection/inspection.dart}
+      - {path: lib/src/inspection/include_trace.dart}
+      - {path: lib/src/inspection/origin_proof.dart}
   adapter-direction:
     from: [{subsystem: adapters}]
     to:

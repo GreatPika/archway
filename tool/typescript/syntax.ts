@@ -1,5 +1,5 @@
 import ts from 'typescript'
-import { Node, Parser } from 'web-tree-sitter'
+import type { Node } from 'web-tree-sitter'
 
 type Kind =
   | 'import'
@@ -125,9 +125,7 @@ function directive(node: Node): Syntax | undefined {
   return site
 }
 
-function treeSites(parser: Parser, text: string) {
-  const tree = parser.parse(text)
-  if (!tree) throw new Error('Syntax parse failed')
+function treeSites(root: Node) {
   const sites = new Map<number, Syntax>()
   function visit(node: Node, inType: boolean, leading: boolean) {
     let site: Syntax | undefined
@@ -164,12 +162,8 @@ function treeSites(parser: Parser, text: string) {
       if (child.type !== 'comment' && child.type !== 'hash_bang_line') leading = false
     }
   }
-  try {
-    visit(tree.rootNode, false, true)
-    return sites
-  } finally {
-    tree.delete()
-  }
+  visit(root, false, true)
+  return sites
 }
 
 function binds(name: ts.BindingName): boolean {
@@ -422,8 +416,8 @@ function astSites(source: ts.SourceFile) {
   return { sites, shadowed, ambientScopes, varianceRanges, reassigned, writeWhenErased }
 }
 
-export function inventory(parser: Parser, source: ts.SourceFile) {
-  const tree = treeSites(parser, source.text)
+export function inventory(root: Node, source: ts.SourceFile) {
+  const tree = treeSites(root)
   const { sites, shadowed, ambientScopes, varianceRanges, reassigned, writeWhenErased } = astSites(source)
   const results: Site[] = []
   for (const site of sites) {

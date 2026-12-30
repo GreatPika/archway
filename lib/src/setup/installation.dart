@@ -47,7 +47,7 @@ Future<Uint8List> _download(Component release) async {
   try {
     final uri = Uri.https(
       'github.com',
-      '/GreatPika/archway/releases/download/typescript-${release.digest}/typescript.bin',
+      '/GreatPika/archway/releases/download/${release.name}-${release.digest}/${release.name}.bin',
     );
     var response = await _get(client, uri);
     if (response.isRedirect) {

@@ -3,16 +3,6 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
-import 'typescript_release.g.dart';
-
-export 'typescript_release.g.dart' show candidateHosts, requiredNode;
-
-const typeScriptComponent = Component(
-  archiveDigest,
-  archiveSize,
-  componentFiles,
-);
-
 Directory userStore() {
   final home =
       Platform.environment[Platform.isWindows ? 'LOCALAPPDATA' : 'HOME'];
@@ -23,10 +13,11 @@ Directory userStore() {
 }
 
 class Component {
+  final String name;
   final String digest;
   final int size;
   final Map<String, (int, String)> files;
-  const Component(this.digest, this.size, this.files);
+  const Component(this.name, this.digest, this.size, this.files);
 
   Directory destination(Directory store, String root) {
     final path = store.path;

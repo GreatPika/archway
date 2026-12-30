@@ -3,6 +3,7 @@ import {resolve} from 'node:path'
 import {copyFileSync, globSync} from 'node:fs'
 
 const grammarAbi = 14
+const guardBuiltins = ['buffer','url','child_process','fs','os','path','perf_hooks','crypto','events','process','util','module']
 const phases = ['index', 'admission', 'profile']
 const phaseFiles = new Map(phases.map(name => ['./' + name + '.js', './' + name + '.cjs']))
 const {metafile} = await build({
@@ -21,7 +22,7 @@ const {metafile} = await build({
   }],
   platform: 'node', bundle: true, outdir: 'build',
   outExtension: {'.js': '.cjs'},
-  define: {'import.meta.url': 'moduleURL', grammarAbi: String(grammarAbi)},
+  define: {'import.meta.url': 'moduleURL', grammarAbi: String(grammarAbi), guardBuiltins: JSON.stringify(guardBuiltins)},
   banner: {js: 'const moduleURL = require("url").pathToFileURL(__filename).href;'}
 })
 for (const file of globSync('lib*.d.ts', {cwd: 'node_modules/typescript/lib'})) {

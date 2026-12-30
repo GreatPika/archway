@@ -10,6 +10,7 @@ import '../adapters/dart/dart_adapter.dart';
 import '../adapters/typescript/typescript_adapter.dart';
 import '../setup/component.dart';
 import '../setup/installation.dart';
+import '../setup/typescript_component.dart';
 import '../io/physical_paths.dart';
 import '../core/plan/plan.dart';
 import '../core/plan/policy_definition.dart';

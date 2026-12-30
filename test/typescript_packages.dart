@@ -212,7 +212,7 @@ Future<({TypeScriptAdmission admission, CellEvidence cell})> _inspectPackages(
   _install(pnpm, change);
   final selection = RepositorySelection(_root);
   final plan = await _packagePlan(selection, source, change);
-  final inputs = GuardedInputs(_root);
+  final inputs = typeScriptInputs(_root);
   final request = _requestPackages(plan, selection);
   final admission = await admitTypeScript(request, _tool, inputs);
   final index = _index({_app: source}, admission.contexts, [], false);

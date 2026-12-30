@@ -11,6 +11,8 @@
   - lib/src/core/plan
   - lib/src/core/assessment
   - lib/src/adapters/dart
+  - lib/src/adapters/guarded_node
+  - lib/src/adapters/guarded_scip
   - lib/src/adapters/scip
   - lib/src/adapters/typescript
   - tool/typescript

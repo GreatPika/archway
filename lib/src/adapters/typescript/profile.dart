@@ -1,10 +1,9 @@
-import 'package:crypto/crypto.dart';
-
 import '../../core/assessment/project_evidence.dart';
 import '../../observations/guarded_inputs.dart';
+import '../guarded_node/guarded_process.dart';
+import '../guarded_scip/acquisition.dart';
 import '../scip/scip.dart';
 import 'admission.dart';
-import 'guarded_process.dart';
 
 Future<Map<SourceCell, CellEvidence>> profileTypeScript(
   TypeScriptAdmission admission,
@@ -12,26 +11,25 @@ Future<Map<SourceCell, CellEvidence>> profileTypeScript(
   GuardedProcess tool,
   GuardedInputs inputs,
 ) async {
-  final cells = {
-    for (final c in admission.contexts)
-      for (final cell in c.admission.cells) (cell.file, cell.contextId): cell,
-  };
+  final cells = admission.contexts.expand((c) => c.admission.cells);
   final ids = <String, int>{};
-  for (final cell in cells.values) {
+  for (final cell in cells) {
     ids.putIfAbsent(cell.file, () => ids.length);
   }
-  final rows = await tool.run(
-    TypeScriptPhase.profile,
-    inputs,
-    data: _request(admission, index, ids),
-  );
-  if (rows is! List<Object?> ||
-      rows.length != cells.length ||
-      !inputs.accepted) {
-    throw const FormatException('Profile coverage');
+  final rows = await GuardedProfile(
+    index,
+    cells,
+  ).read(tool, inputs, _request(admission, index, ids));
+  final targets = _Targets(index, inputs.root);
+  final result = <SourceCell, CellEvidence>{};
+  for (final MapEntry(key: cell, value: sites) in rows.entries) {
+    if (sites is! List<Object?>) throw const FormatException('Profile sites');
+    result[cell] = index.join(
+      cell,
+      sites.map((site) => _site(site, targets)),
+      confirmExternal: targets.packages.confirm,
+    );
   }
-  final targets = _Targets(index, inputs.root, ids.keys);
-  final result = _join(index, cells, rows, targets);
   targets.verify(inputs);
   return result;
 }
@@ -49,42 +47,6 @@ Map<String, Object?> _request(
   'packages': admission.packages,
   'entryFileKeys': admission.entryFileKeys.toList(),
 };
-
-Map<String, String> _hashes(Iterable<String> files, ScipIndex index) => {
-  for (final file in files)
-    file: sha256.convert(index.sourcesByFile[file]!.bytes).toString(),
-};
-
-Map<SourceCell, CellEvidence> _join(
-  ScipIndex index,
-  Map<(String, String), SourceCell> cells,
-  List<Object?> rows,
-  _Targets targets,
-) {
-  final result = <SourceCell, CellEvidence>{};
-  for (final row in rows) {
-    if (row case [
-      final String file,
-      final String id,
-      final String hash,
-      final List<Object?> sites,
-    ]) {
-      final cell = cells.remove((file, id));
-      if (cell == null) throw const FormatException('Foreign or repeated cell');
-      if (hash != targets.hashes[file]) {
-        throw const FormatException('Profile identity');
-      }
-      result[cell] = index.join(
-        cell,
-        sites.map((site) => _site(site, targets)),
-        confirmExternal: targets.packages.confirm,
-      );
-    } else {
-      throw const FormatException('Profile cell');
-    }
-  }
-  return result;
-}
 
 Map<String, Object?> _context(TypeScriptContext context) => {
   'id': context.admission.contextId,
@@ -182,11 +144,9 @@ class _Targets {
   final Map<String, String> sources;
   final _pending = <(String, String)>{};
   final packages = _PackageSymbols();
-  final Map<String, String> hashes;
 
-  _Targets(ScipIndex index, this.root, Iterable<String> files)
-    : hashes = _hashes(files, index),
-      sources = {
+  _Targets(ScipIndex index, this.root)
+    : sources = {
         for (final source in index.sourcesByFile.values)
           source.uri: source.file,
       };

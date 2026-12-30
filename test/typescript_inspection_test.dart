@@ -102,6 +102,15 @@ class _Child implements Process {
     if (phase == 'index') {
       await Future<void>.delayed(const Duration(milliseconds: 25));
     }
+    if (phase == 'admission' && _fault.startsWith('declaration ')) {
+      final end = jsonDecode(lines.last) as Map<String, Object?>;
+      final result = end['result']! as Map<String, Object?>;
+      final row =
+          (result['declarations']! as List<Object?>).single
+              as Map<String, Object?>;
+      row[_fault.split(' ').last] = 1;
+      lines.last = jsonEncode(end);
+    }
     if (phase == 'profile') _alterProfile(lines);
     yield utf8.encode(lines.join('\n'));
     _events.add('closed $phase');
@@ -115,6 +124,8 @@ Future<Report> _check() => Inspection(
 
 void main() {
   _prepare();
+  _preflightIsolation();
+  _malformedDeclarations();
   _batchTests();
   _configurationGaps();
   _packageImports();
@@ -122,7 +133,8 @@ void main() {
   _installedAlias();
   _unprovedTargets();
   _ambientLoaders();
-  _cancellationTest();
+  _retireDuringStartup();
+  _cancelBetweenCells();
 }
 
 void _configurationGaps() {
@@ -313,6 +325,48 @@ void _project() {
   _put('src/b.ts', 'export const b=1;');
 }
 
+void _preflightIsolation() {
+  test(
+    'preflight is shared within one run and inputs stay per project',
+    () async {
+      for (final run in [1, 2]) {
+        final adapter = _binding.open(RuntimeProcesses(_start, null), null);
+        for (final id in ['web', 'second']) {
+          final request = fixtureRequest(_root, {
+            'src/a.ts',
+            'src/b.ts',
+          }, id: id);
+          final session = await adapter.admit(request);
+          await session.retire();
+        }
+        expect(_events.where((e) => e == 'start node'), hasLength(run));
+        expect(adapter.guardedInputs.toSet(), hasLength(2));
+      }
+    },
+  );
+}
+
+void _malformedDeclarations() {
+  for (final field in ['directory', 'records']) {
+    test('malformed declaration $field fails admission', () async {
+      _fault = 'declaration $field';
+      final adapter = _binding.open(RuntimeProcesses(_start, null), null);
+      final request = fixtureRequest(
+        _root,
+        {'src/a.ts', 'src/b.ts'},
+        id: 'web',
+        mainNameRoots: {'./'},
+      );
+      await expectLater(
+        adapter.admit(request),
+        throwsA(isA<InspectionAdapterFailure>()),
+      );
+      expect(_events, contains('closed admission'));
+      expect(adapter.guardedInputs, hasLength(1));
+    });
+  }
+}
+
 void _batchTests() {
   test('profile starts after stock index EOF and retains a denial', () async {
     final result = await _check();
@@ -364,6 +418,10 @@ Map<String, List<Object?>> _invalidTargets([String root = '']) => {
 void _rejectBatches() {
   for (final fault in [
     'duplicate',
+    'missing row',
+    'wrong hash',
+    'foreign file',
+    'foreign context',
     'lost receipt',
     'substitution',
     'drift',
@@ -406,7 +464,36 @@ void _expectFailedBatch(Report result) {
   );
 }
 
-void _cancellationTest() {
+void _retireDuringStartup() {
+  test('retirement during index startup waits for acquisition', () async {
+    late ProjectSession session;
+    late Future<int> retired;
+    final runtime = RuntimeProcesses((
+      exe,
+      args, {
+      required workingDirectory,
+      required environment,
+    }) {
+      if (args.any((arg) => arg.startsWith('--allow-fs-write='))) {
+        retired = session.retire().then((_) => session.evidence.facts.length);
+      }
+      return _start(
+        exe,
+        args,
+        workingDirectory: workingDirectory,
+        environment: environment,
+      );
+    }, null);
+    session = await _binding
+        .open(runtime, null)
+        .admit(fixtureRequest(_root, {'src/a.ts', 'src/b.ts'}, id: 'web'));
+    await session.acquire();
+    expect(session.evidence.facts, hasLength(1));
+    expect(await retired, 1);
+  });
+}
+
+void _cancelBetweenCells() {
   test('one acquisition and cancellation between committed cells', () async {
     final runtime = _Runtime();
     final session = await _binding
@@ -447,12 +534,27 @@ void _alterProfile(List<String> lines) {
   if (_fault == 'lost receipt') lines.removeAt(0);
   if (_fault == 'substitution') lines[0] = lines[1];
   if (_fault == 'drift') _put('src/b.ts', 'export const b=2;');
-  if (_fault == 'duplicate') {
-    final end = jsonDecode(lines.last) as Map<String, Object?>;
-    final cells = end['result']! as List<Object?>;
-    cells.last = cells.first;
-    lines.last = jsonEncode(end);
+  if (_fault.isNotEmpty) _alterRows(lines);
+}
+
+void _alterRows(List<String> lines) {
+  final end = jsonDecode(lines.last) as Map<String, Object?>;
+  final rows = (end['result']! as List<Object?>).cast<List<Object?>>();
+  switch (_fault) {
+    case 'duplicate':
+      rows.last = rows.first;
+    case 'missing row':
+      rows.removeLast();
+    case 'wrong hash':
+      rows.last[2] = rows.first[2];
+    case 'foreign file':
+      rows.last[0] = 'src/foreign.ts';
+    case 'foreign context':
+      rows.last[1] = 'unseen';
+    default:
+      return;
   }
+  lines.last = jsonEncode(end);
 }
 
 void _replaceTarget(List<String> lines, List<Object?> target) {

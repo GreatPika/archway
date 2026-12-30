@@ -111,24 +111,26 @@ dart run tool/installation_lifecycle.dart --check-package-version
 
 ## Private portability evidence
 
-Reproduce the D-012 measurement outside the release tree. At `b4a1a04` on
-macOS ARM64 (Dart 3.14.2, Node 26.15.0), the private Python binding covered
+The original D-012 measurement ran outside the release tree at `b4a1a04` on
+macOS ARM64 (Dart 3.14.2, Node 26.15.0). The private Python binding covered
 direct local imports in two unmodified TheAlgorithms files under `maths/`. See
 [least_common_multiple.py](https://github.com/TheAlgorithms/Python/blob/54aa73fdf091dfaf25f1971db443b33169d799f4/maths/least_common_multiple.py)
 and [greatest_common_divisor.py](https://github.com/TheAlgorithms/Python/blob/54aa73fdf091dfaf25f1971db443b33169d799f4/maths/greatest_common_divisor.py).
-Assign them to Multiple and Divisor with public targets. Freeze standard library
+
+To repeat the check on the current checkout, keep the probe outside the release
+tree. Assign the files to Multiple and Divisor with public targets. Freeze standard library
 names from Python 3.14.10 before inspection to exclude `unittest` and `timeit`.
 
 Use `@maxgfr/codeindex` 2.32.12’s stock `extractCode` and `renderScip` on
-admitted bytes. In the private guard only, permit loading `zlib` and
-`worker_threads` for module initialization. Replace every worker function
-with the guard’s refusal before loading the bundle. Keep Node permissions
+admitted bytes. Build the same guard with `zlib` and `worker_threads` added
+to `guardBuiltins` only in the private build. Check that worker functions
+are blocked before loading the bundle. Keep Node permissions
 enabled without worker privileges. Name the verified directory
 `grammars-extended` and point both `CODEINDEX_GRAMMAR_DIR` and
 `XDG_CACHE_HOME` there to keep grammar probes within it. Pin Codeindex’s
 bundled Python grammar, disable pulls and reject parser fallback.
-Each of five runs launched a new
-guarded indexer and produced 2,702 bytes. After exit, Dart decoded the index.
+Each of the five original runs launched a new guarded indexer and produced
+2,702 bytes. After exit, Dart decoded the index.
 The separate web-tree-sitter 0.25.10 profile with tree-sitter-python 0.23.6
 matched the line 34 call to the imported name and unique definition.
 ScipIndex joined the module operand and Inspection assessed both staged cells.
@@ -143,8 +145,9 @@ ScipIndex joined the module operand and Inspection assessed both staged cells.
 Exclude scip-python 0.6.8’s temporary write probe and Codeindex’s Git-spawning
 repository scan. The guard rejected caught spawn, worker, network, write,
 outside read and stream attempts. No saved index counted. Verify every archive
-digest and inspect `modules.json` for four production bundles, six authored
-TypeScript inputs and no private tools. No Python support ships.
+digest. Compare the four production bundles’ local `modules.json` inputs with
+the tracked TypeScript sources, excluding esbuild’s virtual `<define:guardBuiltins>`
+entry. No private tools or Python support ship.
 
 ### Gross line counts
 

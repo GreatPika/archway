@@ -10,7 +10,7 @@ import 'package:test/test.dart';
 String _hash(List<int> bytes) => sha256.convert(bytes).toString();
 
 final bytes = [1, 2, 3, 4];
-final release = Component(_hash(bytes), 4, {
+final release = Component('sample', _hash(bytes), 4, {
   'a': (2, _hash([1, 2])),
   'b': (2, _hash([3, 4])),
 });
@@ -89,7 +89,7 @@ class _Publication {
       store.createSync();
       final prior = File(p.join(store.path, 'old'))
         ..writeAsStringSync('previous');
-      final inconsistent = Component(release.digest, 4, {
+      final inconsistent = Component('sample', release.digest, 4, {
         ...release.files,
         'b': (2, _hash([4, 3])),
       });
