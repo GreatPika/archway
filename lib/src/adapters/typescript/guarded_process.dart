@@ -36,7 +36,7 @@ class GuardedProcess {
       inputs,
       processes.run(
         executable,
-        const {},
+        _nodeEnvironment(root),
         _arguments(root, output),
         _request(inputs, stage, output, data),
         timeout: const Duration(seconds: 60),
@@ -87,6 +87,11 @@ class GuardedProcess {
     p.join(component, 'guard.cjs'),
   ];
 
+  Map<String, String> _nodeEnvironment(String root) {
+    if (!Platform.isWindows) return const {};
+    return {'SystemRoot': _windowsSystemRoot(root, component)};
+  }
+
   String _externalNode(String root) {
     if (!p.isAbsolute(node) ||
         p.isWithin(root, node) ||
@@ -124,6 +129,24 @@ class GuardedProcess {
     }
     verifyComponent(Directory(component), digests);
   }
+}
+
+String _windowsSystemRoot(String root, String component) {
+  // Windows needs SystemRoot for native initialization before Node runs JS.
+  // Pass only the canonical system directory, never a project redirect.
+  final path = Platform.environment['SystemRoot'];
+  if (path == null ||
+      !p.isAbsolute(path) ||
+      path.startsWith(r'\\') ||
+      p.normalize(path) != path ||
+      p.equals(root, path) ||
+      p.isWithin(root, path) ||
+      p.equals(component, path) ||
+      p.isWithin(component, path) ||
+      !p.equals(Directory(path).resolveSymbolicLinksSync(), path)) {
+    throw const FormatException('Invalid Windows system root');
+  }
+  return path;
 }
 
 final class _RequestBytes implements Sink<List<int>> {
@@ -174,7 +197,7 @@ Future<Uint8List> stockIndex(
 Future<String> preflightNode(GuardedProcess tool, String root) async {
   final response = await tool.processes.run(
     tool._externalNode(root),
-    const {},
+    tool._nodeEnvironment(root),
     const ['--version'],
     const [],
     timeout: const Duration(seconds: 5),

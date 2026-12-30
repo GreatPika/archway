@@ -46,7 +46,9 @@ Future<Process> _start(
 }) async {
   expect(
     environment,
-    Platform.isWindows ? const {'ARCHWAY_CLOSED_ENV': '1'} : isEmpty,
+    Platform.isWindows
+        ? {'SystemRoot': Platform.environment['SystemRoot']!}
+        : isEmpty,
   );
   final child = await Process.start(
     exe,
