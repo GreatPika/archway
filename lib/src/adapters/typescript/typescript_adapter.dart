@@ -202,9 +202,10 @@ Map<String, ScipSource> _sources(
       'Check the builtin name and conflicting compiler mappings.',
     );
   }
-  if (spec.endsWith('.css') && spec.startsWith('.')) {
+  if (spec.startsWith('.') &&
+      (spec.endsWith('.css') || spec.endsWith('.svg'))) {
     return (
-      'Cannot verify a local CSS resource or source target.',
+      'Cannot verify a local ${spec.split('.').last.toUpperCase()} resource or source target.',
       'Check the relative file, links and TypeScript declarations.',
     );
   }

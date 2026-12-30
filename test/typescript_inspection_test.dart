@@ -346,11 +346,18 @@ Map<String, List<Object?>> _invalidTargets([String root = '']) => {
     'fake',
     'bad?.ts',
     p.join(root, 'node_modules', 'fake'),
+    '1.0.0',
   ],
   'relative local': ['fake.ts', 'fake.ts'],
-  'relative npm': ['npm', 'fake', null, 'node_modules/fake'],
+  'relative npm': ['npm', 'fake', null, 'node_modules/fake', '1.0.0'],
   'unobserved local': [p.join(root, 'fake.ts'), 'fake.ts'],
-  'unobserved npm': ['npm', 'fake', null, p.join(root, 'node_modules', 'fake')],
+  'unobserved npm': [
+    'npm',
+    'fake',
+    null,
+    p.join(root, 'node_modules', 'fake'),
+    '1.0.0',
+  ],
   'wrong projection': [p.join(root, 'src', 'b.ts'), 'src/a.ts'],
 };
 

@@ -64,6 +64,10 @@ function resolve(cell: Cell, kind: string, spec: string, mode: ts.ResolutionMode
     file = path.resolve(path.dirname(route), spec)
     if (!ts.sys.fileExists(file)) return null
   } else if (kind === 'types') {
+    // Reject malformed package paths before the compiler normalizes them
+    // or sends a traversal probe through the guarded filesystem.
+    if (!path.isAbsolute(spec) && !/^\.\.?[\\/]/.test(spec) &&
+        (spec.includes('\\') || spec.split('/').some(part => !part || part === '.' || part === '..'))) return null
     const directive = ts.resolveTypeReferenceDirective(spec, route, options, ts.sys, undefined, undefined, mode)
       .resolvedTypeReferenceDirective
     file = directive?.resolvedFileName
@@ -150,7 +154,7 @@ function project(
     if (!cache.has(key)) cache.set(key, resolve(cell, lookup, spec, mode))
     // Both parsers agreed on a static import. Never discard a compiler or index target.
     if (!typeOnly && kind === 'import' && !cache.get(key) && !candidates.has(start + ':' + end) &&
-        packages.isStyleSheet(route, spec)) return
+        packages.isStaticResource(route, spec)) return
     const facet = typeOnly + ':' + key
     if (!targets.has(facet)) {
       const indexed = cache.get(key)!

@@ -146,7 +146,7 @@ void main() {
   _referenceModes();
   _sourceAliases();
   _ambiguousCss();
-  _cssResources();
+  _staticResources();
   _explicitBuiltins();
   _mappedOutputs();
   _unavailableRuntime();
@@ -286,26 +286,42 @@ void _ambiguousCss() {
   });
 }
 
-void _cssResources() {
-  test('only proved CSS resources leave the source inventory', () async {
-    const files = {
-      'a.ts': '''import "./app.css";
+void _staticResources() {
+  test(
+    'only proved CSS and SVG resources leave the source inventory',
+    () async {
+      const files = {
+        'a.ts': '''import "./app.css";
 import styles from "./app.module.css";
 import "./missing.css";
 import "./code.css";
-import "./alias.css";''',
-      'code.css.ts': _value,
-    };
-    files.forEach(_put);
-    _put('app.json', _bundlerConfig);
-    for (final name in ['app.css', 'app.module.css', 'code.css']) {
-      _put(name, '');
-    }
-    _link('alias.css', 'a.ts');
-    final cell = (await _preparedProfile(files, [], false)).values.first;
-    expect(cell.gaps.keys.map((s) => s.startLine), [3, 5]);
-    expect((cell.facts.single.target as DirectLocalTarget).path, 'code.css.ts');
-  });
+import "./alias.css";
+import logo from "./logo.svg";
+import "./missing.svg";
+import "./code.svg";''',
+        'code.css.ts': _value,
+        'code.svg.ts': _value,
+      };
+      files.forEach(_put);
+      _put('app.json', _bundlerConfig);
+      for (final name in [
+        'app.css',
+        'app.module.css',
+        'code.css',
+        'logo.svg',
+        'code.svg',
+      ]) {
+        _put(name, '');
+      }
+      _link('alias.css', 'a.ts');
+      final cell = (await _preparedProfile(files, [], false)).values.first;
+      expect(cell.gaps.keys.map((s) => s.startLine), [3, 5, 7]);
+      expect(cell.facts.map((f) => (f.target as DirectLocalTarget).path), [
+        'code.css.ts',
+        'code.svg.ts',
+      ]);
+    },
+  );
 }
 
 void _explicitBuiltins() {

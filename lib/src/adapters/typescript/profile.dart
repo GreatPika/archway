@@ -77,6 +77,7 @@ Map<SourceCell, CellEvidence> _join(
       result[cell] = index.join(
         cell,
         sites.map((site) => _site(site, targets)),
+        confirmExternal: targets.packages.confirm,
       );
     } else {
       throw const FormatException('Profile cell');
@@ -180,7 +181,7 @@ class _Targets {
   final String root;
   final Map<String, String> sources;
   final _pending = <(String, String)>{};
-
+  final packages = _PackageSymbols();
   final Map<String, String> hashes;
 
   _Targets(ScipIndex index, this.root, Iterable<String> files)
@@ -282,20 +283,55 @@ class _Targets {
           final String name,
           final String? entry,
           final String directory,
+          final String version,
         ]
-        when typeScriptProjectFormat.nativeNames.admits(name)) {
+        when typeScriptProjectFormat.nativeNames.admits(name) &&
+            version.isNotEmpty) {
       _expect(directory, directory: true);
       _expectEntry(directory, 'package.json');
       if (entry != null) _expectEntry(directory, entry);
+      final identity = packages.register(directory, name, version);
       final projection = projectEntryFile(entry);
       return DirectNamedTarget(
         DirectNamedTargetKind.external,
-        Uri.directory(directory).toString(),
+        identity,
         typeScriptProjectFormat.packageKey(name),
         entryFile: projection.file,
         entryFileFailure: projection.failure,
       );
     }
     throw const FormatException('Profile target');
+  }
+}
+
+final class _PackageSymbols {
+  final _prefixes = <String, String>{};
+
+  String register(String directory, String name, String version) {
+    final identity = Uri.directory(directory).toString();
+    final prefix = 'scip-typescript npm $name $version ';
+    if (_prefixes.putIfAbsent(identity, () => prefix) != prefix) {
+      throw const FormatException('Conflicting package identity');
+    }
+    return identity;
+  }
+
+  // A module augmentation adds a symbol for the quoted module name next to
+  // the original definition. Both must belong to the verified installation.
+  bool confirm(Site site, Set<String> symbols) {
+    if (site.resolved case DirectNamedTarget(:final identity)) {
+      final prefix = _prefixes[identity];
+      if (prefix == null || site.indexedTarget != null) return false;
+      var modules = 0;
+      for (final symbol in symbols) {
+        if (!symbol.startsWith(prefix)) return false;
+        if (!symbol.endsWith("/`'${site.specifier}'`/") &&
+            !symbol.endsWith('/`"${site.specifier}"`/')) {
+          modules++;
+        }
+      }
+      return modules == 1;
+    }
+    return false;
   }
 }

@@ -134,6 +134,30 @@ snapshots:
   }
 }
 
+String _toolLock(String change) {
+  final tools = switch (change) {
+    'tool header' => 'packageManagerDependencies: {pnpm: {specifier: 12.18.0, version: 12.18.0}}',
+    'second project' => 'dependencies: {foo: {specifier: 2, version: 2.0.0}}',
+    _ => null,
+  };
+  return tools == null
+      ? ''
+      : "---\nlockfileVersion: '9.0'\nimporters:\n  .:\n    $tools\n---\n";
+}
+
+String _workspaceOverrides(String change) {
+  if (change == 'empty overrides') {
+    _put('pnpm-workspace.yaml', 'overrides: {}');
+    _put('package.json', '{"pnpm":{"overrides":{}}}');
+  }
+  if (!change.endsWith('workspace override')) return '';
+  final selected = change == 'stale workspace override' ? '2.0.0' : '1.0.0';
+  _put('pnpm-workspace.yaml', 'overrides: {foo: $selected}');
+  final key = change == 'conflicting workspace override' ? 'foo' : 'other';
+  _put('package.json', '{"pnpm":{"overrides":{"$key":"2.0.0"}}}');
+  return 'overrides: {foo: 1.0.0}';
+}
+
 void _installLock(bool pnpm, String change) {
   if (pnpm) {
     final version = _folders.containsKey(change)
@@ -141,8 +165,10 @@ void _installLock(bool pnpm, String change) {
         : change == 'peer'
         ? '1.0.0(peer@3.0.0)'
         : _peer;
-    _put('pnpm-lock.yaml', '''
+    final overrides = _workspaceOverrides(change);
+    _put('pnpm-lock.yaml', '''${_toolLock(change)}
 lockfileVersion: '9.0'
+$overrides
 importers:
   app:
     optionalDependencies:
@@ -273,7 +299,10 @@ void _packages() {
   group('package evidence', () {
     _unusedDeclarations();
     _selfImport();
+    _moduleAugmentations();
     _importProviders();
+    _typeSubpath();
+    _localTypeReferences();
     _typeProvider();
     _directiveProviders();
     _aliasedProvider();
@@ -328,7 +357,13 @@ void _providers() {
       'own lock',
       'competing locks',
       'lock',
-      if (pnpm) ...['peer', ..._folders.keys],
+      if (pnpm) ...['peer', 'tool header', 'second project', ..._folders.keys],
+      if (pnpm) ...[
+        'workspace override',
+        'stale workspace override',
+        'conflicting workspace override',
+        'empty overrides',
+      ],
       if (pnpm) 'alternate' else 'stale',
     ]) {
       test('${pnpm ? 'pnpm' : 'npm'} provider $change', () async {
@@ -352,12 +387,18 @@ void _providers() {
 }
 
 void _provider(CellEvidence cell, String change) {
-  if (change == '' ||
-      change == 'entry' ||
-      change == 'own lock' ||
-      change == 'peers' ||
-      change == 'short' ||
-      change == 'alternate') {
+  const verified = {
+    '',
+    'tool header',
+    'workspace override',
+    'empty overrides',
+    'entry',
+    'own lock',
+    'peers',
+    'short',
+    'alternate',
+  };
+  if (verified.contains(change)) {
     expect(cell.facts, hasLength(1));
     final target = cell.facts.single.target as DirectNamedTarget;
     expect(
@@ -475,6 +516,36 @@ void _selfImport() {
   });
 }
 
+List<Occurrence> _augmentationSymbols() {
+  const prefix = 'scip-typescript npm widget 1.0.0';
+  const symbols = [
+    "$prefix react/`'widget/sub'`/",
+    "scip-typescript npm widget 2.0.0 react/`'widget/sub'`/",
+    "scip-typescript npm other 1.0.0 react/`'widget/sub'`/",
+    'local.ts/',
+  ];
+  return [
+    for (final (line, extra) in symbols.indexed)
+      for (final symbol in ['$prefix index/', extra])
+        Occurrence(symbol: symbol, range: [line, 7, 19]),
+  ];
+}
+
+void _moduleAugmentations() {
+  test('module augmentation must agree with the installed package', () async {
+    final files = {'use.cts': 'import "widget/sub";\n' * 4, 'local.ts': ''};
+    _installLookup(files);
+    _put('node_modules/widget/sub.js', '');
+    final rows = await _preparedProfile(files, _augmentationSymbols(), false);
+    final cell = rows[rows.keys.singleWhere((c) => c.file == 'use.cts')]!;
+    expect(cell.gaps.keys.map((s) => s.startLine), [2, 3, 4]);
+    expect(
+      (cell.facts.single.target as DirectNamedTarget).dependencyKey,
+      'npm:widget',
+    );
+  });
+}
+
 void _importProviders() {
   for (final spec in ['widget', 'widget/sub']) {
     test(
@@ -498,6 +569,61 @@ void _importProviders() {
       },
     );
   }
+}
+
+void _typeSubpath() {
+  test(
+    'type reference subpaths retain the verified package identity',
+    () async {
+      const files = {
+        'use.cts':
+            '/// <reference types="widget/client" />\n'
+            '/// <reference types="widget/sub/../client" />\n'
+            r'/// <reference types="widget/sub\..\client" />'
+            '\n'
+            '/// <reference types="widget/missing" />',
+      };
+      _installLookup(files);
+      _put('node_modules/widget/client.d.ts', 'export {};');
+      final cell = (await _preparedProfile(files, [], false)).values.single;
+      final fact = cell.facts.single;
+      expect(
+        (
+          fact.specifier,
+          fact.typeOnly,
+          (fact.target as DirectNamedTarget).dependencyKey,
+        ),
+        ('widget/client', true, 'npm:widget'),
+      );
+      expect(cell.gaps.keys.map((s) => s.startLine), [2, 3, 4]);
+    },
+  );
+}
+
+void _localTypeReferences() {
+  test(
+    'relative and absolute type references reach the same local file',
+    () async {
+      const target = 'local.d.ts';
+      final absolute = p.join(_root, target).replaceAll(r'\', '/');
+      final files = {
+        'use.cts':
+            '/// <reference types="./$target" />\n'
+            '/// <reference types="$absolute" />',
+        target: 'export {};',
+      };
+      _installLookup(files);
+      final rows = await _preparedProfile(files, [], false);
+      final cell = rows.entries
+          .singleWhere((e) => e.key.file == 'use.cts')
+          .value;
+      expect(cell.facts.map((f) => (f.target as DirectLocalTarget).path), [
+        target,
+        target,
+      ]);
+      expect(cell.gaps, isEmpty);
+    },
+  );
 }
 
 void _typeProvider() {

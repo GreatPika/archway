@@ -8,6 +8,7 @@ import 'scip.g.dart';
 
 typedef ScipSource = ({String file, String uri, Uint8List bytes});
 typedef ByteRange = ({int start, int end});
+typedef ConfirmExternal = bool Function(Site site, Set<String> symbols);
 typedef Site = ({
   ByteRange range,
   String specifier,
@@ -26,6 +27,7 @@ typedef CellEvidence = ({
 final class ScipIndex {
   final _contexts = <String, Set<String>>{};
   final _byContext = <(String, ByteRange), Map<String, DirectLocalTarget>>{};
+  final _unbound = <(String, ByteRange), Set<String>>{};
   final _coordinates = <String, Coordinates>{};
 
   /// Missing entry means no module proof. Null preserves conflicting evidence.
@@ -67,7 +69,7 @@ final class ScipIndex {
         references[source.file] = {},
       );
     }
-    candidates = symbols.candidates();
+    candidates = symbols.candidates(_unbound);
   }
 
   void _register(
@@ -104,7 +106,12 @@ final class ScipIndex {
     }
   }
 
-  DirectTarget? _target(SourceCell cell, Site site, String? context) {
+  DirectTarget? _target(
+    SourceCell cell,
+    Site site,
+    String? context,
+    ConfirmExternal? confirmExternal,
+  ) {
     final table =
         candidates[cell.file] ?? const <ByteRange, DirectLocalTarget?>{};
     final candidate = table[site.range];
@@ -113,7 +120,12 @@ final class ScipIndex {
     if (answer != null) {
       final expected =
           candidate ?? _byContext[(cell.file, site.range)]?[cell.contextId];
-      return _confirmed(site, expected);
+      return _confirmed(
+        site,
+        expected,
+        _unbound[(cell.file, site.range)],
+        confirmExternal,
+      );
     }
     return site.allowCandidate &&
             _contexts[candidate?.path]?.contains(context) == true
@@ -121,7 +133,11 @@ final class ScipIndex {
         : null;
   }
 
-  CellEvidence join(SourceCell cell, Iterable<Site> sites) {
+  CellEvidence join(
+    SourceCell cell,
+    Iterable<Site> sites, {
+    ConfirmExternal? confirmExternal,
+  }) {
     final context = _uniqueContext(cell, _contexts[cell.file]);
     final facts = <DirectDependencyFact>[];
     final gaps = <DirectSpan, String?>{};
@@ -129,7 +145,8 @@ final class ScipIndex {
     for (final site in _uniqueSites(sites)) {
       final range = site.range;
       final span = _coordinates[cell.file]!.span(range.start, range.end);
-      final fact = _fact(cell, site, span, _target(cell, site, context));
+      final target = _target(cell, site, context, confirmExternal);
+      final fact = _fact(cell, site, span, target);
       if (fact == null || missing) {
         gaps[span] = missing ? null : site.specifier;
       }
@@ -231,25 +248,28 @@ final class _Symbols {
   Map<String, DirectLocalTarget> _forSymbol(String symbol) => _partitions
       .putIfAbsent(symbol, () => _partition(definitions[symbol]!, contexts));
 
-  Map<String, Map<ByteRange, DirectLocalTarget?>> candidates() {
+  bool _local(String symbol) =>
+      definitions.containsKey(symbol) || excluded.contains(symbol);
+
+  Map<String, Map<ByteRange, DirectLocalTarget?>> candidates(
+    Map<(String, ByteRange), Set<String>> unbound,
+  ) {
     return Map.unmodifiable(
       uses.map((file, usesByRange) {
         final table = <ByteRange, DirectLocalTarget?>{};
         for (final entry in usesByRange.entries) {
           if (entry.value.length != 1) {
+            // Only the supplier can reconcile multiple external declarations.
+            // Any local or excluded definition keeps the conflict unresolved.
+            if (!entry.value.any(_local)) {
+              unbound[(file, entry.key)] = Set.unmodifiable(entry.value);
+            }
             table[entry.key] = null;
             continue;
           }
           final symbol = entry.value.single;
-          final targets = definitions[symbol];
-          if (targets == null) continue;
-          if (excluded.contains(symbol)) {
-            table[entry.key] = null;
-            continue;
-          }
-          table[entry.key] = targets.singleOrNull;
-          if (targets.length > 1 && contexts[file]?.length != 1) {
-            byContext[(file, entry.key)] = _forSymbol(symbol);
+          if (definitions.containsKey(symbol)) {
+            table[entry.key] = _candidate(file, entry.key, symbol);
           }
         }
         return MapEntry(
@@ -258,6 +278,15 @@ final class _Symbols {
         );
       }),
     );
+  }
+
+  DirectLocalTarget? _candidate(String file, ByteRange range, String symbol) {
+    if (excluded.contains(symbol)) return null;
+    final targets = definitions[symbol]!;
+    if (targets.length > 1 && contexts[file]?.length != 1) {
+      byContext[(file, range)] = _forSymbol(symbol);
+    }
+    return targets.singleOrNull;
   }
 }
 
@@ -316,7 +345,15 @@ ScipSource? _source(
   return sources[path];
 }
 
-DirectTarget? _confirmed(Site site, DirectLocalTarget? candidate) {
+DirectTarget? _confirmed(
+  Site site,
+  DirectLocalTarget? candidate,
+  Set<String>? symbols,
+  ConfirmExternal? confirmExternal,
+) {
+  if (symbols != null && site.resolved is DirectNamedTarget) {
+    return confirmExternal?.call(site, symbols) == true ? site.resolved : null;
+  }
   // The compiler may index a declaration for a distinct runtime file.
   final indexed = site.indexedTarget ?? site.resolved;
   return candidate != null &&

@@ -2,7 +2,7 @@ import { hash } from 'node:crypto'
 import fs from 'node:fs'
 import { isBuiltin } from 'node:module'
 import path from 'node:path'
-import { parse } from 'yaml'
+import { parse, parseAllDocuments } from 'yaml'
 import ts from 'typescript'
 
 type Fields = Record<string, unknown>
@@ -11,7 +11,7 @@ type Instance = { directory: string; manifest: Manifest; workspace: boolean }
 type Resolution = { file: string; external: boolean; provider?: ts.PackageId }
 type Slot = { route: string; directory: string; instance?: Instance | null }
 type Lock = { npm?: string; pnpm?: string }
-type Installation = { root: string; lock: Fields; storeLimit?: number; uncertainOverrides?: Set<string> }
+type Installation = { root: string; lock: Fields; storeLimit?: number; workspaceOverrides?: Fields; uncertainOverrides?: Set<string> }
 type Demand = { root: string; constraints: Record<string, Record<string, { roots: string[]; entry: string }>> }
 export type PackageInputs = { roots: string[]; locks?: Record<string, Lock | null> }
 const sections = ['optionalDependencies', 'dependencies', 'devDependencies', 'peerDependencies']
@@ -38,6 +38,23 @@ function dependency(manifest: Fields, name: string) {
     const value = get(manifest[section], name)
     if (value !== undefined) return value
   }
+}
+
+function pnpmLock(text: string) {
+  const documents = parseAllDocuments(text)
+  if (documents.length > 2 || documents.some(doc => doc.errors.length)) return
+  const locks: unknown[] = documents.map(doc => doc.toJS({ maxAliasCount: 0 }))
+  // pnpm can prefix the project lock with its own tool installation.
+  // Never select between competing project importers.
+  if (locks.length === 2) {
+    const tools = locks[0]
+    if (!mapping(tools) || tools.lockfileVersion !== '9.0' || !mapping(tools.importers)) return
+    const root = get(tools.importers, '.')
+    if (Object.keys(tools.importers).length !== 1 || !mapping(root) || !mapping(root.packageManagerDependencies) ||
+        Object.keys(root).some(key => key !== 'packageManagerDependencies' && key !== 'configDependencies')) return
+  }
+  const lock = locks.at(-1)
+  if (mapping(lock) && lock.lockfileVersion === '9.0' && mapping(lock.importers)) return lock
 }
 
 function pnpmInstance(installation: Installation, owner: string, key: string, range: string, target: Instance) {
@@ -234,14 +251,19 @@ export class Packages {
         const lock: unknown = JSON.parse(npm)
         if (mapping(lock) && lock.lockfileVersion === 3 && mapping(lock.packages)) return { root, lock }
       } else if (pnpm !== undefined && npm === undefined) {
-        const lock: unknown = parse(pnpm, { maxAliasCount: 0 })
-        if (mapping(lock) && lock.lockfileVersion === '9.0' && mapping(lock.importers)) {
+        const lock = pnpmLock(pnpm)
+        if (lock) {
           const modules = read(path.join(root, 'node_modules', '.modules.yaml'))
           const settings: unknown = modules === undefined ? {} : parse(modules, { maxAliasCount: 0 })
           if (!mapping(settings)) return null
           const storeLimit = settings.virtualStoreDirMaxLength
           if (storeLimit !== undefined && (typeof storeLimit !== 'number' || !Number.isSafeInteger(storeLimit) || storeLimit < 1)) return null
-          return { root, lock, storeLimit }
+          const workspace = read(path.join(root, 'pnpm-workspace.yaml'))
+          const config: unknown = workspace === undefined ? {} : parse(workspace, { maxAliasCount: 0 }) ?? {}
+          if (!mapping(config)) return null
+          const workspaceOverrides = config.overrides
+          if (workspaceOverrides !== undefined && !mapping(workspaceOverrides)) return null
+          return { root, lock, storeLimit, workspaceOverrides }
         }
       }
     } catch {
@@ -344,13 +366,18 @@ export class Packages {
     if (!root && stat(path.join(base, 'package.json'))) return false
     const npm = lock.lockfileVersion === 3
     const overrides = npm ? root?.overrides : get(root?.pnpm, 'overrides')
-    const override = get(overrides, key)
     if (overrides !== undefined && !mapping(overrides)) return false
+    const workspace = installation.workspaceOverrides
+    const declared = get(overrides, key)
+    const configured = get(workspace, key)
+    if (declared !== undefined && configured !== undefined && declared !== configured) return false
+    const override = declared === undefined ? configured : declared
     // A version-qualified or nested override may affect a direct workspace dependency.
     // Index just the override selectors once, without solving ranges or walking packages.
     if (!installation.uncertainOverrides) {
       installation.uncertainOverrides = new Set()
-      const pending = [overrides, lock.overrides]
+      const sources = [overrides, workspace, lock.overrides]
+      const pending = [...sources]
       while (pending.length) {
         const rules = pending.pop()
         if (!mapping(rules)) continue
@@ -359,7 +386,7 @@ export class Packages {
           // Keep every possible package head, including the one before the range.
           for (const part of npm ? [selector] : selector.split('>')) {
             const name = /^(?:@[\w.-]+\/)?[\w.-]+/.exec(part.trim())?.[0]
-            if (name && (selector !== name || (rules !== overrides && rules !== lock.overrides))) {
+            if (name && (selector !== name || !sources.includes(rules))) {
               installation.uncertainOverrides.add(name)
             }
           }
@@ -410,8 +437,8 @@ export class Packages {
     return { directory, name: manifest.name, manifest: this.paths(path.join(directory, 'package.json')), records }
   }
 
-  isStyleSheet(route: string, spec: string) {
-    if (!/^\.\.?\//.test(spec) || !spec.endsWith('.css') || /[\\?#%]/.test(spec)) return false
+  isStaticResource(route: string, spec: string) {
+    if (!/^\.\.?\//.test(spec) || !/\.(css|svg)$/.test(spec) || /[\\?#%]/.test(spec)) return false
     // Do not collapse parent steps through an intermediate alias.
     if (spec.replace(/^(?:\.\.?\/)+/, '').split('/').includes('..')) return false
     const file = path.resolve(path.dirname(route), spec)
@@ -436,7 +463,7 @@ export class Packages {
       return null
     if (selected.workspace) return this.paths(file)
     const entry = entries.has('npm:' + provider.name) ? relative(selected.directory, file) : null
-    return ['npm', provider.name, entry, selected.directory]
+    return ['npm', provider.name, entry, selected.directory, provider.version]
   }
 
   resolve(
@@ -458,7 +485,7 @@ export class Packages {
       if (!file) return null
       if (!inModules && !resolution.external) return this.paths(file)
       const provider = resolution.provider
-      if (!provider || !key || (lookup === 'types' && key !== spec)) return null
+      if (!provider || !key) return null
       return this.typeProvider(start, key, file, provider, entries)
     }
     const builtin = isBuiltin(spec)
@@ -516,7 +543,7 @@ export class Packages {
     if (entries.has('npm:' + manifest.name)) {
       physical = typeOnly ? file : runtimeEntry(target, suffix, options, requireMode)
     }
-    const named = ['npm', manifest.name, physical && relative(directory, physical), directory]
+    const named = ['npm', manifest.name, physical && relative(directory, physical), directory, manifest.version]
     return localAlias ? ['runtime', this.paths(file), named] : named
   }
 }
