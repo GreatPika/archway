@@ -169,6 +169,7 @@ void main() {
   _packages();
   _declarationRoutes();
   _loaderScopes();
+  _constEnumScopes();
   _referenceModes();
   _sourceAliases();
   _selfReferences();
@@ -226,13 +227,51 @@ void _loaderScopes() {
   }
 }
 
+void _constEnumScopes() {
+  for (final option in [
+    'preserveConstEnums',
+    'verbatimModuleSyntax',
+    'isolatedModules',
+  ]) {
+    test('const enum namespace shadows loader only with $option', () async {
+      const files = {
+        'ui/a.ts':
+            'namespace require { export const enum A { X } } require("$_spec");',
+        _target: _value,
+      };
+      files.forEach(_put);
+      _enumConfigs(option, files);
+      final result = await _preparedProfile(files, [], false);
+      final cells = result.entries.where((e) => e.key.file == 'ui/a.ts');
+      expect(cells, hasLength(2));
+      for (final entry in cells) {
+        expect(entry.value.gaps, isEmpty);
+        expect(entry.value.facts.map((f) => f.specifier), [
+          if (entry.key.contextId.startsWith('second.json@')) _spec,
+        ]);
+      }
+    });
+  }
+}
+
+void _enumConfigs(String option, Map<String, String> files) {
+  final members = jsonEncode(files.keys.toList());
+  final options = '"compilerOptions":{"module":"NodeNext","$option"';
+  _put(
+    'app.json',
+    '{$options:true},"files":$members,"references":[{"path":"./second.json"}]}',
+  );
+  _put('second.json', '{$options:false},"files":$members}');
+}
+
 void _referenceModes() {
   test('invalid reference mode keeps a gap beside valid requests', () async {
     final result = await _profile({
       'ui/a.ts': [
         '/// <reference types="pkg" resolution-mode="invalid" />',
-        '/// <reference types="pkg" resolution-mode="import" />',
-        '/// <reference resolution-mode="require" types="pkg" />',
+        '/// <reference types="pkg" custom=">" resolution-mode="invalid" />',
+        '/// <reference types="pkg" custom=">" resolution-mode="import" />',
+        '/// <reference custom=">" resolution-mode="require" types="pkg" />',
         'import "$_spec";',
         'namespace require { export const x = 1 } require("shadow");',
       ].join('\n'),
@@ -244,9 +283,9 @@ void _referenceModes() {
         .value;
     expect(
       cell.gaps.map((gap) => (gap.startLine, gap.startColumn, gap.endColumn)),
-      [(1, 22, 27)],
+      [(1, 22, 27), (2, 22, 27)],
     );
-    expect(cell.facts.map((fact) => fact.span.startLine), [2, 3, 4]);
+    expect(cell.facts.map((fact) => fact.span.startLine), [3, 4, 5]);
   });
 }
 

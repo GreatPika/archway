@@ -98,7 +98,8 @@ function project(
   // Lifetime is one effective configuration and importer, including negative answers.
   const cache = new Map<string, ReturnType<typeof resolve>>()
   const targets = new Map<string, ReturnType<Packages['resolve']>>()
-  return sites.map((site) => {
+  const preserve = options.preserveConstEnums || options.isolatedModules || options.verbatimModuleSyntax
+  function projectSite(site: Site) {
     const start = offsets.get(site.start)!,
       end = offsets.get(site.end)!
     const { kind, literal, reference, callee } = site
@@ -106,6 +107,7 @@ function project(
     if (
       !spec ||
       kind === 'gap' ||
+      (!preserve && site.writeWhenErased) ||
       cell.gap ||
       (callee && conflicts.has(offsets.get(callee.getStart()) + ':' + offsets.get(callee.end)))
     )
@@ -153,7 +155,12 @@ function project(
       )
     }
     return [...operand, false, targets.get(facet)]
-  })
+  }
+  const rows = []
+  for (const site of sites) {
+    if (!preserve || !site.constEnumShadow) rows.push(projectSite(site))
+  }
+  return rows
 }
 
 export async function run({ root, data, resultLimit }: Request) {

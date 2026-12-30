@@ -27,6 +27,8 @@ type Site = Syntax & {
   reference?: ts.FileReference
   callee?: ts.Identifier
   ambient?: boolean
+  constEnumShadow?: boolean
+  writeWhenErased?: boolean
 }
 
 function children(node: Node) {
@@ -98,6 +100,30 @@ function treeCall(node: Node, inType: boolean): Syntax | undefined {
   return extent(operand ?? node, kind)
 }
 
+function directive(node: Node): Syntax | undefined {
+  const text = node.text
+  if (!/^\/\/\/\s*<reference\s/i.test(text)) return
+  let site: Syntax | undefined
+  let mode: string | undefined
+  // Consume quoted attribute values whole, including any embedded '>'.
+  for (const match of text.matchAll(/>|\s([\w:.-]+)\s*=\s*("[^"]*"|'[^']*')/g)) {
+    if (match[0] === '>') break
+    const name = match[1].toLowerCase()
+    if (!site && (name === 'types' || name === 'path')) {
+      const end = node.startIndex + match.index + match[0].length
+      site = { start: end - match[2].length, end, kind: name }
+    }
+    if (name === 'resolution-mode') mode = match[2].slice(1, -1)
+  }
+  // The AST drops invalid modes, making them indistinguishable from an omitted attribute.
+  if (site?.kind === 'types') {
+    if (mode === 'import') site.resolutionMode = ts.ModuleKind.ESNext
+    else if (mode === 'require') site.resolutionMode = ts.ModuleKind.CommonJS
+    else if (mode !== undefined) site.kind = 'gap'
+  }
+  return site
+}
+
 function treeSites(parser: Parser, text: string) {
   const tree = parser.parse(text)
   if (!tree) throw new Error('Syntax parse failed')
@@ -114,20 +140,7 @@ function treeSites(parser: Parser, text: string) {
       }
     } else if (node.type === 'import_statement' || node.type === 'export_statement') site = statement(node)
     else if (node.type === 'call_expression') site = treeCall(node, inType)
-    else if (leading && node.type === 'comment') {
-      const match = /^\/\/\/\s*<reference\s+[^>]*?\b(path|types)\s*=\s*("[^"]*"|'[^']*')/i.exec(node.text)
-      if (match) {
-        const end = node.startIndex + match[0].length
-        site = { start: end - match[2].length, end, kind: match[1].toLowerCase() as Kind }
-        if (site.kind === 'types') {
-          // The AST drops invalid modes, making them indistinguishable from an omitted attribute.
-          const mode = /^[^>]*?\sresolution-mode\s*=\s*(["'])(.*?)\1/i.exec(node.text)?.[2]
-          if (mode === 'import') site.resolutionMode = ts.ModuleKind.ESNext
-          else if (mode === 'require') site.resolutionMode = ts.ModuleKind.CommonJS
-          else if (mode !== undefined) site.kind = 'gap'
-        }
-      }
-    }
+    else if (leading && node.type === 'comment') site = directive(node)
     if (site) sites.set(site.start, site)
     const type =
       inType ||
@@ -270,10 +283,13 @@ function astSites(source: ts.SourceFile) {
   const malformedLists = new Set<ts.Node>()
   let syntaxErrors = 0
   const scopes = new Set<ts.Node>()
+  const constEnumScopes = new Set<ts.Node>()
   const namespaces = new Set<ts.ModuleDeclaration>()
-  function namespaceValue(node: ts.Node): boolean {
+  const constEnumOnly = new Set<ts.Node>()
+  function namespaceValue(node: ts.Node, preserve: boolean): boolean {
+    if (constEnumOnly.has(node)) return preserve
     if (ts.isModuleDeclaration(node)) return namespaces.has(node)
-    if (ts.isModuleBlock(node)) return node.statements.some(namespaceValue)
+    if (ts.isModuleBlock(node)) return node.statements.some((statement) => namespaceValue(statement, preserve))
     if (ts.isImportEqualsDeclaration(node))
       return !node.isTypeOnly && !!node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
     return (
@@ -353,9 +369,14 @@ function astSites(source: ts.SourceFile) {
     const site = sites[index]
     ts.forEachChild(node, visit)
     // Classify nested namespaces first. A type-only body creates no runtime object.
-    if (ts.isModuleDeclaration(node) && node.body && namespaceValue(node.body)) namespaces.add(node)
+    if (ts.isEnumDeclaration(node) && node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ConstKeyword))
+      constEnumOnly.add(node)
+    if (ts.isModuleDeclaration(node) && node.body && namespaceValue(node.body, true)) {
+      namespaces.add(node)
+      if (!namespaceValue(node.body, false)) constEnumOnly.add(node)
+    }
     const scope = binding(node, namespaces)
-    if (scope) scopes.add(scope)
+    if (scope) (constEnumOnly.has(node) ? constEnumScopes : scopes).add(scope)
     if (site && syntaxErrors !== before) site.kind = 'gap'
     // Parser recovery can put a missing separator error on the next name.
     if (ts.isTypeParameterDeclaration(node)) {
@@ -368,24 +389,33 @@ function astSites(source: ts.SourceFile) {
     if (!malformedLists.has(parameter.parent)) variance(parameter, varianceRanges)
   }
   function shadowed(node: ts.Node) {
+    let conditional = false
     for (let child = node; child.parent; child = child.parent) {
       // Parameter decorators, method decorators and computed names precede parameter scope.
       if (ts.isDecorator(child) && ts.isParameter(child.parent)) {
         child = child.parent
         continue
       }
+      if (constEnumScopes.has(child.parent)) conditional = true
       if (!scopes.has(child.parent)) continue
       if ((ts.isComputedPropertyName(child) || ts.isDecorator(child)) && ts.isFunctionLike(child.parent)) continue
-      return true
+      return 'always'
     }
-    return false
+    return conditional ? 'preserved' : undefined
   }
-  return { sites, shadowed, varianceRanges, reassigned: writes.some((write) => !shadowed(write)) }
+  let reassigned = false
+  let writeWhenErased = false
+  for (const write of writes) {
+    const shadow = shadowed(write)
+    if (!shadow) reassigned = true
+    else if (shadow === 'preserved') writeWhenErased = true
+  }
+  return { sites, shadowed, varianceRanges, reassigned, writeWhenErased }
 }
 
 export function inventory(parser: Parser, source: ts.SourceFile) {
   const tree = treeSites(parser, source.text)
-  const { sites, shadowed, varianceRanges, reassigned } = astSites(source)
+  const { sites, shadowed, varianceRanges, reassigned, writeWhenErased } = astSites(source)
   const results: Site[] = []
   for (const site of sites) {
     const other = tree.get(site.start)
@@ -403,7 +433,10 @@ export function inventory(parser: Parser, source: ts.SourceFile) {
       site.kind = 'gap'
     else if (other.recoveredType !== undefined) tree.delete(other.recoveredType)
     if (site.callee) {
-      if (shadowed(site.callee)) continue
+      const shadow = shadowed(site.callee)
+      if (shadow === 'always') continue
+      site.constEnumShadow = shadow === 'preserved'
+      site.writeWhenErased = writeWhenErased
       if (reassigned || ts.findAncestor(site.callee, ts.isWithStatement)) site.kind = 'gap'
     }
     if (!site.literal && !site.reference) site.kind = 'gap'
