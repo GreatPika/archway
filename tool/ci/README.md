@@ -106,7 +106,7 @@ dart run tool/installation_lifecycle.dart --check-package-version
 
 ## Private portability evidence
 
-Reproduce the D-012 measurement outside the release tree. At `281ff02` on
+Reproduce the D-012 measurement outside the release tree. At `b4a1a04` on
 macOS ARM64 (Dart 3.14.2, Node 26.15.0), the private Python binding covered
 direct local imports in two unmodified TheAlgorithms files under `maths/`. See
 [least_common_multiple.py](https://github.com/TheAlgorithms/Python/blob/54aa73fdf091dfaf25f1971db443b33169d799f4/maths/least_common_multiple.py)
@@ -144,27 +144,27 @@ TypeScript inputs and no private tools. No Python support ships.
 ### Gross line counts
 
 Count physical lines with blanks, comments and reused material from `c2ac2b2`
-through `c84aa50`. Separate the PikaSkills update through `1876bc4` (+253/−328).
+through `b4a1a04`. Separate the PikaSkills update through `1876bc4` (+253/−328).
 Charge setup slices of CLI, schemas and tests to delivery. Count embedded
 fixtures with tests. The fixture column covers standalone inputs.
 
 | Owner | Production | Tests | Fixtures | Tools | Added | Removed | Target |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Shared | 1,534 | 1,339 | 11 | 0 | 2,884 | 365 | 2,500 |
+| Shared | 1,538 | 1,396 | 11 | 0 | 2,945 | 365 | 2,500 |
 | TypeScript | 2,662 | 2,210 | 0 | 64 | 4,936 | 0 | 1,500 |
 | Integration | 877 | 1,605 | 32 | 164 | 2,678 | 662 | 1,000 |
 | Delivery | 342 | 269 | 1 | 132 | 744 | 0 | 500–900 |
 
-Before delivery, 10,498 exceeds the 5,000 target and 4,250–6,250 forecast.
+Before delivery, 10,559 exceeds the 5,000 target and 4,250–6,250 forecast.
 Shared production exceeded 650–950 because decoding cannot prove original
 coordinates, guard receipts or replay (D-004/005/009). TypeScript exceeded
 1,200–1,800 because membership, unused imports and selected installations need
 independent checks per project (D-006–008). Integration fits 750–1,100.
-Tests and fixtures reached 5,197 against 1,300–1,900. In particular, producer
+Tests and fixtures reached 5,254 against 1,300–1,900. In particular, producer
 tests cannot detect reader drift, lost CLI diagnostics or incorrect exported
 graphs (D-003/010). Tools used 228 against 350–500. D-011 isolates installation.
 
-Including delivery, +11,242/−1,027 exceeds 4,750–7,150. Reconcile to +15,143/−1,297
+Including delivery, +11,303/−1,027 exceeds 4,750–7,150. Reconcile to +15,204/−1,297
 with prose +1,885/−18, generated files +814/−133, locks +872, mechanical JSON
 fixtures +129/−119 and license +201. Exclude the 757-byte SCIP fixture and
 39,649,432-byte archive from line counts. The three D-002 adaptations from
@@ -175,5 +175,5 @@ without the donor’s Go host, virtual filesystem or distribution tools.
 The trial added 318 language and binding lines, 139 controls and 118 tooling
 lines including guard changes and reconciliation, totalling 575 against
 500–1,500. Shared production changes were zero. Count 66 more lines for
-rejected probes, diagnostics and superseded trial code, giving 11,883
+rejected probes, diagnostics and superseded trial code, giving 11,944
 handwritten additions across release and experiments.
