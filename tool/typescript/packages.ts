@@ -7,8 +7,9 @@ import ts from 'typescript'
 type Fields = Record<string, any>
 type Instance = { directory: string; manifest: Fields; workspace: boolean }
 type Lock = { npm?: string; pnpm?: string }
+type Installation = { root: string; lock: Fields; uncertainOverrides?: Set<string> }
 type Demand = { root: string; constraints: Record<string, Record<string, { roots: string[]; entry: string }>> }
-export type PackageInputs = { roots: string[]; lock?: Lock }
+export type PackageInputs = { roots: string[]; locks?: Record<string, Lock | null> }
 const sections = ['optionalDependencies', 'dependencies', 'devDependencies', 'peerDependencies']
 const packageHead = /^(?:@[\w-][\w.-]*\/)?[\w-][\w.-]*(?=\/|$)/
 const stat = (file: string) => fs.statSync(file, { throwIfNoEntry: false })
@@ -18,7 +19,10 @@ const mapping = (value: unknown): value is Fields => !!value && typeof value ===
 const get = (obj: unknown, key: string) => (mapping(obj) && Object.hasOwn(obj, key) ? obj[key] : undefined)
 
 function read(file: string) {
-  if (stat(file)?.isFile()) return new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(file))
+  const info = fs.lstatSync(file, { throwIfNoEntry: false })
+  if (!info) return
+  if (!info.isFile()) throw new Error('Expected a regular package file')
+  return new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(file))
 }
 
 function dependency(manifest: Fields, name: string) {
@@ -124,8 +128,7 @@ function runtimeEntry(target: Instance, suffix: string, options: ts.CompilerOpti
 export class Packages {
   private readonly manifests = new Map<string, Fields | null>()
   private readonly workspaces = new Set<string>()
-  private lock?: Fields | null
-  private uncertainOverrides?: Set<string>
+  private readonly installations = new Map<string, Installation | null | undefined>()
   private readonly selections = new Map<string, Instance | null | undefined>()
   constructor(
     private readonly root: string,
@@ -152,27 +155,55 @@ export class Packages {
     return this.manifests.get(dir)
   }
 
-  private installation() {
-    if (this.lock === undefined) {
-      this.lock = null
-      try {
-        const { npm, pnpm } = (this.inputs.lock ??= {
-          npm: read(path.join(this.root, 'package-lock.json')),
-          pnpm: read(path.join(this.root, 'pnpm-lock.yaml'))
-        })
-        if (npm !== undefined && pnpm === undefined) {
-          const lock = JSON.parse(npm)
-          if (lock?.lockfileVersion === 3) this.lock = lock
-        } else if (pnpm !== undefined && npm === undefined) {
-          const lock = parse(pnpm, { maxAliasCount: 0 })
-          if (lock?.lockfileVersion === '9.0') this.lock = lock
+  private readInstallation(root: string): Installation | null | undefined {
+    const locks = (this.inputs.locks ??= {})
+    try {
+      if (!Object.hasOwn(locks, root)) {
+        locks[root] = {
+          npm: read(path.join(root, 'package-lock.json')),
+          pnpm: read(path.join(root, 'pnpm-lock.yaml'))
         }
-      } catch {
-        // Carry even a decoding failure into the next process without a retry.
-        this.inputs.lock = {}
       }
+      const input = locks[root]
+      if (!input) return null
+      const { npm, pnpm } = input
+      if (npm === undefined && pnpm === undefined) return
+      if (npm !== undefined && pnpm === undefined) {
+        const lock = JSON.parse(npm)
+        if (lock?.lockfileVersion === 3 && mapping(lock.packages)) return { root, lock }
+      } else if (pnpm !== undefined && npm === undefined) {
+        const lock = parse(pnpm, { maxAliasCount: 0 })
+        if (lock?.lockfileVersion === '9.0' && mapping(lock.importers)) return { root, lock }
+      }
+    } catch {
+      // Carry even a decoding failure into the next process without a retry.
+      locks[root] = null
     }
-    return this.lock
+    return null
+  }
+
+  private installation(owner: string, route: string) {
+    let selected: Installation | undefined
+    for (let dir = owner; dir === this.root || inside(this.root, dir); dir = path.dirname(dir)) {
+      if (!this.installations.has(dir)) this.installations.set(dir, this.readInstallation(dir))
+      const candidate = this.installations.get(dir)
+      if (candidate === null) return
+      if (!candidate) continue
+      // Never fall through an incomplete nested installation to a hoisted package.
+      if (!selected) {
+        if (!inside(dir, route)) return
+        selected = candidate
+        continue
+      }
+      // An independent parent installation must not claim this importer or route.
+      const { lock } = candidate
+      const importer = relative(dir, owner)
+      if (lock.lockfileVersion === 3) {
+        if (get(lock.packages, importer) !== undefined || get(lock.packages, relative(dir, route)) !== undefined)
+          return
+      } else if (get(lock.importers, importer) !== undefined) return
+    }
+    return selected
   }
 
   private route(start: string, key: string) {
@@ -219,18 +250,19 @@ export class Packages {
     const alias = /^npm:((?:@[^/]+\/)?[^@]+)(?:@|$)/.exec(range)
     if ((alias?.[1] ?? key) !== manifest.name) return
     const target = { directory, manifest, workspace }
-    const lock = this.installation()
-    if (!lock) return
-    const root = this.manifest(this.root)
-    if (!root && stat(path.join(this.root, 'package.json'))) return
+    const installation = this.installation(owner, route)
+    if (!installation) return
+    const { root: base, lock } = installation
+    const root = this.manifest(base)
+    if (!root && stat(path.join(base, 'package.json'))) return
     const npm = lock.lockfileVersion === 3
     const overrides = npm ? root?.overrides : root?.pnpm?.overrides
     const override = get(overrides, key)
     if (overrides !== undefined && !mapping(overrides)) return
     // A version-qualified or nested override may affect a direct workspace dependency.
     // Index just the override selectors once, without solving ranges or walking packages.
-    if (!this.uncertainOverrides) {
-      this.uncertainOverrides = new Set()
+    if (!installation.uncertainOverrides) {
+      installation.uncertainOverrides = new Set()
       const pending = [overrides, lock.overrides]
       while (pending.length) {
         const rules = pending.pop()
@@ -241,21 +273,21 @@ export class Packages {
           for (const part of npm ? [selector] : selector.split('>')) {
             const name = /^(?:@[\w.-]+\/)?[\w.-]+/.exec(part.trim())?.[0]
             if (name && (selector !== name || (rules !== overrides && rules !== lock.overrides))) {
-              this.uncertainOverrides.add(name)
+              installation.uncertainOverrides.add(name)
             }
           }
           if (mapping(value)) pending.push(value)
         }
       }
     }
-    if (this.uncertainOverrides.has(key) || this.uncertainOverrides.has(manifest.name)) return
+    if (installation.uncertainOverrides.has(key) || installation.uncertainOverrides.has(manifest.name)) return
     if (!npm && get(lock.overrides, key) !== override) return
     // Do not pick versions or evaluate nested manager expressions.
     if (override !== undefined && override !== range && override !== manifest.version) return
     const proved =
       lock.lockfileVersion === 3
-        ? npmInstance(this.root, lock, owner, key, start, route, range, target)
-        : pnpmInstance(this.root, lock, owner, key, range, target)
+        ? npmInstance(base, lock, owner, key, start, route, range, target)
+        : pnpmInstance(base, lock, owner, key, range, target)
     if (proved) return target
   }
 

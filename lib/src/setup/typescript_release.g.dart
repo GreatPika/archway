@@ -30,11 +30,11 @@ const componentVersions = {
   'yaml': '2.9.1',
   'zimmerframe': '1.1.5',
 };
-const archiveDigest = '19b14bdd8b0dcc8d1961b6819f07f664fa852534947b2a341d1e2b9297186bb0';
-const archiveSize = 39638067;
+const archiveDigest = 'fef741a74959f808f2353a34523a005226da1fc55f5d7cf79b83d70c5964086f';
+const archiveSize = 39640662;
 const componentFiles = {
   'NOTICES': (113972, '4850d084ced45dbb80d62d650363ab0bb2f6af571edd7737325fbaab78faab1f'),
-  'admission.cjs': (10257408, '11766f72582b64846cb352cdc73732961f11fecc66c5101f58e73ab9f03fa420'),
+  'admission.cjs': (10258704, '0a9d795980cb8dd7437e19690ddd4d9661ee560ba6c37de887321e002aba79d2'),
   'guard.cjs': (10995, 'fbaa1b1d77b6eb6dfb189528652e74df93c5b8fafd5f2eb9d22dbe21961ac118'),
   'index.cjs': (11886532, 'a44bb7fea760e510dabf59bc6508077377dff052444de4e7a42b99135c062392'),
   'lib.d.ts': (953, '0e6477e5049e579cc5de741a70ac91235252edc0468b2e569f22de9db3357786'),
@@ -148,7 +148,7 @@ const componentFiles = {
   'modules.json': (48691, 'b600885022a1bd16a2b7aec2b251526981f49a38a00f82b5db6cf9ad50b13664'),
   'package-lock.json': (29133, '2b27f8c7e44273db6e4b53b0f518d02bf833fe66312b60548556c9f0df920626'),
   'package.json': (3527, '9332e97c30d3e53ed54910b89207ed657fb444066484df6e5b6965bf130865e9'),
-  'profile.cjs': (10438076, 'db836a7958b57c19bad1395ae235bfd1bb140e06dc72a6c0d3edc6a7a188552a'),
+  'profile.cjs': (10439375, 'fb3dc86d9c4e1fe48b11889fc5a6ff37dfa0ea1b706f2a1085249f14d93ba4eb'),
   'tree-sitter-tsx.wasm': (1445638, '79e5da75ea62855a0cd67177685f0164eac87d5f630b3cbe1e0a099751ad30f8'),
   'tree-sitter-typescript.wasm': (1413849, '778025db5a8be0e70f8ccc3671e486dfeddd048c25d9e8a70c26de2e1bf6f97d'),
   'tree-sitter.wasm': (205488, 'f38dcc4b43b818f9a0785bc1c6d5611a75ac4cdd428ff3f02757c34ca4e46d7f'),

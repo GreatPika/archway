@@ -59,10 +59,30 @@ void _install(bool pnpm, String change) {
     'app/node_modules/@types/foo/package.json',
     '{"name":"@types/foo","version":"1.0.0","types":"index.d.ts"}',
   );
+  _installRuntime(pnpm, change);
+  _put(
+    'node_modules/alias/package.json',
+    '{"name":"@scope/pkg","version":"1.0.0","exports":{"import":"./es.mjs","require":"./c.cjs"}}',
+  );
+  _put('node_modules/alias/es.mjs', '');
+  _put('node_modules/alias/c.cjs', '');
+  _put(
+    'node_modules/other/package.json',
+    '{"name":"@scope/pkg","version":"1.0.0","main":"es.mjs"}',
+  );
+  _put('node_modules/other/es.mjs', '');
+  if (change == 'own lock' || change == 'competing locks') {
+    _importerLock(pnpm);
+  }
+  if (change != 'lock' && change != 'own lock') _installLock(pnpm, change);
+}
+
+void _installRuntime(bool pnpm, String change) {
+  final prefix = change == 'own lock' ? 'app/' : '';
   final store = change == 'alternate' ? 'vendor/store' : 'node_modules/.pnpm';
   final foo = pnpm
-      ? '$store/foo@1.0.0_peer@2.0.0/node_modules/foo'
-      : 'node_modules/foo';
+      ? '$prefix$store/foo@1.0.0_peer@2.0.0/node_modules/foo'
+      : '${prefix}node_modules/foo';
   if (pnpm) _link('app/node_modules/foo', foo);
   _put(
     '$foo/package.json',
@@ -75,18 +95,33 @@ void _install(bool pnpm, String change) {
   if (change != 'entry' && change != 'nested') {
     _put('$foo/runtime.js', 'exports.value="ok";');
   }
-  _put(
-    'node_modules/alias/package.json',
-    '{"name":"@scope/pkg","version":"1.0.0","exports":{"import":"./es.mjs","require":"./c.cjs"}}',
-  );
-  _put('node_modules/alias/es.mjs', '');
-  _put('node_modules/alias/c.cjs', '');
-  _put(
-    'node_modules/other/package.json',
-    '{"name":"@scope/pkg","version":"1.0.0","main":"es.mjs"}',
-  );
-  _put('node_modules/other/es.mjs', '');
-  if (change != 'lock') _installLock(pnpm, change);
+}
+
+void _importerLock(bool pnpm) {
+  if (pnpm) {
+    _put('app/pnpm-lock.yaml', '''
+lockfileVersion: '9.0'
+importers:
+  .:
+    optionalDependencies:
+      foo: {specifier: 1.0.0, version: '$_peer'}
+packages:
+  foo@1.0.0: {}
+snapshots:
+  foo@$_peer: {}
+''');
+  } else {
+    _put(
+      'app/package-lock.json',
+      jsonEncode({
+        'lockfileVersion': 3,
+        'packages': {
+          '': _manifest,
+          'node_modules/foo': {'version': '1.0.0'},
+        },
+      }),
+    );
+  }
 }
 
 void _installLock(bool pnpm, String change) {
@@ -268,6 +303,8 @@ void _providers() {
       '',
       'entry',
       'manifest',
+      'own lock',
+      'competing locks',
       'lock',
       if (pnpm) 'peer',
       if (pnpm) 'alternate' else 'stale',
@@ -294,7 +331,10 @@ void _providers() {
 }
 
 void _provider(CellEvidence cell, String change) {
-  if (change == '' || change == 'entry' || change == 'alternate') {
+  if (change == '' ||
+      change == 'entry' ||
+      change == 'own lock' ||
+      change == 'alternate') {
     expect(cell.facts, hasLength(1));
     final target = cell.facts.single.target as DirectNamedTarget;
     expect(
