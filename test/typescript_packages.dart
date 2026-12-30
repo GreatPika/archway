@@ -461,24 +461,37 @@ void _selfImport() {
 }
 
 void _typeProvider() {
-  test(
-    'named type reference preserves literal and selected provider',
-    () async {
-      const files = {'use.mts': '/// <reference types="node" />'};
-      _installLookup(files);
-      final rows = await _preparedProfile(files, [], false);
-      final fact = rows.values.single.facts.single;
-      final target = fact.target as DirectNamedTarget;
-      expect(
-        (fact.specifier, fact.typeOnly, target.dependencyKey),
-        ('node', true, 'npm:@types/node'),
-      );
-      expect(
-        target.identity,
-        Uri.directory(p.join(_root, 'node_modules/@types/node')).toString(),
-      );
-    },
-  );
+  for (final provider in ['@types/node', 'node']) {
+    test(
+      'named type reference preserves literal and selected $provider',
+      () async {
+        const files = {'use.mts': '/// <reference types="node" />'};
+        _installLookup(files);
+        _put('node_modules/node/index.d.ts', '');
+        _put(
+          'node_modules/node/package.json',
+          '{"name":"node","version":"1.0.0","types":"index.d.ts"}',
+        );
+        if (provider == 'node') {
+          _put(
+            'app.json',
+            '{"compilerOptions":{"module":"NodeNext","typeRoots":["./node_modules"]},"files":["use.mts"]}',
+          );
+        }
+        final rows = await _preparedProfile(files, [], false);
+        final fact = rows.values.single.facts.single;
+        final target = fact.target as DirectNamedTarget;
+        expect(
+          (fact.specifier, fact.typeOnly, target.dependencyKey),
+          ('node', true, 'npm:$provider'),
+        );
+        expect(
+          target.identity,
+          Uri.directory(p.join(_root, 'node_modules/$provider')).toString(),
+        );
+      },
+    );
+  }
 }
 
 void _installLookup(Map<String, String> files) {

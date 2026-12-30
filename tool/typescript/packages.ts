@@ -6,6 +6,7 @@ import ts from 'typescript'
 
 type Fields = Record<string, any>
 type Instance = { directory: string; manifest: Fields; workspace: boolean }
+type Slot = { route: string; directory: string; instance?: Instance | null }
 type Lock = { npm?: string; pnpm?: string }
 type Installation = { root: string; lock: Fields; uncertainOverrides?: Set<string> }
 type Demand = { root: string; constraints: Record<string, Record<string, { roots: string[]; entry: string }>> }
@@ -129,7 +130,7 @@ export class Packages {
   private readonly manifests = new Map<string, Fields | null>()
   private readonly workspaces = new Set<string>()
   private readonly installations = new Map<string, Installation | null | undefined>()
-  private readonly selections = new Map<string, Instance | null | undefined>()
+  private readonly slots = new Map<string, Slot | null | undefined>()
   constructor(
     private readonly root: string,
     readonly inputs: PackageInputs
@@ -224,18 +225,27 @@ export class Packages {
     }
   }
 
-  private select(start: string, key: string) {
-    const route = path.join(start, 'node_modules', key)
-    if (!this.selections.has(route)) this.selections.set(route, this.instance(start, key))
-    return this.selections.get(route)
+  private slot(start: string, key: string) {
+    const id = path.join(start, 'node_modules', key)
+    if (!this.slots.has(id)) {
+      const route = this.route(start, key)
+      // Only an absent route permits a local fallback. An unproved installation blocks it.
+      let slot
+      if (!route) slot = null
+      else if (stat(route)?.isDirectory()) slot = { route, directory: fs.realpathSync(route) }
+      this.slots.set(id, slot)
+    }
+    return this.slots.get(id)
   }
 
-  private instance(start: string, key: string) {
-    const route = this.route(start, key)
-    // Only an absent route permits a local fallback. An unproved installation blocks it.
-    if (!route) return null
-    if (!stat(route)?.isDirectory()) return
-    const directory = fs.realpathSync(route)
+  private select(start: string, key: string) {
+    const slot = this.slot(start, key)
+    if (!slot) return slot
+    if (slot.instance === undefined) slot.instance = this.instance(start, key, slot) ?? null
+    return slot.instance ?? undefined
+  }
+
+  private instance(start: string, key: string, { route, directory }: Slot) {
     const manifest = this.manifest(directory)
     if (!manifest || typeof manifest.name !== 'string' || packageHead.exec(manifest.name)?.[0] !== manifest.name)
       return
@@ -353,10 +363,14 @@ export class Packages {
       // The compiler names the physical package. The importer and lock use
       // the installation slot, which may be an npm alias or a pnpm link.
       const types = '@types/' + (spec.startsWith('@') ? spec.slice(1).replace('/', '__') : spec)
-      const primary = this.select(start, types)
-      const selected = primary === null ? this.select(start, spec) : primary
-      if (!selected || !inside(selected.directory, file) ||
-          selected.manifest.name !== provider.name || selected.manifest.version !== provider.version) return null
+      const matches = [types, spec].filter(key => {
+        const slot = this.slot(start, key)
+        return slot && inside(slot.directory, file)
+      })
+      if (matches.length !== 1) return null
+      const selected = this.select(start, matches[0])
+      if (!selected || selected.manifest.name !== provider.name || selected.manifest.version !== provider.version)
+        return null
       if (selected.workspace) return this.paths(file)
       const entry = entries.has('npm:' + provider.name) ? relative(selected.directory, file) : null
       return ['npm', provider.name, entry, selected.directory]
