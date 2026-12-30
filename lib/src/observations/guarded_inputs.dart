@@ -122,17 +122,27 @@ class GuardedInputs {
   }
 }
 
-extension GuardedRealpaths on GuardedInputs {
-  /// Successful realpath receipts, including routes through observed links.
-  Iterable<String> get resolvedPaths sync* {
+extension GuardedPathEvidence on GuardedInputs {
+  /// Successful canonicalization and entity kinds from the original receipts.
+  Iterable<(String, String)> get pathEvidence sync* {
     for (final entry in _first.entries) {
-      if (entry.value.changed || !entry.key.startsWith('["realpathSync",')) {
+      if (entry.value.changed) continue;
+      final key = entry.key;
+      if (!key.startsWith('["realpathSync",') &&
+          !key.startsWith('["statSync",') &&
+          !key.startsWith('["lstatSync",')) {
         continue;
       }
       final payload = jsonDecode(entry.value.payload);
       if (payload case [final String path, _, final String value]
-          when value == path) {
-        yield path;
+          when value == path && key.startsWith('["realpathSync",')) {
+        yield (path, 'realpath');
+      } else if (payload case [
+        final String path,
+        _,
+        [final String kind, _, _, _],
+      ]) {
+        yield (path, kind);
       }
     }
   }

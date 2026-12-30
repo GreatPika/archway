@@ -177,6 +177,14 @@ const _invalidProbes = {
 };
 
 Map<String, List<Object?>> _invalidTargets([String root = '']) => {
+  'workspace directory': [p.join(root, 'src'), 'src'],
+  'invalid Windows file': [p.join(root, 'bad?.ts'), 'bad?.ts'],
+  'invalid Windows entry': [
+    'npm',
+    'fake',
+    'bad?.ts',
+    p.join(root, 'node_modules', 'fake'),
+  ],
   'relative local': ['fake.ts', 'fake.ts'],
   'relative npm': ['npm', 'fake', null, 'node_modules/fake'],
   'unobserved local': [p.join(root, 'fake.ts'), 'fake.ts'],
@@ -195,6 +203,9 @@ void _rejectBatches() {
   ]) {
     test('$fault rejects the whole acquired batch after admission', () async {
       _fault = fault;
+      if (fault == 'workspace directory') {
+        _put('architecture.yaml', _policy.replaceFirst('[./]', '[src/]'));
+      }
       if (_invalidTargets().containsKey(fault)) {
         _put('src/a.ts', 'import "fake";');
       }

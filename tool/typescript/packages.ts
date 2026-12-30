@@ -335,7 +335,8 @@ export class Packages {
   resolve(
     route: string,
     spec: string,
-    resolution: { file: string; external: boolean; provider?: string } | null,
+    lookup: string,
+    resolution: { file: string; external: boolean; provider?: ts.PackageId } | null,
     typeOnly: boolean,
     options: ts.CompilerOptions,
     requireMode: boolean,
@@ -344,9 +345,23 @@ export class Packages {
     const start = path.dirname(route)
     const file = resolution?.file
     const inModules = file && relative(this.root, file).split('/').includes('node_modules')
-    const provider = resolution?.provider
-    if (provider && packageHead.exec(provider)?.[0] !== provider) return null
-    if (!provider && isBuiltin(spec)) {
+    if (lookup === 'types') {
+      if (!file) return null
+      if (!inModules && !resolution.external) return this.paths(file)
+      const provider = resolution.provider
+      if (!provider || packageHead.exec(spec)?.[0] !== spec) return null
+      // The compiler names the physical package. The importer and lock use
+      // the installation slot, which may be an npm alias or a pnpm link.
+      const types = '@types/' + (spec.startsWith('@') ? spec.slice(1).replace('/', '__') : spec)
+      const primary = this.select(start, types)
+      const selected = primary === null ? this.select(start, spec) : primary
+      if (!selected || !inside(selected.directory, file) ||
+          selected.manifest.name !== provider.name || selected.manifest.version !== provider.version) return null
+      if (selected.workspace) return this.paths(file)
+      const entry = entries.has('npm:' + provider.name) ? relative(selected.directory, file) : null
+      return ['npm', provider.name, entry, selected.directory]
+    }
+    if (isBuiltin(spec)) {
       if (
         file ||
         (!spec.startsWith('node:') && this.route(start, spec)) ||
@@ -355,7 +370,7 @@ export class Packages {
         return null
       return ['node', spec.replace(/^node:/, '').split('/')[0], null]
     }
-    const key = provider ?? packageHead.exec(spec)?.[0]
+    const key = packageHead.exec(spec)?.[0]
     if (!key) return inModules || !file ? null : this.paths(file)
     // Compiler paths do not rewrite bare Node requests in emitted JavaScript.
     const localAlias = file && !inModules && !resolution.external

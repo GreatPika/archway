@@ -59,7 +59,7 @@ function resolve(cell: Cell, kind: string, spec: string, mode: ts.ResolutionMode
   const { route, options } = cell
   let file: string | undefined
   let external = false
-  let provider: string | undefined
+  let provider: ts.PackageId | undefined
   if (kind === 'path') {
     file = path.resolve(path.dirname(route), spec)
     if (!ts.sys.fileExists(file)) return null
@@ -68,10 +68,7 @@ function resolve(cell: Cell, kind: string, spec: string, mode: ts.ResolutionMode
       .resolvedTypeReferenceDirective
     file = directive?.resolvedFileName
     external = directive?.isExternalLibraryImport === true
-    if (external) {
-      provider = directive?.packageId?.name
-      if (!provider) return null
-    }
+    provider = directive?.packageId
   } else {
     const result = ts.resolveModuleName(spec, route, options, ts.sys, undefined, undefined, mode).resolvedModule
     file = result?.resolvedFileName
@@ -152,7 +149,7 @@ function project(
     if (!targets.has(facet)) {
       targets.set(
         facet,
-        packages.resolve(route, spec, cache.get(key)!, typeOnly, options, mode === ts.ModuleKind.CommonJS, entries)
+        packages.resolve(route, spec, lookup, cache.get(key)!, typeOnly, options, mode === ts.ModuleKind.CommonJS, entries)
       )
     }
     return [...operand, false, targets.get(facet)]

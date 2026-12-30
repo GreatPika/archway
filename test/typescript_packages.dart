@@ -258,6 +258,8 @@ void _packages() {
     _unusedDeclarations();
     _selfImport();
     _typeProvider();
+    _directiveProviders();
+    _aliasedProvider();
     _providers();
     _aliases();
     _instances();
@@ -516,4 +518,55 @@ void _peerDeclaration(PackageDeclarationRoot app) {
   final peer = app.collections['peer_dependencies']!.names['peer']!.single;
   expect((peer.pointer, peer.range), ('/peerDependencies/peer', '2'));
   expect(app.mainNamePresence('peer'), (present: true, complete: true));
+}
+
+void _directiveProviders() {
+  for (final explicit in [false, true]) {
+    test(
+      'unverified fs types never become a builtin, explicit roots $explicit',
+      () async {
+        const files = {'use.mts': '/// <reference types="fs" />'};
+        _installLookup(files);
+        _put('node_modules/@types/fs/index.d.ts', '');
+        _put('node_modules/@types/fs/package.json', '{"types":"index.d.ts"}');
+        if (explicit) {
+          _put(
+            'app.json',
+            '{"compilerOptions":{"module":"NodeNext","typeRoots":["./node_modules/@types"]},"files":["use.mts"]}',
+          );
+        }
+        final rows = await _preparedProfile(files, [], false);
+        final cell = rows.values.single;
+        expect(cell.facts, isEmpty);
+        expect(cell.gaps.single.startLine, 1);
+      },
+    );
+  }
+}
+
+void _aliasedProvider() {
+  test('aliased type provider keeps its installed slot and actual name', () async {
+    const files = {'use.mts': '/// <reference types="node" />'};
+    _installLookup(files);
+    const dependencies = '{"@types/node":"npm:@scope/node-types@1.0.0"}';
+    const provider =
+        '{"name":"@scope/node-types","version":"1.0.0","types":"index.d.ts"}';
+    _put('package.json', '{"dependencies":$dependencies}');
+    _put('node_modules/@types/node/package.json', provider);
+    _put(
+      'package-lock.json',
+      '{"lockfileVersion":3,"packages":{"":{"dependencies":$dependencies},"node_modules/@types/node":$provider}}',
+    );
+    final rows = await _preparedProfile(files, [], false);
+    final fact = rows.values.single.facts.single;
+    final target = fact.target as DirectNamedTarget;
+    expect(
+      (fact.specifier, target.dependencyKey),
+      ('node', 'npm:@scope/node-types'),
+    );
+    expect(
+      target.identity,
+      Uri.directory(p.join(_root, 'node_modules/@types/node')).toString(),
+    );
+  });
 }

@@ -173,7 +173,7 @@ Site _gap(int start, int end) => (
 class _Targets {
   final String root;
   final Map<String, String> sources;
-  final _pending = <String>{};
+  final _pending = <(String, String)>{};
 
   final Map<String, String> hashes;
 
@@ -186,13 +186,13 @@ class _Targets {
 
   void verify(GuardedInputs inputs) {
     if (_pending.isEmpty) return;
-    _pending.removeAll(inputs.resolvedPaths);
+    _pending.removeAll(inputs.pathEvidence);
     if (_pending.isNotEmpty) {
       throw const FormatException('Unobserved profile target');
     }
   }
 
-  Uri _expect(String physical, {String? relative}) {
+  Uri _expect(String physical, {String? relative, bool directory = false}) {
     final uri = Uri.file(physical);
     final base = Uri.directory(root);
     if (!uri.isAbsolute ||
@@ -203,7 +203,8 @@ class _Targets {
                 relative)) {
       throw const FormatException('Profile target identity');
     }
-    _pending.add(physical);
+    _pending.add((physical, 'realpath'));
+    _pending.add((physical, directory ? 'directory' : 'file'));
     return uri;
   }
 
@@ -217,6 +218,19 @@ class _Targets {
   }
 
   DirectTarget? decode(Object? value) {
+    try {
+      return _decode(value);
+    } on Object catch (error, stack) {
+      // Uri.file and toFilePath reject malformed Windows names differently.
+      if (error is! ArgumentError && error is! UnsupportedError) rethrow;
+      Error.throwWithStackTrace(
+        const FormatException('Invalid profile path'),
+        stack,
+      );
+    }
+  }
+
+  DirectTarget? _decode(Object? value) {
     if (value == null) return null;
     if (value case [final String physical, final String relative]) {
       final uri = _expect(physical, relative: relative).toString();
@@ -246,7 +260,7 @@ class _Targets {
           final String directory,
         ]
         when typeScriptProjectFormat.nativeNames.admits(name)) {
-      _expect(directory);
+      _expect(directory, directory: true);
       _expectEntry(directory, 'package.json');
       if (entry != null) _expectEntry(directory, entry);
       final projection = projectEntryFile(entry);
