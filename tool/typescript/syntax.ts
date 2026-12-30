@@ -191,7 +191,7 @@ function binding(node: ts.Node): ts.Node | undefined {
     ts.isClassDeclaration(node) ||
     ts.isFunctionDeclaration(node) ||
     ts.isEnumDeclaration(node) ||
-    ts.isModuleDeclaration(node)
+    (ts.isModuleDeclaration(node) && ts.isIdentifier(node.name))
   ) {
     if (node.name?.text !== 'require') return
   } else return
@@ -276,6 +276,11 @@ function astSites(source: ts.SourceFile) {
     ) {
       assignmentTargets(node.left, writes)
     } else if (
+      (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+      (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken)
+    ) {
+      assignmentTargets(node.operand, writes)
+    } else if (
       (ts.isForInStatement(node) || ts.isForOfStatement(node)) &&
       !ts.isVariableDeclarationList(node.initializer)
     ) {
@@ -283,25 +288,23 @@ function astSites(source: ts.SourceFile) {
     }
     const scope = binding(node)
     if (scope) scopes.add(scope)
+    const index = sites.length
     function add(operand: ts.Node, kind: Kind, extra: Partial<Site> = {}) {
       if (operand.getStart(source) >= operand.end) {
         sites.push({ start: node.getStart(source), end: node.end, kind: 'gap' })
         return
       }
-      if (operand.flags & ts.NodeFlags.ThisNodeHasError) kind = 'gap'
       sites.push({
         start: operand.getStart(source),
         end: operand.end,
         kind,
         ...extra,
         literal: ts.isStringLiteralLike(operand) ? operand : undefined,
-        ambient:
-          source.isDeclarationFile ||
-          !!ts.findAncestor(
-            node,
-            (n) =>
-              ts.canHaveModifiers(n) && !!ts.getModifiers(n)?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword)
-          )
+        ambient: !!ts.findAncestor(
+          node,
+          (n) =>
+            ts.canHaveModifiers(n) && !!ts.getModifiers(n)?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword)
+        )
       })
     }
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
@@ -327,7 +330,9 @@ function astSites(source: ts.SourceFile) {
       if (fn.kind === ts.SyntaxKind.ImportKeyword) add(operand, 'dynamic_import')
       if (ts.isIdentifier(fn) && fn.text === 'require') add(operand, 'require', { callee: fn })
     }
+    const site = sites[index]
     ts.forEachChild(node, visit)
+    if (site && syntaxErrors !== before) site.kind = 'gap'
     // Parser recovery can put a missing separator error on the next name.
     if (ts.isTypeParameterDeclaration(node)) {
       if (syntaxErrors !== before || !node.name.text) malformedLists.add(node.parent)
@@ -338,7 +343,15 @@ function astSites(source: ts.SourceFile) {
   for (const parameter of variances) {
     if (!malformedLists.has(parameter.parent)) variance(parameter, varianceRanges)
   }
-  const shadowed = (node: ts.Node) => ts.findAncestor(node, (n) => scopes.has(n))
+  function shadowed(node: ts.Node) {
+    for (let child = node; child.parent; child = child.parent) {
+      if (!scopes.has(child.parent)) continue
+      // Computed names are evaluated outside the method's parameter scope.
+      if (ts.isComputedPropertyName(child) && ts.isFunctionLike(child.parent)) continue
+      return true
+    }
+    return false
+  }
   return { sites, shadowed, varianceRanges, reassigned: writes.some((write) => !shadowed(write)) }
 }
 
@@ -364,11 +377,17 @@ export function inventory(parser: Parser, source: ts.SourceFile) {
       if (shadowed(site.callee)) continue
       if (reassigned || ts.findAncestor(site.callee, ts.isWithStatement)) site.kind = 'gap'
     }
+    if (!site.literal && !site.reference) site.kind = 'gap'
     results.push(site)
   }
   for (const syntax of tree.values()) {
     if (syntax.parameterError && varianceRanges.get(syntax.start) === syntax.end) continue
     results.push({ ...syntax, kind: 'gap' })
   }
-  return results.sort((a, b) => a.start - b.start)
+  results.sort((a, b) => a.start - b.start || a.end - b.end)
+  // Nested calls may report the same unknown operand, e.g. require(require()).
+  return results.filter((site, i) => {
+    const prev = results[i - 1]
+    return site.kind !== 'gap' || prev?.kind !== 'gap' || prev.start !== site.start || prev.end !== site.end
+  })
 }

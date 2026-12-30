@@ -92,6 +92,11 @@ function project(
   offsets: Map<number, number>
 ) {
   const { options, route } = cell
+  // A source shared across cells can have both implementation and declaration routes.
+  const declaration =
+    route.endsWith(ts.Extension.Dmts) ||
+    route.endsWith(ts.Extension.Dcts) ||
+    (route.endsWith(ts.Extension.Ts) && path.basename(route).includes('.d.'))
   let modeKnown = false
   // Lifetime is one effective configuration and importer, including negative answers.
   const cache = new Map<string, ReturnType<typeof resolve>>()
@@ -110,6 +115,7 @@ function project(
       return [start, end]
     const inline = !!site.markers?.length && !site.mixed && site.markers.every(Boolean)
     const typeOnly = !!(
+      declaration ||
       site.ambient ||
       site.whole ||
       reference ||

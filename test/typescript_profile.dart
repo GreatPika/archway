@@ -167,8 +167,58 @@ void main() {
   _malformed();
   _kinds();
   _packages();
+  _declarationRoutes();
+  _loaderScopes();
   _sourceAliases();
   _selfReferences();
+}
+
+void _declarationRoutes() {
+  for (final first in ['a.ts', 'linked.d.ts']) {
+    test('declaration routes shared with $first first', () async {
+      const files = {'a.ts': 'import "./lib/value.js";', _target: _value};
+      files.forEach(_put);
+      final second = first == 'a.ts' ? 'linked.d.ts' : 'a.ts';
+      _routeConfigs(first, second);
+      final result = await _preparedProfile(files, [], false);
+      final cells = result.entries.where((e) => e.key.file == 'a.ts');
+      expect(cells, hasLength(2));
+      for (final entry in cells) {
+        final app = entry.key.contextId.startsWith('app.json@');
+        expect(entry.value.gaps, isEmpty);
+        expect(
+          entry.value.facts.single.typeOnly,
+          (app ? first : second) == 'linked.d.ts',
+        );
+      }
+    });
+  }
+}
+
+void _routeConfigs(String first, String second) {
+  Link(p.join(_root, 'linked.d.ts')).createSync('a.ts');
+  const options = '"compilerOptions":{"module":"NodeNext"}';
+  _put(
+    'app.json',
+    '{$options,"files":["$first","$_target"],"references":[{"path":"./second.json"}]}',
+  );
+  _put('second.json', '{$options,"files":["$second","$_target"]}');
+}
+
+void _loaderScopes() {
+  for (final source in [
+    'class C { [require("$_spec").key](require: string) { require("shadow") } }',
+    'declare module "require" {}\nrequire("$_spec");',
+  ]) {
+    test('loader binding in $source', () async {
+      final result = await _profile({'ui/a.ts': source, _target: _value});
+      final cell = result.entries
+          .singleWhere((e) => e.key.file == 'ui/a.ts')
+          .value;
+      expect(cell.facts.map((f) => f.specifier), [_spec]);
+      expect(cell.gaps, isEmpty);
+    });
+  }
 }
 
 void _sourceAliases() {
@@ -426,6 +476,8 @@ void _missing() {
 void _malformed() {
   for (final invalid in [
     'const = ;',
+    'require(require());',
+    'import("$_spec", 01);',
     'import x from ;',
     r'import "../lib/value\056js";',
   ]) {
@@ -478,7 +530,12 @@ import("$_spec") as unknown;''',
 }
 
 void _uncertainWrites() {
-  for (final write in ['({require}=obj);', 'for(require of xs){}']) {
+  for (final write in [
+    '({require}=obj);',
+    'for(require of xs){}',
+    'require++;',
+    '--require;',
+  ]) {
     test('uncertain require after $write', () async {
       final result = await _profile({
         'ui/a.ts': '$write\nrequire("$_spec");',
