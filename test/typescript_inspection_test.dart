@@ -118,6 +118,9 @@ void main() {
   _batchTests();
   _configurationGaps();
   _packageImports();
+  _runtimeTargets();
+  _installedAlias();
+  _unprovedTargets();
   _ambientLoaders();
   _cancellationTest();
 }
@@ -140,6 +143,104 @@ void _configurationGaps() {
             containsPair('path', 'app.json'),
           ),
         ),
+      );
+    });
+  }
+}
+
+void _unprovedTargets() {
+  test(
+    'unproved package mappings and resources retain located guidance',
+    () async {
+      _put(
+        'app.json',
+        '{"include":["src/**/*"],"compilerOptions":{"module":"NodeNext","paths":{"#x":["./src/a.ts"]}}}',
+      );
+      _put(
+        'src/a.ts',
+        'import "#x";\nimport "./missing.css";\nimport "node:fake";',
+      );
+      final report = await _check();
+      expect(report.status, 'incomplete');
+      final rows = (report.payload['unknowns'] as List)
+          .cast<Map<String, Object?>>();
+      expect(rows.map((u) => u['message']), [
+        contains('package'),
+        contains('CSS'),
+        contains('builtin'),
+      ]);
+      expect(rows.map((u) => u['recovery_hints']), everyElement(isNotEmpty));
+      expect(
+        rows.map((u) => u['code']),
+        everyElement('TYPESCRIPT_DEPENDENCY_UNKNOWN'),
+      );
+      expect(
+        rows.map((u) => ((u['source_range'] as Map)['start'] as Map)['line']),
+        [1, 2, 3],
+      );
+    },
+  );
+}
+
+void _installedAlias() {
+  test('local paths cannot hide an installed npm alias', () async {
+    _put('architecture.yaml', '''${_policy}forbidden_dependencies:
+  ban: {from: [{module: App}], to: [{dependency: 'npm:actual'}]}
+''');
+    _put(
+      'package.json',
+      '{"type":"module","dependencies":{"alias":"npm:actual@1.0.0"}}',
+    );
+    _put('package-lock.json', '''{"lockfileVersion":3,"packages":{
+      "":{"dependencies":{"alias":"npm:actual@1.0.0"}},
+      "node_modules/alias":{"name":"actual","version":"1.0.0"}}}''');
+    _put(
+      'node_modules/alias/package.json',
+      '{"name":"actual","version":"1.0.0","main":"index.js"}',
+    );
+    _put('node_modules/alias/index.js', 'module.exports = 1;');
+    _put(
+      'app.json',
+      '{"include":["src/**/*"],"compilerOptions":{"module":"NodeNext","paths":{"alias":["./src/b.ts"]}}}',
+    );
+    _put('src/a.ts', 'import "alias";');
+    final report = await _check();
+    expect(
+      report.payload['violations'],
+      contains(containsPair('rule_pointer', '/forbidden_dependencies/ban')),
+    );
+    expect(report.status, 'negative');
+  });
+}
+
+void _runtimeTargets() {
+  for (final (spec, source, branch) in [
+    ('#x', 'import "#x";', 'import'),
+    ('#x', 'export * from "#x";', 'import'),
+    ('#x', 'import("#x");', 'import'),
+    ('#x', 'declare function require(s:string):any; require("#x");', 'require'),
+    ('app', 'import "app";', 'import'),
+  ]) {
+    test('runtime selection bypasses paths for $source', () async {
+      _put(
+        'architecture.yaml',
+        _policy.replaceFirst('[src/a.ts]', '[src/a.ts, src/allowed.ts]'),
+      );
+      _put('src/allowed.ts', 'export const b = 0;');
+      _put('app.json', '''{"include":["src/**/*"],"compilerOptions":{
+        "module":"NodeNext","rootDir":"src","outDir":"out",
+        "paths":{"$spec":["./src/allowed.ts"]}}}''');
+      final field = spec == 'app' ? '"exports":{".":' : '"imports":{"#x":';
+      _put(
+        'package.json',
+        '{"type":"module","name":"app",$field{"$branch":"./out/b.js","default":"./out/allowed.js"}}}',
+      );
+      _put('src/a.ts', source);
+      final run = await _check();
+      expect(run.status, 'negative', reason: run.payload.toString());
+      expect(
+        run.payload['violations'],
+        contains(containsPair('code', 'DEPENDENCY_NOT_ALLOWED')),
       );
     });
   }

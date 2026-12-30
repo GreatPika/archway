@@ -366,7 +366,7 @@ void _provider(CellEvidence cell, String change) {
     );
   } else {
     expect(cell.facts, isEmpty);
-    expect(cell.gaps.single.startLine, 1);
+    expect(cell.gaps.keys.single.startLine, 1);
   }
 }
 
@@ -591,7 +591,7 @@ void _directiveProviders() {
         final rows = await _preparedProfile(files, [], false);
         final cell = rows.values.single;
         expect(cell.facts, isEmpty);
-        expect(cell.gaps.single.startLine, 1);
+        expect(cell.gaps.keys.single.startLine, 1);
       },
     );
   }

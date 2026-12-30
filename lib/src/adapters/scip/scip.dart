@@ -20,7 +20,7 @@ typedef Site = ({
 typedef CellEvidence = ({
   WorkCoverage coverage,
   List<DirectDependencyFact> facts,
-  List<DirectSpan> gaps,
+  Map<DirectSpan, String?> gaps,
 });
 
 final class ScipIndex {
@@ -122,27 +122,34 @@ final class ScipIndex {
   }
 
   CellEvidence join(SourceCell cell, Iterable<Site> sites) {
-    final file = cell.file;
-    final context = _uniqueContext(cell, _contexts[file]);
+    final context = _uniqueContext(cell, _contexts[cell.file]);
     final facts = <DirectDependencyFact>[];
-    final gaps = <DirectSpan>[];
-    final table = candidates[file];
-    final seen = <ByteRange>{};
-    for (final site in sites) {
+    final gaps = <DirectSpan, String?>{};
+    final missing = !candidates.containsKey(cell.file);
+    for (final site in _uniqueSites(sites)) {
       final range = site.range;
-      if (!seen.add(range)) throw const FormatException('Duplicate site');
-      final span = _coordinates[file]!.span(range.start, range.end);
+      final span = _coordinates[cell.file]!.span(range.start, range.end);
       final fact = _fact(cell, site, span, _target(cell, site, context));
-      if (fact == null || table == null) gaps.add(span);
+      if (fact == null || missing) {
+        gaps[span] = missing ? null : site.specifier;
+      }
       if (fact != null) facts.add(fact);
     }
     return (
-      coverage: table == null || gaps.isNotEmpty
+      coverage: missing || gaps.isNotEmpty
           ? WorkCoverage.partial
           : WorkCoverage.complete,
       facts: facts,
       gaps: gaps,
     );
+  }
+}
+
+Iterable<Site> _uniqueSites(Iterable<Site> sites) sync* {
+  final seen = <ByteRange>{};
+  for (final site in sites) {
+    if (!seen.add(site.range)) throw const FormatException('Duplicate site');
+    yield site;
   }
 }
 

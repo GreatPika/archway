@@ -108,8 +108,7 @@ Map<String, Object?> _document(
     'candidates': [
       if (candidates != null)
         for (final e in candidates.entries)
-          if (ids[e.value?.path] case final int id)
-            [e.key.start, e.key.end, id],
+          [e.key.start, e.key.end, ids[e.value?.path]],
     ],
     'callees': [
       if (uses != null)
@@ -167,6 +166,16 @@ Site _gap(int start, int end) => (
   indexedTarget: null,
 );
 
+bool _runtimeMapping(String specifier, DirectTarget? runtime) {
+  if (specifier.startsWith('#')) return runtime is DirectLocalTarget;
+  final parts = specifier.split('/');
+  final key = parts.take(specifier.startsWith('@') ? 2 : 1).join('/');
+  return typeScriptProjectFormat.nativeNames.admits(key) &&
+      (runtime is DirectLocalTarget ||
+          (runtime is DirectNamedTarget &&
+              runtime.dependencyKey.startsWith('npm:')));
+}
+
 class _Targets {
   final String root;
   final Map<String, String> sources;
@@ -223,9 +232,8 @@ class _Targets {
       final indexed = decode(source);
       final runtime = decode(executable);
       if (!typeOnly &&
-          specifier.startsWith('#') &&
           indexed is DirectLocalTarget &&
-          runtime is DirectLocalTarget) {
+          _runtimeMapping(specifier, runtime)) {
         return (runtime, indexed);
       }
       throw const FormatException('Invalid runtime mapping');

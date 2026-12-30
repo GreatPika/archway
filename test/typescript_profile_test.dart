@@ -145,6 +145,11 @@ void main() {
   _constEnumScopes();
   _referenceModes();
   _sourceAliases();
+  _ambiguousCss();
+  _cssResources();
+  _explicitBuiltins();
+  _mappedOutputs();
+  _unavailableRuntime();
   _selfReferences();
 }
 
@@ -255,11 +260,76 @@ void _referenceModes() {
         .singleWhere((e) => e.key.file == 'ui/a.ts')
         .value;
     expect(
-      cell.gaps.map((gap) => (gap.startLine, gap.startColumn, gap.endColumn)),
+      cell.gaps.keys.map(
+        (gap) => (gap.startLine, gap.startColumn, gap.endColumn),
+      ),
       [(1, 22, 27), (2, 22, 27)],
     );
     expect(cell.facts.map((fact) => fact.span.startLine), [3, 4, 5]);
   });
+}
+
+const _bundlerConfig =
+    '{"compilerOptions":{"module":"ESNext","moduleResolution":"Bundler"},"files":["a.ts"]}';
+
+void _ambiguousCss() {
+  test('ambiguous SCIP evidence prevents CSS exclusion', () async {
+    _put('app.css', '');
+    final result = await _profile(
+      {'a.ts': 'import "./app.css";', _target: _value, 'other.ts': _value},
+      occurrences: [
+        for (final file in [_target, 'other.ts'])
+          Occurrence(symbol: '$file/', range: [0, 7, 18]),
+      ],
+    );
+    expect(result.values.first.gaps.keys.single.startLine, 1);
+  });
+}
+
+void _cssResources() {
+  test('only proved CSS resources leave the source inventory', () async {
+    const files = {
+      'a.ts': '''import "./app.css";
+import styles from "./app.module.css";
+import "./missing.css";
+import "./code.css";
+import "./alias.css";''',
+      'code.css.ts': _value,
+    };
+    files.forEach(_put);
+    _put('app.json', _bundlerConfig);
+    for (final name in ['app.css', 'app.module.css', 'code.css']) {
+      _put(name, '');
+    }
+    _link('alias.css', 'a.ts');
+    final cell = (await _preparedProfile(files, [], false)).values.first;
+    expect(cell.gaps.keys.map((s) => s.startLine), [3, 5]);
+    expect((cell.facts.single.target as DirectLocalTarget).path, 'code.css.ts');
+  });
+}
+
+void _explicitBuiltins() {
+  test(
+    'only explicit known Node requests establish a Bundler builtin',
+    () async {
+      const files = {
+        'a.ts': '''import "node:async_hooks";
+import type { Stats } from "node:fs";
+import "node:invented";
+import "async_hooks";''',
+      };
+      files.forEach(_put);
+      _put('app.json', _bundlerConfig);
+      final cell = (await _preparedProfile(files, [], false)).values.single;
+      expect(
+        cell.facts.map(
+          (f) => ((f.target as DirectNamedTarget).dependencyKey, f.typeOnly),
+        ),
+        [('node:async_hooks', false), ('node:fs', true)],
+      );
+      expect(cell.gaps.keys.map((s) => s.startLine), [3, 4]);
+    },
+  );
 }
 
 void _sourceAliases() {
@@ -286,9 +356,55 @@ void _sourceAliases() {
       expect(evidence.facts.map((f) => (f.target as DirectLocalTarget).path), [
         _target,
       ]);
-      expect(evidence.gaps.map((s) => s.startLine).toSet(), {2, 3});
+      expect(evidence.gaps.keys.map((s) => s.startLine).toSet(), {2, 3});
     });
   }
+}
+
+void _mappedOutputs() {
+  test('runtime conditions must select a valid emitted path', () async {
+    const files = {
+      'src/a.ts': 'import "#path";\nimport "#nested";\nimport "#invalid";\nimport "#blocked";',
+      'src/b.ts': _value,
+    };
+    files.forEach(_put);
+    _put('package.json', """
+      {"name":"app","type":"module","imports":{
+        "#path":"./src/a.js",
+        "#nested":{"node":{"types":"./out/a.js"},"default":"./out/b.js"},
+        "#invalid":{"0":"./out/b.js","default":"./out/a.js"},
+        "#blocked":{"node":null,"default":"./out/a.js"}}}
+    """);
+    _put('app.json', """
+      {"compilerOptions":{"module":"NodeNext","rootDir":"src","outDir":"out",
+        "paths":{"#*":["./src/a.ts"]}},"files":["src/a.ts","src/b.ts"]}
+    """);
+    final cell = (await _preparedProfile(files, [], false)).values.first;
+    expect(cell.gaps.keys.map((s) => s.startLine), [1, 3, 4]);
+    expect((cell.facts.single.target as DirectLocalTarget).path, 'src/b.ts');
+  });
+}
+
+void _unavailableRuntime() {
+  test('runtime mappings cannot fall through a missing branch or load declarations', () async {
+    const files = {
+      'a.ts': 'import "#x";\nimport "app";\nimport type {T} from "app";',
+      'api.d.ts': 'export type T = string;',
+      'allowed.ts': _value,
+    };
+    files.forEach(_put);
+    _put('package.json', """
+      {"name":"app","type":"module","exports":"./api.d.ts",
+       "imports":{"#x":{"import":"./missing.js","default":"./allowed.js"}}}
+    """);
+    _put('app.json', """
+      {"compilerOptions":{"module":"NodeNext","paths":{"#x":["./allowed.ts"]}},
+       "files":["a.ts","api.d.ts","allowed.ts"]}
+    """);
+    final cell = (await _preparedProfile(files, [], false)).values.first;
+    expect(cell.gaps.keys.map((s) => s.startLine), [1, 2]);
+    expect(cell.facts.single.typeOnly, isTrue);
+  });
 }
 
 void _selfReferences() {
@@ -310,7 +426,7 @@ void _selfReferences() {
           .singleWhere((e) => e.key.file == 'ui/a.ts')
           .value;
       expect(evidence.facts, isEmpty);
-      expect(evidence.gaps.map((s) => s.startLine), [1]);
+      expect(evidence.gaps.keys.map((s) => s.startLine), [1]);
     });
   }
 }
@@ -343,7 +459,7 @@ export typ * from "$_spec";''',
           ('export', false, 3, 15),
         ],
       );
-      expect(evidence.gaps.map((s) => s.startLine).toSet(), {4});
+      expect(evidence.gaps.keys.map((s) => s.startLine).toSet(), {4});
     },
   );
 }
@@ -359,7 +475,7 @@ type Invalid<other T> = {};
 type Missing<out default> = {};
 type Colon<in T: number> = {};''',
       });
-      expect(result.values.single.gaps.map((s) => s.startLine).toSet(), {
+      expect(result.values.single.gaps.keys.map((s) => s.startLine).toSet(), {
         3,
         4,
         5,
@@ -481,7 +597,9 @@ void _conflicts() {
           .singleWhere((e) => e.key.file == 'ui/a.ts')
           .value;
       expect(
-        evidence.gaps.map((s) => (s.startLine, s.startColumn, s.endColumn)),
+        evidence.gaps.keys.map(
+          (s) => (s.startLine, s.startColumn, s.endColumn),
+        ),
         [
           (2, 9, 12),
           (3, 8, 18),
@@ -508,7 +626,8 @@ void _missing() {
       final evidence = result.entries
           .singleWhere((e) => e.key.file == 'ui/a.ts')
           .value;
-      expect(evidence.gaps.single, evidence.facts.single.span);
+      expect(evidence.gaps.keys.single, evidence.facts.single.span);
+      expect(evidence.gaps.values.single, isNull);
       expect(evidence.coverage, WorkCoverage.partial);
     },
   );
@@ -530,7 +649,7 @@ void _malformed() {
       final evidence = result.entries
           .singleWhere((e) => e.key.file == 'ui/a.ts')
           .value;
-      expect(evidence.gaps.map((s) => s.startLine), [2]);
+      expect(evidence.gaps.keys.map((s) => s.startLine), [2]);
       expect(evidence.facts.single.span.startLine, 1);
     });
   }
@@ -586,7 +705,7 @@ void _uncertainWrites() {
           .singleWhere((e) => e.key.file == 'ui/a.ts')
           .value;
       expect(evidence.facts, isEmpty);
-      expect(evidence.gaps.single.startLine, 2);
+      expect(evidence.gaps.keys.single.startLine, 2);
     });
   }
 }

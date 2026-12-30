@@ -189,6 +189,37 @@ Map<String, ScipSource> _sources(
   return sources;
 }
 
+(String, String) _guidance(String? spec) {
+  if (spec == null) {
+    return (
+      'The SCIP index lacks this source document.',
+      'Check project inclusion and index coverage for this file.',
+    );
+  }
+  if (spec.startsWith('node:')) {
+    return (
+      'Cannot verify the requested Node builtin.',
+      'Check the builtin name and conflicting compiler mappings.',
+    );
+  }
+  if (spec.endsWith('.css') && spec.startsWith('.')) {
+    return (
+      'Cannot verify a local CSS resource or source target.',
+      'Check the relative file, links and TypeScript declarations.',
+    );
+  }
+  if (spec.isNotEmpty && !spec.startsWith('.')) {
+    return (
+      'Cannot verify the selected package target.',
+      'Check imports, exports, active conditions and the installed package against the lockfile.',
+    );
+  }
+  return (
+    'Incomplete TypeScript dependency evidence.',
+    'Check the literal, source target and index coverage for this configuration.',
+  );
+}
+
 CellRecorder _stage(CellRecorder recorder, CellEvidence evidence) {
   recorder.begin();
   for (final fact in evidence.facts) {
@@ -206,11 +237,13 @@ CellRecorder _stage(CellRecorder recorder, CellEvidence evidence) {
         ),
       );
     }
-    for (final span in evidence.gaps) {
+    for (final MapEntry(key: span, value: spec) in evidence.gaps.entries) {
+      final (message, hint) = _guidance(spec);
       recorder.unknown(
         EvidenceDiagnostic(
           'TYPESCRIPT_DEPENDENCY_UNKNOWN',
-          'Incomplete TypeScript dependency evidence.',
+          message,
+          recoveryHints: [hint],
           path: file,
           range: {
             'path': file,

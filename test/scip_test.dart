@@ -176,7 +176,7 @@ void _adjacent(int encoding, int column) {
         endLine: 2,
         endColumn: 6,
       ));
-      expect(result.gaps.single, (
+      expect(result.gaps.keys.single, (
         startLine: 2,
         startColumn: 6,
         endLine: 2,
@@ -256,7 +256,7 @@ void _coverage() {
           ),
         ),
       ]);
-      expect(result.gaps, [
+      expect(result.gaps.keys, [
         (startLine: 1, startColumn: 19, endLine: 1, endColumn: 34),
       ]);
       expect(result.facts, hasLength(1));

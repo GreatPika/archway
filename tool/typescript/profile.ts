@@ -9,7 +9,7 @@ import { inventory } from './syntax'
 declare const grammarAbi: number
 
 type Context = { id: string; options: string; gap: string | null; sources: [string, string, string][] }
-type Document = { file: string; candidates: [number, number, number][]; callees: [number, number, string][] }
+type Document = { file: string; candidates: [number, number, number | null][]; callees: [number, number, string][] }
 type Request = {
   root: string
   data: { packages: PackageInputs; entryFileKeys: string[]; contexts: Context[]; documents: Document[] }
@@ -55,7 +55,7 @@ function locations(text: string, sites: Site[]) {
   return offsets
 }
 
-function resolve(cell: Cell, kind: string, spec: string, mode: ts.ResolutionMode, runtimeImport = false) {
+function resolve(cell: Cell, kind: string, spec: string, mode: ts.ResolutionMode) {
   const { route, options } = cell
   let file: string | undefined
   let external = false
@@ -70,9 +70,7 @@ function resolve(cell: Cell, kind: string, spec: string, mode: ts.ResolutionMode
     external = directive?.isExternalLibraryImport === true
     provider = directive?.packageId
   } else {
-    // Package imports can route the same specifier to distinct types and runtime files.
-    const compiler = runtimeImport ? { ...options, noDtsResolution: true } : options
-    const result = ts.resolveModuleName(spec, route, compiler, ts.sys, undefined, undefined, mode).resolvedModule
+    const result = ts.resolveModuleName(spec, route, options, ts.sys, undefined, undefined, mode).resolvedModule
     file = result?.resolvedFileName
     external = result?.isExternalLibraryImport === true
     provider = result?.packageId
@@ -85,7 +83,7 @@ function project(
   sites: Site[],
   cell: Cell,
   shared: boolean,
-  candidates: Map<string, string>,
+  candidates: Map<string, string | null>,
   conflicts: Set<string>,
   packages: Packages,
   entries: Set<string>,
@@ -150,20 +148,24 @@ function project(
           : ts.getModeForUsageLocation(source, literal!, options)
     const key = lookup + ':' + mode + ':' + spec
     if (!cache.has(key)) cache.set(key, resolve(cell, lookup, spec, mode))
+    // Both parsers agreed on a static import. Never discard a compiler or index target.
+    if (!typeOnly && kind === 'import' && !cache.get(key) && !candidates.has(start + ':' + end) &&
+        packages.isStyleSheet(route, spec)) return
     const facet = typeOnly + ':' + key
     if (!targets.has(facet)) {
       const indexed = cache.get(key)!
-      const runtime = !typeOnly && spec.startsWith('#') ? resolve(cell, lookup, spec, mode, true) : undefined
       targets.set(
         facet,
-        packages.resolve(route, spec, lookup, indexed, typeOnly, options, mode === ts.ModuleKind.CommonJS, entries, runtime)
+        packages.resolve(route, spec, lookup, indexed, typeOnly, options, mode === ts.ModuleKind.CommonJS, entries)
       )
     }
     return [...operand, false, targets.get(facet)]
   }
   const rows = []
   for (const site of sites) {
-    if (!preserve || !site.constEnumShadow) rows.push(projectSite(site))
+    if (preserve && site.constEnumShadow) continue
+    const row = projectSite(site)
+    if (row) rows.push(row)
   }
   return rows
 }
@@ -196,7 +198,7 @@ export async function run({ root, data, resultLimit }: Request) {
       const source = ts.createSourceFile(route, bytes.toString('utf8'), ts.ScriptTarget.Latest, true)
       const sites = inventory(parser, source)
       const offsets = locations(source.text, sites)
-      const candidates = new Map(doc.candidates.map(([a, b, id]) => [a + ':' + b, data.documents[id].file]))
+      const candidates = new Map(doc.candidates.map(([a, b, id]) => [a + ':' + b, id === null ? null : data.documents[id].file]))
       const conflicts = new Set(
         doc.callees
           .filter(([, , symbol]) => !/^scip-typescript npm @types\/node [^ ]+ .*require\.$/.test(symbol))
