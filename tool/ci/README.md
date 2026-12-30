@@ -103,3 +103,77 @@ the compiled version before following the [release notes rules](../../.agents/ru
 dart run tool/installation_lifecycle.dart --refresh-package-version
 dart run tool/installation_lifecycle.dart --check-package-version
 ```
+
+## Private portability evidence
+
+Reproduce the D-012 measurement outside the release tree. At `8a8a171` on
+macOS ARM64 (Dart 3.14.2, Node 26.15.0), the private Python binding covered
+direct local imports in two unmodified TheAlgorithms files under `maths/`. See
+[least_common_multiple.py](https://github.com/TheAlgorithms/Python/blob/54aa73fdf091dfaf25f1971db443b33169d799f4/maths/least_common_multiple.py)
+and [greatest_common_divisor.py](https://github.com/TheAlgorithms/Python/blob/54aa73fdf091dfaf25f1971db443b33169d799f4/maths/greatest_common_divisor.py).
+Assign them to Multiple and Divisor with public targets. Freeze standard library
+names from Python 3.14.10 before inspection to exclude `unittest` and `timeit`.
+
+Use `@maxgfr/codeindex` 2.32.12’s stock `extractCode` and `renderScip` on
+admitted bytes. In the private guard only, permit loading `zlib` and
+`worker_threads` for module initialization. Replace every worker function
+with the guard’s refusal before loading the bundle. Keep Node permissions
+enabled without worker privileges. Name the verified directory
+`grammars-extended` and point both `CODEINDEX_GRAMMAR_DIR` and
+`XDG_CACHE_HOME` there to keep grammar probes within it. Pin Codeindex’s
+bundled Python grammar, disable pulls and reject parser fallback.
+Each of five runs launched a new
+guarded indexer and produced 2,702 bytes. After exit, Dart decoded the index.
+The separate web-tree-sitter 0.25.10 profile with tree-sitter-python 0.23.6
+matched the line 34 call to the imported name and unique definition.
+ScipIndex joined the module operand and Inspection assessed both staged cells.
+
+- Allowing Multiple → Divisor gave one edge and two complete files.
+- Removing the grant preserved both and gave `DEPENDENCY_NOT_ALLOWED`
+  at `/nodes/0/allows`, line 4, columns 6–35 (exclusive end) in the importer.
+- Removing decoded references before syntax gave incomplete coverage.
+- Appending a newline to the target after publication retained the edge and
+  gave `INPUT_CHANGED` on final replay. Restoration reproduced the allowed report.
+
+Exclude scip-python 0.6.8’s temporary write probe and Codeindex’s Git-spawning
+repository scan. The guard rejected caught spawn, worker, network, write,
+outside read and stream attempts. No saved index counted. Verify every archive
+digest and inspect `modules.json` for four production bundles, six authored
+TypeScript inputs and no private tools. No Python support ships.
+
+### Gross line counts
+
+Count physical lines with blanks, comments and reused material from `c2ac2b2`
+through `8a8a171`. Separate the PikaSkills update through `1876bc4` (+253/−328).
+Charge setup slices of CLI, schemas and tests to delivery. Count embedded
+fixtures with tests. The fixture column covers standalone inputs.
+
+| Owner | Production | Tests | Fixtures | Tools | Added | Removed | Target |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shared | 1,482 | 1,339 | 11 | 0 | 2,832 | 367 | 2,500 |
+| TypeScript | 2,438 | 1,835 | 0 | 64 | 4,337 | 0 | 1,500 |
+| Integration | 877 | 1,573 | 32 | 164 | 2,646 | 659 | 1,000 |
+| Delivery | 338 | 247 | 1 | 132 | 718 | 0 | 500–900 |
+
+Before delivery, 9,815 exceeds the 5,000 target and 4,250–6,250 forecast.
+Shared production exceeded 650–950 because decoding cannot prove original
+coordinates, guard receipts or replay (D-004/005/009). TypeScript exceeded
+1,200–1,800 because membership, unused imports and selected installations need
+independent checks per project (D-006–008). Integration fits 750–1,100.
+Tests and fixtures reached 4,790 against 1,300–1,900. In particular, producer
+tests cannot detect reader drift, lost CLI diagnostics or incorrect exported
+graphs (D-003/010). Tools used 228 against 350–500. D-011 isolates installation.
+
+Including delivery, +10,533/−1,026 exceeds 4,750–7,150. Reconcile to +14,357/−1,296
+with prose +1,809/−18, generated files +813/−133, locks +872, mechanical JSON
+fixtures +129/−119 and license +201. Exclude the 757-byte SCIP fixture and
+39,641,671-byte archive from line counts. The three D-002 adaptations from
+`961f737` cover context opt-in, the name alphabet ceiling and config binding.
+The release uses stock indexing, Dart evidence and digest-based installation
+without the donor’s Go host, virtual filesystem or distribution tools.
+
+The trial added 318 language and binding lines, 139 controls and 118 tooling
+lines including guard changes and reconciliation, totalling 575 against
+500–1,500. Shared production changes were zero. Count 66 more lines for
+rejected probes, diagnostics and superseded trial code, giving 11,174
+handwritten additions across release and experiments.
