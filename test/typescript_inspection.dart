@@ -50,6 +50,13 @@ Future<Process> _start(
         ? {'SystemRoot': Platform.environment['SystemRoot']!}
         : isEmpty,
   );
+  const writePrefix = '--allow-fs-write=';
+  final output = args.where((a) => a.startsWith(writePrefix)).firstOrNull;
+  if (output != null) {
+    final directory = p.dirname(output.replaceFirst(writePrefix, ''));
+    expect(Directory(directory).existsSync(), isTrue, reason: directory);
+    _scratch = directory;
+  }
   final child = await Process.start(
     exe,
     args,
@@ -57,10 +64,6 @@ Future<Process> _start(
     environment: environment,
     includeParentEnvironment: false,
   );
-  final output = args
-      .where((a) => a.startsWith('--allow-fs-write='))
-      .firstOrNull;
-  if (output != null) _scratch = p.dirname(output.split('=').last);
   final phase = !args.contains('--permission')
       ? 'node'
       : output != null
