@@ -27,6 +27,11 @@ Keep the prepared dependencies for the source suite. The root covers Dart in
 `bin/` and `lib/` and authored TypeScript under `tool/typescript/`. The
 [shared build](action.yml) also prepares the Pages and Explorer jobs.
 
+The default `dart test` suite includes the guarded TypeScript tests. Set
+`ARCHWAY_TEST_NODE` to the absolute Node executable and `ARCHWAY_TEST_TSC`
+to the independent TypeScript 7.1.2 executable. The [package workflow](../../.github/workflows/dart-package.yml)
+prepares both outside the inspected project.
+
 ## Release comparisons
 
 Follow [ADR-0015](../../docs/adr/ADR-0015-qualify-mixed-checks.md).

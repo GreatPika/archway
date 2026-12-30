@@ -149,13 +149,15 @@ Site _site(Object? row, _Targets targets) {
           }.contains(kind) &&
           specifier.isNotEmpty &&
           (!bypass || target == null)) {
+    final (resolved, indexed) = targets.resolve(target, specifier, typeOnly);
     return (
+      indexedTarget: indexed,
       range: (start: start, end: end),
       specifier: specifier,
       relation: DependencyRelation(kind, participatesInGraph: true),
       typeOnly: typeOnly,
       allowCandidate: bypass,
-      resolved: targets.decode(target),
+      resolved: resolved,
     );
   }
   throw const FormatException('Profile site');
@@ -168,6 +170,7 @@ Site _gap(int start, int end) => (
   typeOnly: null,
   allowCandidate: false,
   resolved: null,
+  indexedTarget: null,
 );
 
 class _Targets {
@@ -215,6 +218,25 @@ class _Targets {
     }
     final file = Uri.directory(directory).resolveUri(Uri(pathSegments: parts));
     _expect(file.toFilePath());
+  }
+
+  (DirectTarget?, DirectLocalTarget?) resolve(
+    Object? value,
+    String specifier,
+    bool typeOnly,
+  ) {
+    if (value case ['runtime', final source, final executable]) {
+      final indexed = decode(source);
+      final runtime = decode(executable);
+      if (!typeOnly &&
+          specifier.startsWith('#') &&
+          indexed is DirectLocalTarget &&
+          runtime is DirectLocalTarget) {
+        return (runtime, indexed);
+      }
+      throw const FormatException('Invalid runtime mapping');
+    }
+    return (decode(value), null);
   }
 
   DirectTarget? decode(Object? value) {

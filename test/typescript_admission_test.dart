@@ -1,5 +1,5 @@
 // Exercise the real guarded component, independent compiler and Plan request
-// directly, keeping the external SDK setup out of ordinary source tests.
+// directly, with the independent compiler supplied by the test environment.
 // ignore_for_file: number-of-imports
 
 import 'dart:convert';

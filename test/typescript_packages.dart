@@ -1,4 +1,4 @@
-part of 'typescript_profile.dart';
+part of 'typescript_profile_test.dart';
 
 const _app = 'app/use.mts';
 const _peer = '1.0.0(peer@2.0.0)';

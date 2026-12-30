@@ -34,6 +34,7 @@ Site _site(
   relation: DependencyRelation('import', participatesInGraph: true),
   typeOnly: false,
   resolved: resolved,
+  indexedTarget: null,
   allowCandidate: true,
 );
 

@@ -7,7 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-// Run explicitly against a built component and a system Node executable.
+// Run against a built component and a system Node executable.
 // The hostile entry lives only in the disposable copy.
 // Keep the isolated build, reachable denied operations and real control together.
 // Moving setup to shared support would expose the hostile entry to other suites.
@@ -202,7 +202,7 @@ return [dir.isDirectory(),dir.size,dir.mode & 511,dir.mtimeMs]
         p.dirname(Platform.resolvedExecutable),
         Platform.isWindows ? 'dart.exe' : 'dart',
       ),
-      ['--suppress-analytics', 'run', 'test/typescript_guard.dart'],
+      ['--suppress-analytics', 'run', 'test/typescript_guard_test.dart'],
       environment: {...poison, 'ARCHWAY_TEST_COMPONENT': component},
     );
     expect(guarded.exitCode, 0, reason: guarded.stderr.toString());

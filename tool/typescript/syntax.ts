@@ -27,6 +27,7 @@ type Site = Syntax & {
   reference?: ts.FileReference
   callee?: ts.Identifier
   ambient?: boolean
+  ambientLoader?: boolean
   constEnumShadow?: boolean
   writeWhenErased?: boolean
 }
@@ -283,6 +284,7 @@ function astSites(source: ts.SourceFile) {
   const malformedLists = new Set<ts.Node>()
   let syntaxErrors = 0
   const scopes = new Set<ts.Node>()
+  const ambientScopes = new Set<ts.Node>()
   const constEnumScopes = new Set<ts.Node>()
   const namespaces = new Set<ts.ModuleDeclaration>()
   const constEnumOnly = new Set<ts.Node>()
@@ -376,7 +378,14 @@ function astSites(source: ts.SourceFile) {
       if (!namespaceValue(node.body, false)) constEnumOnly.add(node)
     }
     const scope = binding(node, namespaces)
-    if (scope) (constEnumOnly.has(node) ? constEnumScopes : scopes).add(scope)
+    if (scope) {
+      // An ambient declaration describes an existing loader without binding it at runtime.
+      const declaration = ts.isVariableDeclaration(node) ? node.parent.parent : node
+      if (ts.canHaveModifiers(declaration) &&
+          ts.getModifiers(declaration)?.some(m => m.kind === ts.SyntaxKind.DeclareKeyword))
+        ambientScopes.add(scope)
+      else (constEnumOnly.has(node) ? constEnumScopes : scopes).add(scope)
+    }
     if (site && syntaxErrors !== before) site.kind = 'gap'
     // Parser recovery can put a missing separator error on the next name.
     if (ts.isTypeParameterDeclaration(node)) {
@@ -410,12 +419,12 @@ function astSites(source: ts.SourceFile) {
     if (!shadow) reassigned = true
     else if (shadow === 'preserved') writeWhenErased = true
   }
-  return { sites, shadowed, varianceRanges, reassigned, writeWhenErased }
+  return { sites, shadowed, ambientScopes, varianceRanges, reassigned, writeWhenErased }
 }
 
 export function inventory(parser: Parser, source: ts.SourceFile) {
   const tree = treeSites(parser, source.text)
-  const { sites, shadowed, varianceRanges, reassigned, writeWhenErased } = astSites(source)
+  const { sites, shadowed, ambientScopes, varianceRanges, reassigned, writeWhenErased } = astSites(source)
   const results: Site[] = []
   for (const site of sites) {
     const other = tree.get(site.start)
@@ -435,6 +444,8 @@ export function inventory(parser: Parser, source: ts.SourceFile) {
     if (site.callee) {
       const shadow = shadowed(site.callee)
       if (shadow === 'always') continue
+      // A reference to the local declaration is expected, not a competing callee.
+      site.ambientLoader = !!ts.findAncestor(site.callee, n => ambientScopes.has(n))
       site.constEnumShadow = shadow === 'preserved'
       site.writeWhenErased = writeWhenErased
       if (reassigned || ts.findAncestor(site.callee, ts.isWithStatement)) site.kind = 'gap'

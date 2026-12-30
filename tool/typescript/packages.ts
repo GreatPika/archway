@@ -350,7 +350,8 @@ export class Packages {
     typeOnly: boolean,
     options: ts.CompilerOptions,
     requireMode: boolean,
-    entries: Set<string>
+    entries: Set<string>,
+    runtime?: { file: string; external: boolean } | null
   ) {
     const start = path.dirname(route)
     const file = resolution?.file
@@ -383,6 +384,11 @@ export class Packages {
       )
         return null
       return ['node', spec.replace(/^node:/, '').split('/')[0], null]
+    }
+    if (runtime !== undefined) {
+      if (!file || inModules || !runtime || runtime.external ||
+          relative(this.root, runtime.file).split('/').includes('node_modules')) return null
+      if (runtime.file !== file) return ['runtime', this.paths(file), this.paths(runtime.file)]
     }
     const key = packageHead.exec(spec)?.[0]
     if (!key) return inModules || !file ? null : this.paths(file)

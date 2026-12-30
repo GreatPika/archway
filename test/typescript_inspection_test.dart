@@ -115,7 +115,79 @@ Future<Report> _check() => Inspection(
 void main() {
   _prepare();
   _batchTests();
+  _configurationGaps();
+  _packageImports();
+  _ambientLoaders();
   _cancellationTest();
+}
+
+void _configurationGaps() {
+  for (final options in [
+    '"module":"NodeNext","types":["*"]',
+    '"module":"ESNext","moduleResolution":"Node16"',
+  ]) {
+    test('unsupported $options is incomplete without imports', () async {
+      _put('src/a.ts', 'export const n = 1;');
+      _put('app.json', '{"include":["src/**/*"],"compilerOptions":{$options}}');
+      final result = await _check();
+      expect(result.status, 'incomplete');
+      expect(
+        result.payload['unknowns'],
+        contains(
+          allOf(
+            containsPair('code', 'TYPESCRIPT_CONFIGURATION_UNSUPPORTED'),
+            containsPair('path', 'app.json'),
+          ),
+        ),
+      );
+    });
+  }
+}
+
+void _packageImports() {
+  test(
+    'package imports distinguish the runtime target from its types',
+    () async {
+      _put(
+        'architecture.yaml',
+        _policy.replaceFirst('[src/a.ts]', '[src/a.ts, src/interface.d.ts]'),
+      );
+      _put('src/interface.d.ts', 'export declare const b: number;');
+      _put(
+        'app.json',
+        '{"include":["src/**/*"],"compilerOptions":{"module":"NodeNext"}}',
+      );
+      _put(
+        'package.json',
+        '{"name":"app","imports":{"#hidden":{"types":"./src/interface.d.ts","default":"./src/b.js"}}}',
+      );
+      _put('src/a.ts', 'import {b} from "#hidden"; console.log(b);');
+      final run = await _check();
+      expect(run.status, 'negative', reason: run.payload.toString());
+      _put('src/a.ts', 'import type {b} from "#hidden"; type T = typeof b;');
+      expect((await _check()).status, 'ok');
+    },
+  );
+}
+
+void _ambientLoaders() {
+  for (final declaration in [
+    'var require: any',
+    'function require(id: string): any',
+  ]) {
+    test(
+      'declare $declaration does not hide a forbidden loader call',
+      () async {
+        _put('src/a.ts', 'export {}; declare $declaration; require("./b");');
+        final result = await _check();
+        expect(result.status, 'negative', reason: result.payload.toString());
+        expect(
+          result.payload['violations'],
+          contains(containsPair('code', 'DEPENDENCY_NOT_ALLOWED')),
+        );
+      },
+    );
+  }
 }
 
 void _prepare() {

@@ -100,10 +100,11 @@ TypeScriptAdmission _admission(ProjectRequest request, Object? result) {
         issues,
       );
     }
+    final contexts = List<TypeScriptContext>.unmodifiable(
+      rows.map((row) => _context(request, row, issues)),
+    );
     return (
-      contexts: List<TypeScriptContext>.unmodifiable(
-        rows.map((row) => _context(request, row)),
-      ),
+      contexts: contexts,
       declarations: Map<String, PackageDeclarationRoot>.unmodifiable(index),
       unknowns: List<Map<String, Object?>>.unmodifiable(issues),
       entryFileKeys: request.entryFileKeys,
@@ -113,7 +114,11 @@ TypeScriptAdmission _admission(ProjectRequest request, Object? result) {
   throw const FormatException();
 }
 
-TypeScriptContext _context(ProjectRequest request, Object? row) {
+TypeScriptContext _context(
+  ProjectRequest request,
+  Object? row,
+  List<Map<String, Object?>> issues,
+) {
   if (row case {
     'descriptor': {
       'config_path': final String path,
@@ -124,6 +129,14 @@ TypeScriptContext _context(ProjectRequest request, Object? row) {
     'gap': final String? gap,
     'sources': final List<Object?> members,
   }) {
+    // A configuration gap also applies to sources without dependency sites.
+    if (gap != null && members.isNotEmpty) {
+      issues.add({
+        'code': 'TYPESCRIPT_CONFIGURATION_UNSUPPORTED',
+        'message': 'Cannot establish TypeScript resolution: $gap.',
+        'path': path,
+      });
+    }
     final id = '$path@$hash';
     final sources = _sources(request, members);
     final files = sources.keys.toList()..sort();

@@ -14,6 +14,7 @@ typedef Site = ({
   DependencyRelation relation,
   bool? typeOnly,
   DirectTarget? resolved,
+  DirectLocalTarget? indexedTarget,
   bool allowCandidate,
 });
 typedef CellEvidence = ({
@@ -112,7 +113,7 @@ final class ScipIndex {
     if (answer != null) {
       final expected =
           candidate ?? _byContext[(cell.file, site.range)]?[cell.contextId];
-      return _confirmed(answer, expected);
+      return _confirmed(site, expected);
     }
     return site.allowCandidate &&
             _contexts[candidate?.path]?.contains(context) == true
@@ -308,13 +309,16 @@ ScipSource? _source(
   return sources[path];
 }
 
-DirectTarget? _confirmed(DirectTarget answer, DirectLocalTarget? candidate) =>
-    candidate != null &&
-        answer is DirectLocalTarget &&
-        answer.canonicalFileUri == candidate.canonicalFileUri &&
-        answer.path == candidate.path
-    ? answer
-    : null;
+DirectTarget? _confirmed(Site site, DirectLocalTarget? candidate) {
+  // The compiler may index a declaration for a distinct runtime file.
+  final indexed = site.indexedTarget ?? site.resolved;
+  return candidate != null &&
+          indexed is DirectLocalTarget &&
+          indexed.canonicalFileUri == candidate.canonicalFileUri &&
+          indexed.path == candidate.path
+      ? site.resolved
+      : null;
+}
 
 DirectDependencyFact? _fact(
   SourceCell cell,

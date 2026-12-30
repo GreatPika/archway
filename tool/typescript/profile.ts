@@ -55,7 +55,7 @@ function locations(text: string, sites: Site[]) {
   return offsets
 }
 
-function resolve(cell: Cell, kind: string, spec: string, mode: ts.ResolutionMode) {
+function resolve(cell: Cell, kind: string, spec: string, mode: ts.ResolutionMode, runtimeImport = false) {
   const { route, options } = cell
   let file: string | undefined
   let external = false
@@ -70,7 +70,9 @@ function resolve(cell: Cell, kind: string, spec: string, mode: ts.ResolutionMode
     external = directive?.isExternalLibraryImport === true
     provider = directive?.packageId
   } else {
-    const result = ts.resolveModuleName(spec, route, options, ts.sys, undefined, undefined, mode).resolvedModule
+    // Package imports can route the same specifier to distinct types and runtime files.
+    const compiler = runtimeImport ? { ...options, noDtsResolution: true } : options
+    const result = ts.resolveModuleName(spec, route, compiler, ts.sys, undefined, undefined, mode).resolvedModule
     file = result?.resolvedFileName
     external = result?.isExternalLibraryImport === true
   }
@@ -109,7 +111,7 @@ function project(
       kind === 'gap' ||
       (!preserve && site.writeWhenErased) ||
       cell.gap ||
-      (callee && conflicts.has(offsets.get(callee.getStart()) + ':' + offsets.get(callee.end)))
+      (callee && !site.ambientLoader && conflicts.has(offsets.get(callee.getStart()) + ':' + offsets.get(callee.end)))
     )
       return [start, end]
     const inline = !!site.markers?.length && !site.mixed && site.markers.every(Boolean)
@@ -149,9 +151,11 @@ function project(
     if (!cache.has(key)) cache.set(key, resolve(cell, lookup, spec, mode))
     const facet = typeOnly + ':' + key
     if (!targets.has(facet)) {
+      const indexed = cache.get(key)!
+      const runtime = !typeOnly && spec.startsWith('#') ? resolve(cell, lookup, spec, mode, true) : undefined
       targets.set(
         facet,
-        packages.resolve(route, spec, lookup, cache.get(key)!, typeOnly, options, mode === ts.ModuleKind.CommonJS, entries)
+        packages.resolve(route, spec, lookup, indexed, typeOnly, options, mode === ts.ModuleKind.CommonJS, entries, runtime)
       )
     }
     return [...operand, false, targets.get(facet)]
