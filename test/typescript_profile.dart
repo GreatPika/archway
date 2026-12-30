@@ -169,6 +169,7 @@ void main() {
   _packages();
   _declarationRoutes();
   _loaderScopes();
+  _referenceModes();
   _sourceAliases();
   _selfReferences();
 }
@@ -208,6 +209,10 @@ void _routeConfigs(String first, String second) {
 void _loaderScopes() {
   for (final source in [
     'class C { [require("$_spec").key](require: string) { require("shadow") } }',
+    'class C { @require("$_spec") method(require: string) { require("shadow") } }',
+    'class C { method(@require("$_spec") require: string) { require("shadow") } }',
+    'namespace Other.require { export const v = 1 } require("$_spec");',
+    'namespace require { export interface A {} } require("$_spec");',
     'declare module "require" {}\nrequire("$_spec");',
   ]) {
     test('loader binding in $source', () async {
@@ -219,6 +224,30 @@ void _loaderScopes() {
       expect(cell.gaps, isEmpty);
     });
   }
+}
+
+void _referenceModes() {
+  test('invalid reference mode keeps a gap beside valid requests', () async {
+    final result = await _profile({
+      'ui/a.ts': [
+        '/// <reference types="pkg" resolution-mode="invalid" />',
+        '/// <reference types="pkg" resolution-mode="import" />',
+        '/// <reference resolution-mode="require" types="pkg" />',
+        'import "$_spec";',
+        'namespace require { export const x = 1 } require("shadow");',
+      ].join('\n'),
+      _target: _value,
+      'types/pkg/index.d.ts': 'export {}',
+    });
+    final cell = result.entries
+        .singleWhere((e) => e.key.file == 'ui/a.ts')
+        .value;
+    expect(
+      cell.gaps.map((gap) => (gap.startLine, gap.startColumn, gap.endColumn)),
+      [(1, 22, 27)],
+    );
+    expect(cell.facts.map((fact) => fact.span.startLine), [2, 3, 4]);
+  });
 }
 
 void _sourceAliases() {

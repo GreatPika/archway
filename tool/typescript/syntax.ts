@@ -18,6 +18,7 @@ type Syntax = {
   whole?: boolean
   markers?: boolean[]
   mixed?: boolean
+  resolutionMode?: ts.ResolutionMode
   recoveredType?: number
   parameterError?: boolean
 }
@@ -118,6 +119,13 @@ function treeSites(parser: Parser, text: string) {
       if (match) {
         const end = node.startIndex + match[0].length
         site = { start: end - match[2].length, end, kind: match[1].toLowerCase() as Kind }
+        if (site.kind === 'types') {
+          // The AST drops invalid modes, making them indistinguishable from an omitted attribute.
+          const mode = /^[^>]*?\sresolution-mode\s*=\s*(["'])(.*?)\1/i.exec(node.text)?.[2]
+          if (mode === 'import') site.resolutionMode = ts.ModuleKind.ESNext
+          else if (mode === 'require') site.resolutionMode = ts.ModuleKind.CommonJS
+          else if (mode !== undefined) site.kind = 'gap'
+        }
       }
     }
     if (site) sites.set(site.start, site)
@@ -157,7 +165,7 @@ function binds(name: ts.BindingName): boolean {
 }
 
 // Collect scopes before classifying any call, including later declarations.
-function binding(node: ts.Node): ts.Node | undefined {
+function binding(node: ts.Node, namespaces: Set<ts.ModuleDeclaration>): ts.Node | undefined {
   if (ts.isParameter(node)) return binds(node.name) ? node.parent : undefined
   if (ts.isVariableDeclaration(node)) {
     if (!binds(node.name)) return
@@ -194,6 +202,10 @@ function binding(node: ts.Node): ts.Node | undefined {
     (ts.isModuleDeclaration(node) && ts.isIdentifier(node.name))
   ) {
     if (node.name?.text !== 'require') return
+    if (ts.isModuleDeclaration(node)) {
+      if (!namespaces.has(node)) return
+      if (ts.isModuleDeclaration(node.parent)) return node
+    }
   } else return
   return ts.findAncestor(
     node.parent,
@@ -258,6 +270,16 @@ function astSites(source: ts.SourceFile) {
   const malformedLists = new Set<ts.Node>()
   let syntaxErrors = 0
   const scopes = new Set<ts.Node>()
+  const namespaces = new Set<ts.ModuleDeclaration>()
+  function namespaceValue(node: ts.Node): boolean {
+    if (ts.isModuleDeclaration(node)) return namespaces.has(node)
+    if (ts.isModuleBlock(node)) return node.statements.some(namespaceValue)
+    if (ts.isImportEqualsDeclaration(node))
+      return !node.isTypeOnly && !!node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+    return (
+      !ts.isInterfaceDeclaration(node) && !ts.isTypeAliasDeclaration(node) && !ts.isTypeOnlyExportDeclaration(node)
+    )
+  }
   const writes: ts.Identifier[] = []
   const sites: Site[] = []
   for (const [kind, refs] of [
@@ -286,8 +308,6 @@ function astSites(source: ts.SourceFile) {
     ) {
       assignmentTargets(node.initializer, writes)
     }
-    const scope = binding(node)
-    if (scope) scopes.add(scope)
     const index = sites.length
     function add(operand: ts.Node, kind: Kind, extra: Partial<Site> = {}) {
       if (operand.getStart(source) >= operand.end) {
@@ -332,6 +352,10 @@ function astSites(source: ts.SourceFile) {
     }
     const site = sites[index]
     ts.forEachChild(node, visit)
+    // Classify nested namespaces first. A type-only body creates no runtime object.
+    if (ts.isModuleDeclaration(node) && node.body && namespaceValue(node.body)) namespaces.add(node)
+    const scope = binding(node, namespaces)
+    if (scope) scopes.add(scope)
     if (site && syntaxErrors !== before) site.kind = 'gap'
     // Parser recovery can put a missing separator error on the next name.
     if (ts.isTypeParameterDeclaration(node)) {
@@ -345,9 +369,13 @@ function astSites(source: ts.SourceFile) {
   }
   function shadowed(node: ts.Node) {
     for (let child = node; child.parent; child = child.parent) {
+      // Parameter decorators, method decorators and computed names precede parameter scope.
+      if (ts.isDecorator(child) && ts.isParameter(child.parent)) {
+        child = child.parent
+        continue
+      }
       if (!scopes.has(child.parent)) continue
-      // Computed names are evaluated outside the method's parameter scope.
-      if (ts.isComputedPropertyName(child) && ts.isFunctionLike(child.parent)) continue
+      if ((ts.isComputedPropertyName(child) || ts.isDecorator(child)) && ts.isFunctionLike(child.parent)) continue
       return true
     }
     return false
@@ -366,6 +394,7 @@ export function inventory(parser: Parser, source: ts.SourceFile) {
       !other ||
       other.end !== site.end ||
       other.kind !== site.kind ||
+      other.resolutionMode !== site.reference?.resolutionMode ||
       other.whole !== site.whole ||
       other.mixed !== site.mixed ||
       String(other.markers) !== String(site.markers) ||
