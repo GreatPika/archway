@@ -362,6 +362,7 @@ void _limits() {
 }
 
 void main() {
+  _drivePaths();
   _sharedModule();
   _outsideScope();
   _physicalBounds();
@@ -553,3 +554,59 @@ void _checkTargets(
 
 ScipSource _source(String file) =>
     (file: file, uri: '$_root/$file', bytes: utf8.encode('block'));
+
+const _driveRoot = 'file:///D:/repo';
+ScipIndex _driveIndex(String path) {
+  const root = _driveRoot;
+  final stock = Index.fromBuffer(_stock);
+  stock.metadata.projectRoot = root;
+  for (final doc in stock.documents) {
+    doc.relativePath = doc.relativePath == _file ? path : r'core\value.ts';
+  }
+  return ScipIndex.decode(
+    stock.writeToBuffer(),
+    root: root,
+    sources: {
+      for (final source in _sources.values)
+        source.file: (
+          file: source.file,
+          uri: '$root/${source.file}',
+          bytes: source.bytes,
+        ),
+    },
+    cells: [_cell, SourceCell(_target, 'demo')],
+  );
+}
+
+void _drivePaths() {
+  test('native Windows documents join on admitted repository paths', () {
+    final index = _driveIndex(r'ui\main.ts');
+    expect(index.references.keys, unorderedEquals([_file, _target]));
+    final fact = index
+        .join(_cell, [_site(18, 33, specifier: '../core/value')])
+        .facts
+        .single;
+    final target = fact.target as DirectLocalTarget;
+    expect(
+      (fact.source, target.path, target.canonicalFileUri),
+      (_file, _target, '$_driveRoot/$_target'),
+    );
+  });
+  test('native separators cannot bypass document identity checks', () {
+    for (final path in [
+      _target,
+      r'..\a.ts',
+      r'ui/..\a.ts',
+      r'\a.ts',
+      r'C:\a.ts',
+      r'ui\\a.ts',
+      r'ui\.\a.ts',
+    ]) {
+      expect(() => _driveIndex(path), throwsFormatException, reason: path);
+    }
+    expect(
+      () => _decode(_index([], path: r'ui\main.ts')),
+      throwsFormatException,
+    );
+  });
+}

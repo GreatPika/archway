@@ -51,8 +51,10 @@ final class ScipIndex {
     });
     final symbols = _Symbols(_contexts, _byContext);
     final paths = <String>{};
+    // Stock indexers can emit native relative paths on Windows.
+    final driveRoot = RegExp(r'^file:///[A-Za-z]:/').hasMatch(root);
     for (final doc in index.documents) {
-      final source = _source(doc, sources, paths);
+      final source = _source(doc, sources, paths, driveRoot);
       if (source == null) {
         symbols.exclude(doc);
         continue;
@@ -291,9 +293,11 @@ ScipSource? _source(
   Document doc,
   Map<String, ScipSource> sources,
   Set<String> paths,
+  bool driveRoot,
 ) {
-  final path = doc.relativePath;
-  final source = sources[path];
+  final path = driveRoot
+      ? doc.relativePath.replaceAll(r'\', '/')
+      : doc.relativePath;
   if (path.contains(r'\') ||
       path.contains(':') ||
       path.split('/').any(const {'', '.', '..'}.contains) ||
@@ -301,7 +305,7 @@ ScipSource? _source(
       doc.positionEncoding > 3) {
     throw const FormatException('SCIP document');
   }
-  return source;
+  return sources[path];
 }
 
 DirectTarget? _confirmed(DirectTarget answer, DirectLocalTarget? candidate) =>
