@@ -121,6 +121,26 @@ return fs.statSync(path.join(root,"node_modules","@types"),options).isDirectory(
       expect(inputs.recheck(), contains(types.path));
     },
   );
+  for (final nanos in [1798590651388999936, 1798590651999999936]) {
+    test('replays stat just below a millisecond at ${nanos}ns', () async {
+      // Dart's setter only accepts whole milliseconds. Keep the low bits.
+      final stamp = await Process.run(
+        Platform.isWindows ? 'python' : 'python3',
+        [
+          '-c',
+          'import os,sys; os.utime(sys.argv[1], ns=($nanos, $nanos))',
+          source.path,
+        ],
+      );
+      expect(stamp.exitCode, 0, reason: stamp.stderr.toString());
+      final modified = source.lastModifiedSync();
+      prepare('return fs.statSync(a).isFile() && fs.lstatSync(a).isFile()');
+      expect(await run(), isTrue);
+      expect(inputs.recheck(), isEmpty);
+      source.setLastModifiedSync(modified.add(const Duration(milliseconds: 1)));
+      expect(inputs.recheck(), contains(source.path));
+    });
+  }
   test('stock index writes once and replays actual reads', () async {
     source.writeAsStringSync(
       '/// <reference types="pkg" />\nexport const a = Promise.resolve(1)',

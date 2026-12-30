@@ -30,12 +30,12 @@ const componentVersions = {
   'yaml': '2.9.1',
   'zimmerframe': '1.1.5',
 };
-const archiveDigest = '978fc703121682ac468c91d2fcb106bdd59514bae266a05c678d5a699abc300c';
-const archiveSize = 39641037;
+const archiveDigest = '8ec3740f5f73eae995b8d19189c800276cb10476e34efbdf268872421178ce97';
+const archiveSize = 39641227;
 const componentFiles = {
   'NOTICES': (113972, '4850d084ced45dbb80d62d650363ab0bb2f6af571edd7737325fbaab78faab1f'),
   'admission.cjs': (10258704, '0a9d795980cb8dd7437e19690ddd4d9661ee560ba6c37de887321e002aba79d2'),
-  'guard.cjs': (11322, 'e25b6e4676f88946f6599652dc90eedb30e93698d654553d8cdd213b744bac4b'),
+  'guard.cjs': (11512, '7d4c0710d1cfc77e6e62ed991d63d6da1947024f807ad4cac776c3ddd475ddac'),
   'index.cjs': (11886532, 'a44bb7fea760e510dabf59bc6508077377dff052444de4e7a42b99135c062392'),
   'lib.d.ts': (953, '0e6477e5049e579cc5de741a70ac91235252edc0468b2e569f22de9db3357786'),
   'lib.decorators.d.ts': (13153, '1ce14b81c5cc821994aa8ec1d42b220dd41b27fcc06373bce3958af7421b77d4'),

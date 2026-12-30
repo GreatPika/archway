@@ -84,6 +84,15 @@ function kind(item: fs.Stats | fs.Dirent) {
   return deny()
 }
 
+// FileStat uses whole milliseconds. Node 26 keeps the exact fraction in
+// mtimeInstant, but derives its seconds from a possibly rounded-up mtimeMs.
+// Choose the second nearest the reported time with that exact fraction.
+function modifiedMillis(info: fs.Stats) {
+  const instant = info.mtimeInstant as {epochMilliseconds: number}
+  const fraction = instant.epochMilliseconds % 1000
+  return Math.round((info.mtimeMs - fraction) / 1000) * 1000 + fraction
+}
+
 // Resolve each hop before inspecting the next segment, including dangling links.
 function inspect(op: string, file: string, hops: string[][]) {
   let current = root
@@ -159,7 +168,7 @@ function access(op: string, file: string, arg: unknown, ...extra: unknown[]) {
     } else if (op === 'statSync' || op === 'lstatSync') {
       result = info
       value = info.isSymbolicLink() ? ['link',original.readlinkSync(resolved)] :
-        [kind(info),info.size,info.mode & 511,Math.trunc(info.mtimeMs)]
+        [kind(info),info.size,info.mode & 511,modifiedMillis(info)]
     } else if (op === 'accessSync' || op === 'existsSync') {
       result = original[op](resolved,options.mode)
       value = kind(info)
