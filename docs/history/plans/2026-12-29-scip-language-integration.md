@@ -174,7 +174,7 @@ Work Budget And Cost Displacement: For each independently adoptable runtime chan
 
 ## Execution Units
 
-### [ ] Unit 1: Authorize the bounded built-in
+### [x] Unit 1: Authorize the bounded built-in
 
 Owner: ADR catalog
 Boundary: Original allocation carried forward through succession. +45–85 / −1–6 prose.
@@ -189,7 +189,7 @@ Acceptance Outcomes:
 
 Depends On: None
 
-### [ ] Unit 2: Prepare current readers and format assignment
+### [x] Unit 2: Prepare current readers and format assignment
 
 Owner: Contracts and Policy Loading
 Boundary: Private reader and format assignment before public activation. +420–620 / −35–90, plus 25–50 prose.
@@ -207,7 +207,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 1 — produces: successor authority for versioned behavior; consumed as: limits on admitted formats and schema changes
 
-### [ ] Unit 3: Decide actual and possible use kinds once
+### [x] Unit 3: Decide actual and possible use kinds once
 
 Owner: Plan
 Boundary: One direct permission decision for Assessment, paths, named queries and examples. +350–500 / −25–70.
@@ -224,7 +224,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 2 — produces: private readers and format options; consumed as: versioned predicate admission and result shapes
 
-### [ ] Unit 4: Turn a bounded stock index into detached candidates
+### [x] Unit 4: Turn a bounded stock index into detached candidates
 
 Owner: SCIP under adapters
 Boundary: Pure Dart index reader and join against detached site inputs. +430–625 / −0–15.
@@ -240,7 +240,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 1 — produces: permitted evidence allocation; consumed as: import and grant boundary for the decoder
 
-### [ ] Unit 5: Constrain child access and replay its inputs
+### [x] Unit 5: Constrain child access and replay its inputs
 
 Owner: Observations with the TypeScript component guard
 Boundary: One receipt lifecycle from actual guarded access to independent Dart IO replay. +495–725 / −5–25.
@@ -258,7 +258,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 1 — produces: external trust and IO authorization; consumed as: closed child access and physical replay boundary
 
-### [ ] Unit 6: Freeze TypeScript membership independently of the index
+### [x] Unit 6: Freeze TypeScript membership independently of the index
 
 Owner: TypeScript admission
 Boundary: Admission of explicit project inputs. +300–450 / −0–10.
@@ -276,7 +276,7 @@ Depends On:
 - Unit 3 — produces: format kind capability; consumed as: opt-in for type-bearing evidence
 - Unit 5 — produces: guarded component and checked observations; consumed as: admission access to prepared files
 
-### [ ] Unit 7: Replace the public generation for all existing commands
+### [x] Unit 7: Replace the public generation for all existing commands
 
 Owner: Public contracts and CLI
 Boundary: One breaking switch. Prepare authority and readers first. Partial deployment would strand the Dart starter or root. +300–550 / −350–700 plus 50–100 prose, bulk fixture conversion and generated outputs counted separately.
@@ -300,7 +300,7 @@ Depends On:
 - Unit 2 — produces: private schemas and readers; consumed as: sole replacement generation
 - Unit 3 — produces: kind-aware Plan and Assessment; consumed as: current query and judgment behavior
 
-### [ ] Unit 8: Conserve sites and resolve only missing evidence
+### [x] Unit 8: Conserve sites and resolve only missing evidence
 
 Owner: TypeScript syntax profile
 Boundary: One source inventory projected across frozen cells. +520–750 / −0–15.
@@ -319,7 +319,7 @@ Depends On:
 - Unit 4 — produces: detached table and join; consumed as: profile input and site reconciliation
 - Unit 6 — produces: frozen configuration files, modes and options; consumed as: per-cell projection of one inventory
 
-### [ ] Unit 9: Prove declarations and selected package instances
+### [x] Unit 9: Prove declarations and selected package instances
 
 Owner: TypeScript package evidence
 Boundary: Manifest declarations at admission and selected uses at resolution. +460–680 / −0–10.
@@ -339,7 +339,7 @@ Depends On:
 - Unit 6 — produces: admitted project roots and options; consumed as: independent declaration and workspace inputs
 - Unit 8 — produces: classified operands and resolution evidence; consumed as: selected use and entry requests
 
-### [ ] Unit 10: Publish guarded projects through Inspection
+### [x] Unit 10: Publish guarded projects through Inspection
 
 Owner: TypeScript inspection binding
 Boundary: Private complete session from opening to replay. +385–560 / −10–35.
@@ -360,7 +360,7 @@ Depends On:
 - Unit 5 — produces: admitted receipts and replay; consumed as: pre-transfer validation and final input interval
 - Unit 9 — produces: complete admission and classified target evidence; consumed as: frozen declarations and acquisition batches
 
-### [ ] Unit 11: Publish verified components in the user store
+### [x] Unit 11: Publish verified components in the user store
 
 Owner: Setup and release inputs
 Boundary: Release manifest, build and digest publication with read-only binding preflight. +500–900 / −0–20 delivery including tests, plus 10–25 prose.
@@ -378,7 +378,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 10 — produces: complete guarded supplier; consumed as: release component payload and read-only qualification consumer
 
-### [ ] Unit 12: Enable TypeScript opt-in on the installed CLI
+### [x] Unit 12: Enable TypeScript opt-in on the installed CLI
 
 Owner: CLI composition
 Boundary: One public switch for policy, check, setup and init. +250–375 / −20–50, plus 35–70 prose.
@@ -400,7 +400,7 @@ Depends On:
 - Unit 10 — produces: complete private supplier; consumed as: sole additional binding
 - Unit 11 — produces: trusted release store and preflight; consumed as: setup writes and inspection reads
 
-### [ ] Unit 13: Render observed dependencies without changing permission maps
+### [x] Unit 13: Render observed dependencies without changing permission maps
 
 Owner: CLI export and Explorer
 Boundary: One additional export mode with both renderers and Linux bundle checks. +370–550 / −10–40, plus 10–25 prose.
@@ -417,7 +417,7 @@ Acceptance Outcomes:
 Depends On:
 - Unit 12 — produces: installed versioned inspection route and diagnostics; consumed as: actual export input for v5 projects
 
-### [ ] Unit 14: Check the repository through the installed mixed route
+### [x] Unit 14: Check the repository through the installed mixed route
 
 Owner: Root policy and package CI
 Boundary: Only switch the self-check once both suppliers work. +270–415 / −15–55, plus 25–50 prose.
@@ -447,7 +447,7 @@ Depends On:
 - Unit 12 — produces: installed opt-in and setup; consumed as: prepared self-check and recovery route
 - Unit 13 — produces: ordinary and actual Explorer consumers; consumed as: migrated root rendering inputs and qualification
 
-### [ ] Unit 15: Measure reuse on a private second language
+### [x] Unit 15: Measure reuse on a private second language
 
 Owner: Private portability exercise
 Boundary: Separate incremental target +500–1,500 / −0–40 for a successful trial including shared adjustments and proof. Account failed attempts separately.
