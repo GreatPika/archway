@@ -159,19 +159,27 @@ Iterable<String> _authoredTools() {
 
 // The compiler preprocessor enumerates literal imports independently of
 // Archway's syntax inventory and SCIP. No inspected module is loaded.
-Iterable<(String, String, String?)> _sourceImports(Iterable<String> files) {
+Iterable<(String, String, String, String)> _sourceImports(
+  Iterable<String> files,
+) {
   final probe = Process.runSync('node', [
     '-e',
     r'''
 const ts = require('./tool/typescript/node_modules/typescript');
-const {readFileSync} = require('node:fs');
+const {readFileSync, realpathSync} = require('node:fs');
+const {isBuiltin} = require('node:module');
 const {dirname, join} = require('node:path').posix;
+const {pathToFileURL} = require('node:url');
 const imports = process.argv.slice(1).flatMap(source => {
   const text = readFileSync(source, 'utf8');
   return ts.preProcessFile(text, true, true).importedFiles.map(({fileName}) => {
-    const target = fileName.startsWith('.')
-      ? join(dirname(source), fileName.replace(/\.js$/, '') + '.ts') : null;
-    return [source, fileName, target];
+    if (fileName.startsWith('.')) {
+      const target = join(dirname(source), fileName.replace(/\.js$/, '') + '.ts');
+      return [source, fileName, 'local', target];
+    }
+    if (isBuiltin(fileName)) return [source, fileName, 'builtin', fileName];
+    const root = realpathSync(join('tool/typescript/node_modules', fileName));
+    return [source, fileName, 'external', pathToFileURL(root + '/').href];
   });
 });
 process.stdout.write(JSON.stringify(imports));
@@ -181,7 +189,12 @@ process.stdout.write(JSON.stringify(imports));
   expect(probe.exitCode, 0, reason: probe.stderr.toString());
   final rows = jsonDecode(probe.stdout as String) as List<Object?>;
   return rows.cast<List<Object?>>().map(
-    (row) => (row[0] as String, row[1] as String, row[2] as String?),
+    (row) => (
+      row[0] as String,
+      row[1] as String,
+      row[2] as String,
+      row[3] as String,
+    ),
   );
 }
 
@@ -189,15 +202,19 @@ void _verifySources(Map<String, Object?> report) {
   final files = _authoredTools();
   expect(_files(report, 'tools'), unorderedEquals(files));
   final edges = jsonObjects(jsonObject(report['facts'])['edges']);
-  expect([
-    for (final edge in edges)
-      if (edge['project_id'] == 'tools')
-        (
-          edge['source'],
-          edge['specifier'],
-          jsonObject(edge['resolution'])['path'],
-        ),
-  ], unorderedEquals(_sourceImports(files)));
+  final imports = edges.where((edge) => edge['project_id'] == 'tools').map((
+    edge,
+  ) {
+    final resolution = jsonObject(edge['resolution']);
+    final kind = resolution['kind'];
+    return (
+      edge['source'],
+      edge['specifier'],
+      kind,
+      resolution[kind == 'local' ? 'path' : 'identity'],
+    );
+  });
+  expect(imports, unorderedEquals(_sourceImports(files)));
 }
 
 class _InstalledChecks {
