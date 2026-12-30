@@ -173,6 +173,14 @@ const _invalidProbes = {
   'invalid option': ('statSync', {'throwIfNoEntry': 0}),
 };
 
+Map<String, List<Object?>> _invalidTargets([String root = '']) => {
+  'relative local': ['fake.ts', 'fake.ts'],
+  'relative npm': ['npm', 'fake', null, 'node_modules/fake'],
+  'unobserved local': [p.join(root, 'fake.ts'), 'fake.ts'],
+  'unobserved npm': ['npm', 'fake', null, p.join(root, 'node_modules', 'fake')],
+  'wrong projection': [p.join(root, 'src', 'b.ts'), 'src/a.ts'],
+};
+
 void _rejectBatches() {
   for (final fault in [
     'duplicate',
@@ -180,9 +188,13 @@ void _rejectBatches() {
     'substitution',
     'drift',
     ..._invalidProbes.keys,
+    ..._invalidTargets().keys,
   ]) {
     test('$fault rejects the whole acquired batch after admission', () async {
       _fault = fault;
+      if (_invalidTargets().containsKey(fault)) {
+        _put('src/a.ts', 'import "fake";');
+      }
       final result = await _check();
       expect(_events, contains('closed profile'));
       _expectFailedBatch(result);
@@ -250,6 +262,9 @@ ProjectRequest _request() {
 }
 
 void _alterProfile(List<String> lines) {
+  if (_invalidTargets(_root)[_fault] case final List<Object?> target) {
+    _replaceTarget(lines, target);
+  }
   if (_invalidProbes[_fault] case (final operation, final options)) {
     final absent = p.join(_root, 'absent.ts');
     lines.first = jsonEncode([
@@ -267,4 +282,13 @@ void _alterProfile(List<String> lines) {
     cells.last = cells.first;
     lines.last = jsonEncode(end);
   }
+}
+
+void _replaceTarget(List<String> lines, List<Object?> target) {
+  final end = jsonDecode(lines.last) as Map<String, Object?>;
+  final cells = (end['result']! as List<Object?>).cast<List<Object?>>();
+  final sites =
+      cells.singleWhere((c) => c.first == 'src/a.ts').last as List<Object?>;
+  (sites.single as List<Object?>).last = target;
+  lines.last = jsonEncode(end);
 }

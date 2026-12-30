@@ -122,6 +122,22 @@ class GuardedInputs {
   }
 }
 
+extension GuardedRealpaths on GuardedInputs {
+  /// Successful realpath receipts, including routes through observed links.
+  Iterable<String> get resolvedPaths sync* {
+    for (final entry in _first.entries) {
+      if (entry.value.changed || !entry.key.startsWith('["realpathSync",')) {
+        continue;
+      }
+      final payload = jsonDecode(entry.value.payload);
+      if (payload case [final String path, _, final String value]
+          when value == path) {
+        yield path;
+      }
+    }
+  }
+}
+
 // Check the guard's normalized keys before replay, including negative probes.
 // A missing route never reaches the operation-specific reader.
 void _checkOptions(String op, Map<String, Object?> options) {

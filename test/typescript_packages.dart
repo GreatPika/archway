@@ -226,6 +226,10 @@ void _judgments(
   final rows = {'app': project};
   final assessment = assignEvidence(plan, [_app], rows)
     ..projectEvidence(plan, rows, {});
+  expect(
+    assessment.violations.map((v) => v['code']),
+    isNot(contains('PACKAGE_DEPENDENCY_REQUIRED_MISSING')),
+  );
   _declarationBans(assessment);
   _useBans(assessment, cell, use.entryMissing);
 }
@@ -252,6 +256,8 @@ void _useBans(
 void _packages() {
   group('package evidence', () {
     _unusedDeclarations();
+    _selfImport();
+    _typeProvider();
     _providers();
     _aliases();
     _instances();
@@ -280,7 +286,7 @@ void _unusedDeclarations() {
     final roots = result.admission.declarations;
     expect(roots.keys, unorderedEquals(['app/', 'workspace/', 'missing/']));
     final app = roots['app/']!;
-    expect(app.mainNamePresence('peer'), (present: true, complete: true));
+    _peerDeclaration(app);
     expect(roots['missing/']!.mainManifest, isNull);
     expect(
       app
@@ -440,4 +446,74 @@ void _instances() {
     ]);
     expect(targets.map((t) => t.identity).toSet(), hasLength(2));
   });
+}
+
+void _selfImport() {
+  test('self-reference precedes same-name installation', () async {
+    const files = {'use.mts': 'import "foo";', 'a.mts': _value};
+    _installLookup(files);
+    final rows = await _preparedProfile(files, [], false);
+    final use = rows.entries.singleWhere((e) => e.key.file == 'use.mts').value;
+    expect((use.facts.single.target as DirectLocalTarget).path, 'a.mts');
+  });
+}
+
+void _typeProvider() {
+  test(
+    'named type reference preserves literal and selected provider',
+    () async {
+      const files = {'use.mts': '/// <reference types="node" />'};
+      _installLookup(files);
+      final rows = await _preparedProfile(files, [], false);
+      final fact = rows.values.single.facts.single;
+      final target = fact.target as DirectNamedTarget;
+      expect(
+        (fact.specifier, fact.typeOnly, target.dependencyKey),
+        ('node', true, 'npm:@types/node'),
+      );
+      expect(
+        target.identity,
+        Uri.directory(p.join(_root, 'node_modules/@types/node')).toString(),
+      );
+    },
+  );
+}
+
+void _installLookup(Map<String, String> files) {
+  files.forEach(_put);
+  _put(
+    'app.json',
+    '{"compilerOptions":{"module":"NodeNext"},"files":${jsonEncode(files.keys.toList())}}',
+  );
+  const packages = ['foo', 'node', '@types/node'];
+  final manifest = {
+    'name': 'foo',
+    'exports': './a.mts',
+    'dependencies': {for (final name in packages) name: '1.0.0'},
+  };
+  _put('package.json', jsonEncode(manifest));
+  _put(
+    'package-lock.json',
+    jsonEncode({
+      'lockfileVersion': 3,
+      'packages': {
+        '': manifest,
+        for (final name in packages) 'node_modules/$name': {'version': '1.0.0'},
+      },
+    }),
+  );
+  for (final name in packages) {
+    final file = name == '@types/node' ? 'index.d.ts' : 'runtime.js';
+    _put('node_modules/$name/$file', '');
+    _put(
+      'node_modules/$name/package.json',
+      '{"name":"$name","version":"1.0.0","main":"$file"}',
+    );
+  }
+}
+
+void _peerDeclaration(PackageDeclarationRoot app) {
+  final peer = app.collections['peer_dependencies']!.names['peer']!.single;
+  expect((peer.pointer, peer.range), ('/peerDependencies/peer', '2'));
+  expect(app.mainNamePresence('peer'), (present: true, complete: true));
 }

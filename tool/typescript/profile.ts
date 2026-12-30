@@ -59,18 +59,25 @@ function resolve(cell: Cell, kind: string, spec: string, mode: ts.ResolutionMode
   const { route, options } = cell
   let file: string | undefined
   let external = false
+  let provider: string | undefined
   if (kind === 'path') {
     file = path.resolve(path.dirname(route), spec)
     if (!ts.sys.fileExists(file)) return null
   } else if (kind === 'types') {
-    file = ts.resolveTypeReferenceDirective(spec, route, options, ts.sys, undefined, undefined, mode)
-      .resolvedTypeReferenceDirective?.resolvedFileName
+    const directive = ts.resolveTypeReferenceDirective(spec, route, options, ts.sys, undefined, undefined, mode)
+      .resolvedTypeReferenceDirective
+    file = directive?.resolvedFileName
+    external = directive?.isExternalLibraryImport === true
+    if (external) {
+      provider = directive?.packageId?.name
+      if (!provider) return null
+    }
   } else {
     const result = ts.resolveModuleName(spec, route, options, ts.sys, undefined, undefined, mode).resolvedModule
     file = result?.resolvedFileName
     external = result?.isExternalLibraryImport === true
   }
-  return file ? { file: fs.realpathSync(path.normalize(file)), external } : null
+  return file ? { file: fs.realpathSync(path.normalize(file)), external, provider } : null
 }
 
 function project(

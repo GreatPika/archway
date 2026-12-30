@@ -213,13 +213,15 @@ export class Packages {
     }
   }
 
-  private mayResolveSelf(start: string, key: string) {
+  private selfReference(start: string, key: string): Instance | null | undefined {
     for (let dir = start; dir === this.root || inside(this.root, dir); dir = path.dirname(dir)) {
       if (!stat(path.join(dir, 'package.json'))) continue
       const scope = this.manifest(dir)
-      return !scope || (scope.name === key && scope.exports !== undefined)
+      if (!scope) return null
+      if (scope.name === key && scope.exports !== undefined)
+        return { directory: dir, manifest: scope, workspace: true }
+      return
     }
-    return false
   }
 
   private select(start: string, key: string) {
@@ -333,7 +335,7 @@ export class Packages {
   resolve(
     route: string,
     spec: string,
-    resolution: { file: string; external: boolean } | null,
+    resolution: { file: string; external: boolean; provider?: string } | null,
     typeOnly: boolean,
     options: ts.CompilerOptions,
     requireMode: boolean,
@@ -342,7 +344,9 @@ export class Packages {
     const start = path.dirname(route)
     const file = resolution?.file
     const inModules = file && relative(this.root, file).split('/').includes('node_modules')
-    if (isBuiltin(spec)) {
+    const provider = resolution?.provider
+    if (provider && packageHead.exec(provider)?.[0] !== provider) return null
+    if (!provider && isBuiltin(spec)) {
       if (
         file ||
         (!spec.startsWith('node:') && this.route(start, spec)) ||
@@ -351,12 +355,20 @@ export class Packages {
         return null
       return ['node', spec.replace(/^node:/, '').split('/')[0], null]
     }
-    const key = packageHead.exec(spec)?.[0]
+    const key = provider ?? packageHead.exec(spec)?.[0]
     if (!key) return inModules || !file ? null : this.paths(file)
     // Compiler paths do not rewrite bare Node requests in emitted JavaScript.
     const localAlias = file && !inModules && !resolution.external
     if (localAlias && (typeOnly || options.moduleResolution === ts.ModuleResolutionKind.Bundler))
       return this.paths(file)
+    if (!typeOnly && options.moduleResolution !== ts.ModuleResolutionKind.Node10) {
+      const self = this.selfReference(start, key)
+      if (self === null) return null
+      if (self) {
+        const runtime = runtimeEntry(self, spec.slice(key.length + 1), options, requireMode)
+        return file && runtime === file ? this.paths(file) : null
+      }
+    }
     const target = this.select(start, key)
     // A local compiler result can also come from baseUrl or the types condition
     // of a package self-reference, even when every paths substitution failed.
@@ -366,8 +378,7 @@ export class Packages {
       options.paths &&
       !options.baseUrl &&
       /\.(?:[cm]?ts|tsx)$/.test(file) &&
-      !/\.d\.[cm]?ts$/.test(file) &&
-      (options.moduleResolution === ts.ModuleResolutionKind.Node10 || !this.mayResolveSelf(start, key))
+      !/\.d\.[cm]?ts$/.test(file)
     )
       return this.paths(file)
     if (!target) return null

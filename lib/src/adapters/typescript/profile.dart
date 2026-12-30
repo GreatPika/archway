@@ -32,8 +32,10 @@ Future<Map<SourceCell, CellEvidence>> profileTypeScript(
       !inputs.accepted) {
     throw const FormatException('Profile coverage');
   }
-  final hashes = _hashes(files, index);
-  return _join(index, cells, rows, hashes);
+  final targets = _Targets(index, inputs.root, files);
+  final result = _join(index, cells, rows, targets);
+  targets.verify(inputs);
+  return result;
 }
 
 Map<String, Object> _request(
@@ -63,13 +65,8 @@ Map<SourceCell, CellEvidence> _join(
   ScipIndex index,
   Map<(String, String), SourceCell> cells,
   List<Object?> rows,
-  Map<String, String> hashes,
+  _Targets targets,
 ) {
-  final sources = index.sourcesByFile;
-
-  final targets = {
-    for (final source in sources.values) source.uri: source.file,
-  };
   final result = <SourceCell, CellEvidence>{};
   for (final row in rows) {
     if (row case [
@@ -80,7 +77,7 @@ Map<SourceCell, CellEvidence> _join(
     ]) {
       final cell = cells.remove((file, id));
       if (cell == null) throw const FormatException('Foreign or repeated cell');
-      if (hash != hashes[file]) {
+      if (hash != targets.hashes[file]) {
         throw const FormatException('Profile identity');
       }
       result[cell] = index.join(
@@ -131,7 +128,7 @@ Map<String, Object?> _document(
   };
 }
 
-Site _site(Object? row, Map<String, String> targets) {
+Site _site(Object? row, _Targets targets) {
   if (row case [final int start, final int end]) return _gap(start, end);
   if (row
       case [
@@ -158,7 +155,7 @@ Site _site(Object? row, Map<String, String> targets) {
       relation: DependencyRelation(kind, participatesInGraph: true),
       typeOnly: typeOnly,
       allowCandidate: bypass,
-      resolved: _target(target, targets),
+      resolved: targets.decode(target),
     );
   }
   throw const FormatException('Profile site');
@@ -173,44 +170,94 @@ Site _gap(int start, int end) => (
   resolved: null,
 );
 
-DirectTarget? _target(Object? value, Map<String, String> targets) {
-  if (value == null) return null;
-  if (value case [final String physical, final String relative]) {
-    final uri = Uri.file(physical).toString();
-    return DirectLocalTarget(
-      canonicalFileUri: uri,
-      path: targets[uri] ?? projectEntryFile(relative).file,
-      viaPath: null,
-    );
-  }
-  return _named(value);
-}
+class _Targets {
+  final String root;
+  final Map<String, String> sources;
+  final _pending = <String>{};
 
-DirectNamedTarget _named(Object value) {
-  if (value case ['node', final String name, null]
-      when typeScriptProjectFormat.admitsUseSelector('node:$name')) {
-    return DirectNamedTarget(
-      DirectNamedTargetKind.builtin,
-      'node:$name',
-      'node:$name',
-    );
+  final Map<String, String> hashes;
+
+  _Targets(ScipIndex index, this.root, Set<String> files)
+    : hashes = _hashes(files, index),
+      sources = {
+        for (final source in index.sourcesByFile.values)
+          source.uri: source.file,
+      };
+
+  void verify(GuardedInputs inputs) {
+    if (_pending.isEmpty) return;
+    _pending.removeAll(inputs.resolvedPaths);
+    if (_pending.isNotEmpty) {
+      throw const FormatException('Unobserved profile target');
+    }
   }
-  if (value
-      case [
-        'npm',
-        final String name,
-        final String? entry,
-        final String directory,
-      ]
-      when typeScriptProjectFormat.nativeNames.admits(name)) {
-    final projection = projectEntryFile(entry);
-    return DirectNamedTarget(
-      DirectNamedTargetKind.external,
-      Uri.directory(directory).toString(),
-      typeScriptProjectFormat.packageKey(name),
-      entryFile: projection.file,
-      entryFileFailure: projection.failure,
-    );
+
+  Uri _expect(String physical, {String? relative}) {
+    final uri = Uri.file(physical);
+    final base = Uri.directory(root);
+    if (!uri.isAbsolute ||
+        uri.toFilePath() != physical ||
+        !uri.toString().startsWith(base.toString()) ||
+        (relative != null &&
+            uri.pathSegments.skip(base.pathSegments.length - 1).join('/') !=
+                relative)) {
+      throw const FormatException('Profile target identity');
+    }
+    _pending.add(physical);
+    return uri;
   }
-  throw const FormatException('Profile target');
+
+  void _expectEntry(String directory, String entry) {
+    final parts = entry.split('/');
+    if (parts.any((part) => part.isEmpty || part == '.' || part == '..')) {
+      throw const FormatException('Profile entry');
+    }
+    final file = Uri.directory(directory).resolveUri(Uri(pathSegments: parts));
+    _expect(file.toFilePath());
+  }
+
+  DirectTarget? decode(Object? value) {
+    if (value == null) return null;
+    if (value case [final String physical, final String relative]) {
+      final uri = _expect(physical, relative: relative).toString();
+      return DirectLocalTarget(
+        canonicalFileUri: uri,
+        path: sources[uri] ?? projectEntryFile(relative).file,
+        viaPath: null,
+      );
+    }
+    return _named(value);
+  }
+
+  DirectNamedTarget _named(Object value) {
+    if (value case ['node', final String name, null]
+        when typeScriptProjectFormat.admitsUseSelector('node:$name')) {
+      return DirectNamedTarget(
+        DirectNamedTargetKind.builtin,
+        'node:$name',
+        'node:$name',
+      );
+    }
+    if (value
+        case [
+          'npm',
+          final String name,
+          final String? entry,
+          final String directory,
+        ]
+        when typeScriptProjectFormat.nativeNames.admits(name)) {
+      _expect(directory);
+      _expectEntry(directory, 'package.json');
+      if (entry != null) _expectEntry(directory, entry);
+      final projection = projectEntryFile(entry);
+      return DirectNamedTarget(
+        DirectNamedTargetKind.external,
+        Uri.directory(directory).toString(),
+        typeScriptProjectFormat.packageKey(name),
+        entryFile: projection.file,
+        entryFileFailure: projection.failure,
+      );
+    }
+    throw const FormatException('Profile target');
+  }
 }
