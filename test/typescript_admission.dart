@@ -83,6 +83,7 @@ void main() {
   _modeCases();
   _bundlerDefault();
   _unsupportedOptions();
+  _baseUrlCases();
 }
 
 void _prepareOverlap() {
@@ -260,6 +261,29 @@ void _bundlerDefault() {
       expect(implicit.admission.contextId, explicit.admission.contextId);
     },
   );
+}
+
+void _baseUrlCases() {
+  for (final (module, resolution, inherited) in [
+    ('ESNext', 'Bundler', false),
+    ('Node20', 'Node16', true),
+    ('NodeNext', 'NodeNext', true),
+    ('ES2020', 'Node10', true),
+  ]) {
+    test(
+      '$module/$resolution qualifies baseUrl against its release compiler',
+      () async {
+        const option = '"baseUrl":"./src"';
+        if (inherited) _put('base.json', '{"compilerOptions":{$option}}');
+        _put('app.json', '''{${inherited ? '"extends":"./base.json",' : ''}
+        "compilerOptions":{"module":"$module","moduleResolution":"$resolution"
+          ${inherited ? '' : ',$option'}},"files":["a.ts"]}''');
+        final context = (await _admit()).single;
+        expect(context.sources.keys, ['a.ts']);
+        expect(context.gap, resolution == 'Node10' ? isNull : isNotNull);
+      },
+    );
+  }
 }
 
 void _unsupportedOptions() {

@@ -36,6 +36,8 @@ function qualify(parsed: ts.ParsedCommandLine) {
   const resolution = options.module === undefined ? undefined : defaults.get(options.module)
   if (resolution !== undefined) {
     options.moduleResolution ??= resolution
+    // Native TypeScript removed baseUrl. Only the legacy Node10 oracle retains it.
+    if (options.baseUrl !== undefined) return 'unsupported option'
     if (options.moduleResolution === resolution) return gap
   }
   if (options.module === ts.ModuleKind.ES2020 &&
