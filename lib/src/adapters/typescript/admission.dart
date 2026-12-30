@@ -160,7 +160,9 @@ Map<String, TypeScriptSource> _sources(
 }
 
 final class TypeScriptDeclaration extends PackageDependencyOccurrence {
+  @override
   final String pointer;
+  @override
   final String range;
   const TypeScriptDeclaration(
     super.path,

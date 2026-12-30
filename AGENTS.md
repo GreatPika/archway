@@ -38,7 +38,7 @@ For CLI help, use `dart run bin/archway.dart --help`.
 - Apply [testing rules](.agents/rules/testing.md) to tests and support.
 - For diagnostics and suppressions, follow [static analysis](.agents/rules/static-analysis.md).
 - Apply [README rules](.agents/rules/readme.md) to README edits and reviews.
-- After [Explorer](tool/explorer/) edits, run `npm ci --ignore-scripts`, `npm run build` and `npm test` there.
+- After [Explorer](tool/explorer/) edits, follow the [build and test procedure](tool/ci/README.md#explorer).
 - See [CI](tool/ci/README.md) for fixtures and installed checks.
 - Follow [GitHub release notes](.agents/rules/releases.md) for drafts, reviews and change links.
 - Close implementation work only after acceptance and integration.

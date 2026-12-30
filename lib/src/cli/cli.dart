@@ -18,6 +18,7 @@ import 'cli_output.dart';
 import 'explorer_dictionary.dart';
 import 'invocation.dart';
 import 'mermaid.dart';
+import 'observed_map.dart';
 import 'skill.dart';
 
 export 'cli_output.dart' show CliStreams, archwayVersion;
@@ -86,28 +87,52 @@ class CLI {
       root,
       invocation.options['--policy'] ?? 'architecture.yaml',
     );
-    if (invocation.command == 'check') {
-      final report = await Inspection.deferred(
-        () => bindings,
-        cancelled: cancelled,
-        onCheckedInputs: onCheckedInputs,
-      ).check(selection);
-      return renderer.write(
-        CliOutcome.inspection(
-          CliIdentity('check', root, selection.policyPath, report.policyHash),
-          report,
-        ),
-      );
+    if (invocation.requiresInspection) {
+      return _inspect(invocation, selection, renderer);
     }
     return _runPolicy(invocation, selection, renderer);
+  }
+
+  Future<int> _inspect(
+    Invocation invocation,
+    RepositorySelection selection,
+    CliRenderer renderer,
+  ) async {
+    final actual = invocation.command == 'export';
+    final report = await Inspection.deferred(
+      () => bindings,
+      cancelled: cancelled,
+      onCheckedInputs: onCheckedInputs,
+    ).check(selection, includeDeclarations: actual);
+    final identity = CliIdentity(
+      invocation.command,
+      selection.root,
+      selection.policyPath,
+      report.policyHash,
+    );
+    if (!actual) {
+      return renderer.write(CliOutcome.inspection(identity, report));
+    }
+    final result = CliOutcome(
+      identity,
+      CliStatus.parse(report.status),
+      invocation.exportPayload,
+      exportDiagnostics(report),
+      projectVersions: report.projectVersions,
+    );
+    if (report.payload['policy_valid'] != true) return renderer.write(result);
+    return _export(invocation, selection, renderer, (
+      result,
+      (dictionary) =>
+          _renderObserved(report, invocation, selection.policyPath, dictionary),
+    ));
   }
 
   // A single admitted load supplies policy identity and diagnostics to either a
   // completed query or export. Keeping publication here prevents an export write
   // from bypassing load failure and cancellation.
   // Active vocabulary usage errors share the accepted-load publication boundary.
-  // Measured complexity 11 and maintainability 0.496 preserve that transaction.
-  // ignore: halstead-volume, source-lines-of-code, cyclomatic-complexity, maintainability-index
+  // ignore: halstead-volume, source-lines-of-code
   Future<int> _runPolicy(
     Invocation invocation,
     RepositorySelection selection,
@@ -143,6 +168,26 @@ class CLI {
       diagnostics,
     );
     if (plan == null) return renderer.write(result);
+    return _export(invocation, selection, renderer, (
+      result,
+      (dictionary) => invocation.options['--format'] == 'html'
+          ? formatExplorerHtml(
+              plan,
+              selection.policyPath,
+              outputPath: invocation.options['--out'],
+              dictionary: dictionary,
+            )
+          : formatMermaid(plan, identity.policyHash as String),
+    ));
+  }
+
+  Future<int> _export(
+    Invocation invocation,
+    RepositorySelection selection,
+    CliRenderer renderer,
+    (CliOutcome, String Function(Map<String, Object?>?)) publication,
+  ) async {
+    final (result, render) = publication;
     final dictionaryPath = invocation.options['--explorer-dictionary'];
     Map<String, Object?>? dictionary;
     if (dictionaryPath != null) {
@@ -166,25 +211,29 @@ class CLI {
         );
       }
     }
-    final document = invocation.options['--format'] == 'html'
-        ? formatExplorerHtml(
-            plan,
-            selection.policyPath,
-            outputPath: invocation.options['--out'],
-            dictionary: dictionary,
-          )
-        : formatMermaid(plan, identity.policyHash as String);
     return renderer.export(
       result,
       RenderedExport(
         selection,
-        document,
+        render(dictionary),
         invocation.options['--out'],
         invocation.options.containsKey('--overwrite'),
         dictionaryPath: dictionaryPath,
       ),
     );
   }
+}
+
+String _renderObserved(
+  Report report,
+  Invocation invocation,
+  String policyPath,
+  Map<String, Object?>? dictionary,
+) {
+  final graph = observedMap(report);
+  if (invocation.options['--format'] != 'html') return observedMermaid(graph);
+  graph['source'] = explorerSource(policyPath, invocation.options['--out']);
+  return explorerPage(graph, dictionary);
 }
 
 bool _writeInformation(List<String> args, CliStreams streams) {

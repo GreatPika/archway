@@ -31,6 +31,7 @@ ${commandGrammar.join('\n')}
 
 Use `archway COMMAND --help` for details and `archway --version` for identity.
 Read JSON status, diagnostics and payload even on nonzero exit. Export sends diagnostics to stderr.
+Use export --actual on prepared projects for observed links. Check exits 1 and 2 can include a map with violations or gaps.
 
 ${CliStatus.values.map((status) => '${status.wireName}=${status.exitCode}').join(', ')}
 

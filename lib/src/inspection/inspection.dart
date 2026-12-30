@@ -70,7 +70,11 @@ class Inspection {
   // Only the independent G recheck permits the final completeness decision.
   // All admissions precede extraction and returned sessions retire before merge and independent replay; keep that failure bracket together.
   // ignore: cyclomatic-complexity, halstead-volume, maintainability-index, source-lines-of-code
-  Future<Report> check(RepositorySelection selection) async {
+  Future<Report> check(
+    RepositorySelection selection, {
+    bool includeDeclarations = false,
+  }) async {
+    final declarations = includeDeclarations ? <Map<String, String>>[] : null;
     final loaded = await loadPlanWithFormats(
       selection,
       formats: () => bindings.formats,
@@ -491,6 +495,7 @@ class Inspection {
         paths: structuralConflicts,
         originalChanged: inputs.originalChanged,
       ), evidence);
+      assessment.declarations = declarations;
       final qualifiedCoverage = assessment.projectEvidence(
         plan,
         evidence,
@@ -625,6 +630,7 @@ class Inspection {
         'nodes': plan?.nodeCount ?? 0,
       },
       diagnostics,
+      declarations: declarations ?? const [],
       projectVersions: [
         for (final project in orderedProjects)
           {

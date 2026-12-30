@@ -21,7 +21,7 @@ String formatExplorerHtml(
   Map<String, Object?>? dictionary,
 }) {
   final graph = {
-    'source': _explorerSource(policyPath, outputPath),
+    'source': explorerSource(policyPath, outputPath),
     'root_layers': plan.rootLayersJson,
     'subsystems': [
       for (final group in plan.subsystems) _explorerSubsystem(plan, group),
@@ -42,6 +42,13 @@ String formatExplorerHtml(
         for (final target in node.allows) {'from': node.id, 'to': target},
     ],
   };
+  return explorerPage(graph, dictionary);
+}
+
+String explorerPage(
+  Map<String, Object?> graph,
+  Map<String, Object?>? dictionary,
+) {
   final page = utf8.decode(zlib.decode(base64Decode(explorerTemplate)));
   final pageWithDictionary = dictionary == null
       ? page
@@ -49,7 +56,7 @@ String formatExplorerHtml(
   return _embedExplorerJson(pageWithDictionary, 'archway-data', graph);
 }
 
-Map<String, String> _explorerSource(String policyPath, String? outputPath) {
+Map<String, String> explorerSource(String policyPath, String? outputPath) {
   // --out is normalized relative to the project. Stdout assumes a root file.
   final depth = '/'.allMatches(outputPath ?? '').length;
   return {
@@ -200,9 +207,9 @@ class CliOutcome {
     this.identity,
     this.status,
     this.payload,
-    List<Map<String, Object?>> diagnostics,
-  ) : diagnostics = List.unmodifiable(diagnostics),
-      projectVersions = const [];
+    List<Map<String, Object?>> diagnostics, {
+    this.projectVersions = const [],
+  }) : diagnostics = List.unmodifiable(diagnostics);
 
   CliOutcome.inspection(this.identity, Report report)
     : status = CliStatus.parse(report.status),
@@ -216,7 +223,7 @@ class CliOutcome {
       CliOutcome(identity, CliStatus.error, payload, [
         ...diagnostics,
         cliDiagnostic(code, 'error', message, path: path),
-      ]);
+      ], projectVersions: projectVersions);
 
   Map<String, Object?> toJson() => {
     'command': identity.command,
@@ -272,7 +279,7 @@ class CliRenderer {
     final completed = renderedExport.outputPath == null
         ? result
         : await _writeExport(result, renderedExport);
-    if (completed.exitCode == 0 && renderedExport.outputPath == null) {
+    if (renderedExport.outputPath == null) {
       streams.stdout.write(renderedExport.document);
     }
     return write(completed);

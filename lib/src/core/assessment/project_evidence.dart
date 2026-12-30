@@ -319,6 +319,8 @@ class DeclarationRootBuilder {
 }
 
 class PackageDependencyOccurrence {
+  String? get pointer => null;
+  String? get range => null;
   final String path;
   final DeclarationPathDetail? detail;
   final bool main;
@@ -515,7 +517,7 @@ Map<String, Object?> directRangeWire(String source, DirectSpan span) => {
 /// Report view over admitted wire fields, without retaining assessment-only data.
 /// Original facts and targets remain untouched through recording and judgment.
 final class InspectionFactRow extends UnmodifiableMapBase<String, Object?> {
-  InspectionFactRow(this.projectId, DirectDependencyFact fact)
+  InspectionFactRow(this.projectId, DirectDependencyFact fact, {String? entry})
     : _contextId = fact.contextId,
       _source = fact.source,
       span = fact.span,
@@ -525,11 +527,14 @@ final class InspectionFactRow extends UnmodifiableMapBase<String, Object?> {
       _localTarget = fact.target is DirectLocalTarget
           ? fact.target as DirectLocalTarget
           : null,
-      _namedResolution = switch (fact.target) {
-        DirectNamedTarget(:final kind, :final identity) => (
-          kind: kind.name,
-          identity: identity,
-        ),
+      namedTarget = switch (fact.target) {
+        DirectNamedTarget(:final kind, :final identity, :final dependencyKey) =>
+          (
+            kind: kind.name,
+            identity: identity,
+            dependencyKey: dependencyKey,
+            entryFile: entry,
+          ),
         _ => null,
       };
 
@@ -541,7 +546,7 @@ final class InspectionFactRow extends UnmodifiableMapBase<String, Object?> {
   final String _specifier;
   final bool _typeOnly;
   final DirectLocalTarget? _localTarget;
-  final ({String kind, String identity})? _namedResolution;
+  final NamedResolution? namedTarget;
 
   @override
   Iterable<String> get keys => const [
@@ -564,14 +569,21 @@ final class InspectionFactRow extends UnmodifiableMapBase<String, Object?> {
     'kind' => _kind,
     'specifier' => _specifier,
     'type_only' => _typeOnly,
-    'resolution' => _targetWire(_localTarget, _namedResolution),
+    'resolution' => _targetWire(_localTarget, namedTarget),
     _ => null,
   };
 }
 
+typedef NamedResolution = ({
+  String kind,
+  String identity,
+  String dependencyKey,
+  String? entryFile,
+});
+
 Map<String, Object?> _targetWire(
   DirectLocalTarget? local,
-  ({String kind, String identity})? named,
+  NamedResolution? named,
 ) {
   if (local != null) {
     return {

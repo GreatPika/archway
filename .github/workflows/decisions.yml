@@ -7,6 +7,9 @@ on:
     paths: &inputs
       - 'docs/adr/**'
       - 'lib/**'
+      - 'contracts/json/**'
+      - 'tool/typescript/**'
+      - 'tool/explorer/**'
       - tool/validation/verify_adr.py
       - test/tool/test_verify_adr.py
       - .github/workflows/decisions.yml

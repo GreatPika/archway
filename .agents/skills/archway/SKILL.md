@@ -32,16 +32,17 @@ allows [--policy PATH] FROM_ID TO_ID
 allows [--policy PATH] --paths FROM TO
 allows [--policy PATH] --dependency FROM_PATH KEY [--specifier URI] [--target-file PATH]
 check [--policy PATH] [--detail full]
-export [--policy PATH] --format mermaid|html [--explorer-dictionary PATH] [--out PATH [--overwrite]]
+export [--policy PATH] [--actual] --format mermaid|html [--explorer-dictionary PATH] [--out PATH [--overwrite]]
 skill sync [--dir DIR] [--check]
 setup typescript [--offline FILE]
 ```
 
 Use `archway COMMAND --help` for details and `archway --version` for identity.
 Read JSON status, diagnostics and payload even on nonzero exit. Export sends diagnostics to stderr.
+Use export --actual on prepared projects for observed links. Check exits 1 and 2 can include a map with violations or gaps.
 
 ok=0, negative=1, invalid_policy=2, incomplete=2, error=2, usage_error=64
 
 Inspect policy_decision, reason and rule_pointer for permissions. Only allowed confirms permission.
 Review violations and unknowns even when analysis is incomplete.
-<!-- archway:sha256:f6ddef8282ea66619e92d42c99a0c4598bb1ec24b8c93f6e798d568f0f495f2f -->
+<!-- archway:sha256:170d9dcd56b7da4b5a7df971842e1fea42bb39bfc44b59b3ffc6289579d9ee43 -->

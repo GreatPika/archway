@@ -131,7 +131,10 @@ For another skills directory, add `--dir DIR` to either sync command.
 
 To explore declared permissions offline, run
 `archway export --format html --out architecture.html` and open the file
-in a browser with JavaScript enabled.
+in a browser with JavaScript enabled. For observed dependencies, prepare
+the projects and run `archway export --actual --format html --out actual.html`.
+Use `--format mermaid` for a flowchart. Both formats retain findings and gaps
+on check exits 1 and 2. Read stderr for diagnostics before using a partial map.
 
 [Commands](contracts/json/public-contract.md#cli-grammar) ·
 [Exit codes](contracts/json/public-contract.md#exact-statusexit-mapping) ·

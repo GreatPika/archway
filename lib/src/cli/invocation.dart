@@ -30,6 +30,7 @@ const _optionGrammar = {
   '--target-file': (value: true, commands: {'allows'}),
   '--limit': (value: true, commands: {'node'}),
   '--offset': (value: true, commands: {'node'}),
+  '--actual': (value: false, commands: {'export'}),
   '--format': (value: true, commands: {'export'}),
   '--detail': (value: true, commands: {'check'}),
   '--explorer-dictionary': (value: true, commands: {'export'}),
@@ -70,7 +71,6 @@ List<_Argument> _scan(List<String> args) {
 // One mutable invocation owns the ordered admission stages: later normalization
 // deliberately cannot replace the earlier grammar error or partial metadata.
 // Splitting that state across stage owners would duplicate the invocation.
-// Named admission stays in this ordered invocation transaction (11 methods).
 // ignore: weighted-methods-per-class, number-of-methods
 class Invocation {
   String? command;
@@ -78,6 +78,9 @@ class Invocation {
   final operands = <String>[];
   static const exportFormats = {'mermaid', 'html'};
   static const commands = {'init', ...policyCommands, 'skill', 'setup'};
+
+  bool get requiresInspection =>
+      command == 'check' || options.containsKey('--actual');
 
   Map<String, Object?> get exportPayload {
     String? out;
@@ -366,9 +369,9 @@ final _help = {
   ),
   'export': (
     forms: [
-      "$_policy --format ${Invocation.exportFormats.join('|')} [--explorer-dictionary PATH] [--out PATH [--overwrite]]",
+      "$_policy [--actual] --format ${Invocation.exportFormats.join('|')} [--explorer-dictionary PATH] [--out PATH [--overwrite]]",
     ],
-    description: 'Exports the complete declared graph. Mermaid or standalone HTML goes to stdout or the file; JSON diagnostics go to stderr. --explorer-dictionary supplies a root-relative Explorer interface dictionary for HTML only.',
+    description: 'Exports declared permissions by default. --actual checks prepared projects and maps observed dependencies, including violations and gaps. Mermaid or standalone HTML goes to stdout or the file; JSON diagnostics go to stderr. --explorer-dictionary supplies a root-relative Explorer interface dictionary for HTML only.',
   ),
 };
 

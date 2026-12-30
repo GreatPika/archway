@@ -18,7 +18,7 @@ allows [--policy PATH] FROM_ID TO_ID
 allows [--policy PATH] --paths FROM TO
 allows [--policy PATH] --dependency FROM_PATH KEY [--specifier URI] [--target-file PATH]
 check [--policy PATH] [--detail full]
-export [--policy PATH] --format mermaid|html [--explorer-dictionary PATH] [--out PATH [--overwrite]]
+export [--policy PATH] [--actual] --format mermaid|html [--explorer-dictionary PATH] [--out PATH [--overwrite]]
 skill sync [--dir DIR] [--check]
 setup typescript [--offline FILE]
 ```
@@ -60,7 +60,7 @@ versions evolve independently. Check defaults to compact findings; `--detail ful
 adds coverage, facts and input identity. Equivalent failed assignments in compact
 unknowns share ordered `paths`; full retains individual `path` rows.
 
-`tool_versions` contains `archway` and `projects`. Checks with an accepted policy
+`tool_versions` contains `archway` and `projects`. Checks and actual exports with an accepted policy
 include every declared project in ID order, including failed, cancelled and
 unopened projects. Each row has `project_id`, the project's `adapter_version`
 and `runtime_version` (`null` if unknown). Known runtimes survive admission failure.
@@ -102,9 +102,12 @@ with `use_kind_unknown`. Retain only common pointers. A denial with uncertain
 reason or priority sets `priority_unknown`. Uncertain decisions and uncertain
 pinned reasons make examples unevaluable.
 
-Ordinary export reports warnings or failures on stderr. Negative and
-incomplete export diagnostics are reserved for actual dependencies.
-Actual export is unavailable in this build.
+Ordinary export maps policy permissions and reports warnings or failures on stderr.
+`--actual` runs one full check of prepared projects. Both formats show proved
+uses separately from observed manifest declarations and unresolved sites.
+They publish a document on `ok`, `negative` and `incomplete` with the check exit.
+Read v7 diagnostics on stderr for findings and failures. Usage, invalid policy
+and failures before rendering produce no document. Output errors take precedence.
 
 ## Layers
 

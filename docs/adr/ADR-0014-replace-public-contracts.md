@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-29
-- Implementation state: partially implemented
+- Implementation state: implemented
 - Current owners:
   - contracts/json
   - lib/src/bootstrap
@@ -14,6 +14,7 @@
   - lib/src/adapters/scip
   - lib/src/adapters/typescript
   - tool/typescript
+  - tool/explorer
   - lib/src/setup
   - lib/src/execution
   - lib/src/inspection

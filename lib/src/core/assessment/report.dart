@@ -5,11 +5,19 @@ import 'project_evidence.dart';
 
 /// Inspection-owned result; CLI supplies the versioned transport envelope.
 class Report {
+  // Optional detached inventory for consumers that need manifest occurrences.
+  // Check JSON retains its existing facts schema.
+  final List<Map<String, String>> declarations;
   final String status;
   final String? policyHash;
   final Map<String, Object?> payload;
   final List<Map<String, Object?>> diagnostics;
   final List<Map<String, Object?>> projectVersions;
+
+  Iterable<InspectionFactRow> get edges {
+    final facts = payload['facts'] as Map<String, Object?>;
+    return (facts['edges'] as List<Object?>).cast<InspectionFactRow>();
+  }
 
   /// Distinct failed source assignments from the finalized unique coverage rows.
   int get failedAssignmentCount => _failedCoverageRows(payload).length;
@@ -19,6 +27,7 @@ class Report {
     this.policyHash,
     this.payload,
     this.diagnostics, {
+    this.declarations = const [],
     List<Map<String, Object?>> projectVersions = const [],
   }) : projectVersions = List.unmodifiable(
          projectVersions.map((row) => Map<String, Object?>.unmodifiable(row)),

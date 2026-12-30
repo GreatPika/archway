@@ -9,6 +9,15 @@ Release tags run all three workflows regardless of paths.
 If the [published revision](https://greatpika.github.io/archway/revision.txt) trails `main`,
 wait for the scheduled refresh or run [Architecture Pages](../../.github/workflows/architecture.yml) on `main`.
 
+## Explorer
+
+Use the [TypeScript preview build](../../README.md#check-typescript) to prepare
+`tool/typescript/typescript.bin` with the pinned Node version. Then in
+`tool/explorer` run `npm ci --ignore-scripts`, `npm run build` and `npm test`.
+The Linux job checks both generated files for drift and exercises the fresh
+permission and actual HTML exports plus mixed Mermaid output. The mixed test
+installs the archive in a temporary home.
+
 ## Optional genuine Dart and Flutter fixtures
 
 From a clean checkout with Git and native archive tools, choose the

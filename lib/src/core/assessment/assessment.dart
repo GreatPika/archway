@@ -549,6 +549,7 @@ class InspectionAssessment {
     _files.clear();
   }
 
+  List<Map<String, String>>? declarations;
   final projects = <Map<String, Object?>>[];
   final facts = <Map<String, Object?>>[];
   final missingDependencies = <Map<String, Object?>>[];
@@ -1601,6 +1602,8 @@ class InspectionAssessment {
     var partial = false;
     for (final root in index.entries) {
       for (final collection in root.value.collections.entries) {
+        // The map includes all proved occurrences, even in sections without rules.
+        declarations?.addAll(_manifestRows(project, collection));
         if (!collection.value.selectedForDeclarations) continue;
         for (final name in collection.value.names.entries) {
           final decision = plan.declarationPermission(
@@ -1899,7 +1902,6 @@ class InspectionAssessment {
     final unknownFiles = <(String, String)>{};
     final rules = plan.structure;
     for (final fact in surviving) {
-      facts.add(InspectionFactRow(projectId, fact));
       if (fact.target case final DirectNamedTarget named) {
         files?.addNamed(
           fact,
@@ -1919,6 +1921,7 @@ class InspectionAssessment {
           unknownFiles.add((fact.source, fact.contextId));
         }
       } else {
+        facts.add(InspectionFactRow(projectId, fact));
         _admitLocalBoundary(plan, projectId, fact, cycles, files);
       }
     }
@@ -2037,6 +2040,8 @@ class InspectionAssessment {
     bool disputedFile,
   ) {
     final target = fact.target as DirectNamedTarget;
+    final entry = disputedFile ? null : target.entryFile;
+    facts.add(InspectionFactRow(projectId, fact, entry: entry));
     final ownership = _files[fact.source]?.ownership;
     final targetOwner = plan.declaredDependencyOwner(target.dependencyKey);
     final dependency = dependencyWire(fact, ownership?.ownerId, targetOwner);
@@ -2046,20 +2051,12 @@ class InspectionAssessment {
     }
     final direct = plan.directNamedMatches(
       fact.source,
-      (
-        key: target.dependencyKey,
-        entry: disputedFile ? null : target.entryFile,
-      ),
+      (key: target.dependencyKey, entry: entry),
       typeOnly: fact.typeOnly,
       sourceOwnership: ownership,
     );
     _recordDirectViolations(direct.rules, projectId, fact, dependency);
-    final verdict = _ordinaryNamedVerdict(
-      plan,
-      fact,
-      ownership,
-      disputedFile ? null : target.entryFile,
-    );
+    final verdict = _ordinaryNamedVerdict(plan, fact, ownership, entry);
     final fileUnknown = direct.needsEntry || (verdict?.fileUnknown ?? false);
     if (fileUnknown) {
       final detail = _entryFileDiagnostic(
@@ -2761,6 +2758,24 @@ Iterable<Map<String, Object?>> _missingDependencies(
           pointer: '/structure/dependency_roots/${users.key}',
         );
       }
+    }
+  }
+}
+
+Iterable<Map<String, String>> _manifestRows(
+  String project,
+  MapEntry<String, PackageDeclarationCollection> section,
+) sync* {
+  for (final name in section.value.names.entries) {
+    for (final occurrence in name.value) {
+      yield {
+        'project': project,
+        'path': occurrence.path,
+        'section': section.key,
+        'name': name.key,
+        'pointer': ?occurrence.pointer,
+        'range': ?occurrence.range,
+      };
     }
   }
 }
