@@ -65,6 +65,7 @@ class GuardedInputs {
       [final String resolved, final List<Object?> hops, final value],
       final int conflict,
     ]) {
+      _checkOptions(op, options);
       final key = jsonEncode([op, file, options]);
       final payload = jsonEncode([resolved, hops, value]);
       final prior = _first[key];
@@ -119,6 +120,27 @@ class GuardedInputs {
     if (changed.isNotEmpty) _accepted = false;
     return Set.unmodifiable(changed);
   }
+}
+
+// Check the guard's normalized keys before replay, including negative probes.
+// A missing route never reaches the operation-specific reader.
+void _checkOptions(String op, Map<String, Object?> options) {
+  final valid = switch ((op, options.length, options)) {
+    ('existsSync', 0, _) => true,
+    ('accessSync', 1, {'mode': final int mode}) => const {0, 4}.contains(mode),
+    ('statSync' || 'lstatSync', 1, {'throwIfNoEntry': bool _}) => true,
+    ('readdirSync', 2, {'encoding': 'utf8', 'withFileTypes': bool _}) =>
+      options.keys.first == 'encoding',
+    ('readFileSync', 1, {'encoding': null}) => true,
+    (_, 1, {'encoding': 'utf8'}) => const {
+      'readFileSync',
+      'realpathSync',
+      'native',
+      'readlinkSync',
+    }.contains(op),
+    _ => false,
+  };
+  if (!valid) throw const FormatException();
 }
 
 /// Separate prior instability, new differences and failed operations for the
@@ -216,7 +238,7 @@ Object _read(
     'accessSync' => _access(resolved, kind, options),
     'existsSync' => kind,
     'realpathSync' || 'native' => File(resolved).resolveSymbolicLinksSync(),
-    'readlinkSync' => Link(resolved).targetSync(),
+    'readlinkSync' => ['link', Link(resolved).targetSync()],
     _ => throw const FormatException(),
   };
 }
@@ -236,7 +258,9 @@ List<Object> _metadata(String path, String kind) {
   final stat = FileStat.statSync(path);
   return [
     kind,
-    stat.size,
+    // libuv reports zero for Windows directories. GetFileAttributesEx
+    // leaves the two size fields used by FileStat undefined for directories.
+    Platform.isWindows && kind == 'directory' ? 0 : stat.size,
     stat.mode & 511,
     stat.modified.millisecondsSinceEpoch,
   ];

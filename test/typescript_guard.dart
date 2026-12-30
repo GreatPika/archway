@@ -91,6 +91,10 @@ exports.run=({root,data})=>{
       Directory(p.join(outside.path, '@types')).createSync();
       final local = Directory(p.join(root, 'node_modules', '@types'))
         ..createSync(recursive: true);
+      // Exercise directory metadata beyond a small inline Windows index.
+      for (var i = 0; i < 16; i++) {
+        File(p.join(local.path, 'module_$i.d.ts')).createSync();
+      }
       prepare('''
 const path=require("path")
 const options={throwIfNoEntry:false}
@@ -100,12 +104,18 @@ for(let dir=path.dirname(root);;dir=path.dirname(dir)){
   if(fs.statSync(path.join(modules,"@types"),options)!==undefined)return false
   if(dir===path.dirname(dir))break
 }
-return fs.statSync(path.join(root,"node_modules","@types"),options).isDirectory()
+const dir=fs.statSync(path.join(root,"node_modules","@types"),options)
+return [dir.isDirectory(),dir.size,dir.mode & 511,dir.mtimeMs]
 ''');
-      expect(await run(), isTrue);
+      final observed = await run() as List<Object?>;
+      expect(observed.first, isTrue);
       outside.deleteSync(recursive: true);
-      expect(inputs.recheck(), isEmpty);
-      local.deleteSync();
+      expect(
+        inputs.recheck(),
+        isEmpty,
+        reason: 'Node $observed, Dart ${local.statSync()}',
+      );
+      local.deleteSync(recursive: true);
       expect(inputs.recheck(), contains(local.path));
     },
   );
@@ -141,6 +151,16 @@ return fs.statSync(path.join(root,"node_modules","@types"),options).isDirectory(
       expect(inputs.recheck(), isEmpty);
       source.setLastModifiedSync(modified.add(const Duration(milliseconds: 1)));
       expect(inputs.recheck(), contains(source.path));
+    });
+  }
+  for (final target in ['missing', 'refused']) {
+    test('readlink returns "$target" and detects removal', () async {
+      alias.updateSync(target);
+      prepare('return fs.readlinkSync(local("alias"))');
+      expect(await run(), target);
+      expect(inputs.recheck(), isEmpty);
+      alias.deleteSync();
+      expect(inputs.recheck(), contains(alias.path));
     });
   }
   test('stock index writes once and replays actual reads', () async {

@@ -167,32 +167,48 @@ void _batchTests() {
   _rejectBatches();
 }
 
+const _invalidProbes = {
+  'unknown operation': ('unknown', {'throwIfNoEntry': false}),
+  'unknown option': ('statSync', {'throwIfNoEntry': false, 'other': true}),
+  'invalid option': ('statSync', {'throwIfNoEntry': 0}),
+};
+
 void _rejectBatches() {
-  for (final fault in ['duplicate', 'lost receipt', 'substitution', 'drift']) {
+  for (final fault in [
+    'duplicate',
+    'lost receipt',
+    'substitution',
+    'drift',
+    ..._invalidProbes.keys,
+  ]) {
     test('$fault rejects the whole acquired batch after admission', () async {
       _fault = fault;
       final result = await _check();
       expect(_events, contains('closed profile'));
-      expect(result.status, 'incomplete');
-      expect(result.payload['observed'], containsPair('edges', 0));
-      expect(result.payload['tool_errors'], isNotEmpty);
-      final coverage = result.payload['coverage'] as Map<String, Object?>;
-      expect(coverage['files'], hasLength(2));
-      expect(
-        coverage['files'],
-        everyElement(
-          allOf(
-            containsPair('assignment', 'assigned'),
-            containsPair('analysis', 'failed'),
-          ),
-        ),
-      );
+      _expectFailedBatch(result);
       expect(
         Directory(_scratch ?? fail('No stock process')).existsSync(),
         isFalse,
       );
     });
   }
+}
+
+void _expectFailedBatch(Report result) {
+  expect(result.status, 'incomplete');
+  expect(result.payload['observed'], containsPair('edges', 0));
+  expect(result.payload['tool_errors'], isNotEmpty);
+  final files = (result.payload['coverage'] as Map<String, Object?>)['files'];
+  expect(files, hasLength(2));
+  expect(
+    files,
+    everyElement(
+      allOf(
+        containsPair('assignment', 'assigned'),
+        containsPair('analysis', 'failed'),
+      ),
+    ),
+  );
 }
 
 void _cancellationTest() {
@@ -234,6 +250,14 @@ ProjectRequest _request() {
 }
 
 void _alterProfile(List<String> lines) {
+  if (_invalidProbes[_fault] case (final operation, final options)) {
+    final absent = p.join(_root, 'absent.ts');
+    lines.first = jsonEncode([
+      [operation, absent, options],
+      [absent, <Object?>[], 'missing'],
+      0,
+    ]);
+  }
   if (_fault == 'lost receipt') lines.removeAt(0);
   if (_fault == 'substitution') lines[0] = lines[1];
   if (_fault == 'drift') _put('src/b.ts', 'export const b=2;');

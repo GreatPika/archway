@@ -192,7 +192,7 @@ function access(op: string, file: string, arg: unknown, ...extra: unknown[]) {
       value = kind(info)
     } else {
       result = op === 'native' ? fsRealpathNative(resolved) : original[op](resolved)
-      value = result
+      value = op === 'readlinkSync' ? ['link',result] : result
     }
   } catch {
     record(key,resolved,hops,'refused')
