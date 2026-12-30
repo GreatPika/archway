@@ -41,8 +41,8 @@ contradictory inputs; continue checks whose inputs are settled.
    missing or conflicting decisive authority remains unresolved rather than
    becoming an invented requirement.
 
-   **Active plan discovery:** read applicable active plans directly under
-   `docs/planning/plans/`, even when no plan path is supplied.
+   **Active plan discovery:** reuse the assigned unit view for unit review.
+   Otherwise read applicable plans under `docs/planning/plans/` even without a supplied path.
 
    **Source-of-truth ownership:** before relying on a plan or contract, identify
    the owning source for each affected durable value and inspect relevant

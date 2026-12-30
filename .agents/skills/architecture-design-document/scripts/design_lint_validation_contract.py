@@ -42,30 +42,16 @@ class _AdrImpact:
     matching_targets: tuple[str, ...]
 
 
-@dataclass(frozen=True)
-class _AdrDeclaration:
-    raw: str
-    action: str
-    separator: str
-    targets: tuple[str, ...]
-
-    @classmethod
-    def parse(cls, value: str) -> _AdrDeclaration:
-        action, separator, targets_value = value.partition(" ")
-        targets = tuple(
-            target.strip() for target in targets_value.split(",") if target.strip()
-        )
-        return cls(value, action, separator, targets)
-
-    @property
-    def transitions(self) -> frozenset[tuple[str, str]]:
-        if self.raw == "none" or not self.separator or not self.targets:
-            return frozenset()
-        return frozenset((self.action, target) for target in self.targets)
-
-    @property
-    def has_declared_targets(self) -> bool:
-        return self.raw != "none" and bool(self.separator) and bool(self.targets)
+def _adr_transitions(value: str) -> list[tuple[str, str]]:
+    if value == "none":
+        return []
+    transitions = []
+    action = ""
+    for entry in value.split(", "):
+        prefix, _, target = entry.rpartition(" ")
+        action = prefix or action
+        transitions.append((action, target))
+    return transitions
 
 
 _CONTRACT_PROJECTIONS = (
@@ -344,14 +330,10 @@ def _validate_adr_impact_record(
 
 
 def _missing_adr_projection_findings(
-    declaration: _AdrDeclaration,
+    declared_transitions: set[tuple[str, str]],
     impacts: list[_AdrImpact],
     line: int,
 ) -> list[Finding]:
-    declared_transitions = declaration.transitions
-    if declaration.raw != "none" and not declared_transitions:
-        return []
-
     findings: list[Finding] = []
     for impact in impacts:
         if impact.action not in _ADR_ACTIONS:
@@ -370,23 +352,20 @@ def _missing_adr_projection_findings(
 
 
 def _declared_adr_transition_findings(
-    declaration: _AdrDeclaration,
+    transitions: list[tuple[str, str]],
     impacts: list[_AdrImpact],
     line: int,
 ) -> list[Finding]:
-    if not declaration.has_declared_targets:
-        return []
-
     matching_impacts = _index_matching_impacts(impacts)
     findings: list[Finding] = []
-    for target in declaration.targets:
-        matching = matching_impacts.get((declaration.action, target.upper()), [])
+    for action, target in transitions:
+        matching = matching_impacts.get((action, target.upper()), [])
         if not matching:
             findings.append(
                 Finding(
                     line,
                     "adr-impact",
-                    f"ADR Impact action {declaration.action} has no matching "
+                    f"ADR Impact action {action} has no matching "
                     f"durable impact for {target}",
                 )
             )
@@ -395,7 +374,7 @@ def _declared_adr_transition_findings(
             findings.extend(
                 _validate_adr_impact_record(
                     impact,
-                    action=declaration.action,
+                    action=action,
                     target=target,
                 )
             )
@@ -403,11 +382,13 @@ def _declared_adr_transition_findings(
 
 
 def _adr_findings(parsed: ParsedDesign, contract: Record) -> list[Finding]:
-    declaration = _AdrDeclaration.parse(contract.fields.get("ADR Impact", ""))
+    transitions = _adr_transitions(contract.fields.get("ADR Impact", ""))
     impacts = _adr_impacts(_ordered_records(parsed, "I", "Impact Register"))
     line = contract.field_lines.get("ADR Impact", contract.line)
-    findings = _missing_adr_projection_findings(declaration, impacts, line)
-    findings.extend(_declared_adr_transition_findings(declaration, impacts, line))
+    findings = _missing_adr_projection_findings(set(transitions), impacts, line)
+    if len({target for _, target in transitions}) != len(transitions):
+        findings.append(Finding(line, "adr-impact", "ADR Impact repeats a target"))
+    findings.extend(_declared_adr_transition_findings(transitions, impacts, line))
     return findings
 
 

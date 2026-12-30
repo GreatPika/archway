@@ -21,7 +21,7 @@ from design_lint_parser import parse_design
 from design_lint_schema import load_schema as _load_schema
 from design_lint_schema import load_vocabulary
 from design_lint_validation import validate_checkpoint_design, validate_design
-from design_lint_validation_usage import _RECORD_REFERENCE_FIELDS
+from design_lint_validation_common import _csv_tokens
 
 
 SCHEMA_PATH = (
@@ -159,8 +159,9 @@ def lint_checkpoint_file(
 def impact_text(
     text: str, identifiers: list[str], *, target_path: Path | None = None
 ) -> list[tuple[int, str]]:
-    """List each record field and closure row that directly references or mentions a given record."""
-    parsed, parse_findings = parse_design(text, load_schema(target_path=target_path))
+    """Trace typed dependencies. Prose mentions and projection rows are leaves."""
+    schema = load_schema(target_path=target_path)
+    parsed, parse_findings = parse_design(text, schema)
     if parsed is None or parse_findings:
         raise ValueError("design could not be parsed; fix lint errors and rerun")
     records = [record for record in parsed.records.values() if record.kind != "contract"]
@@ -173,14 +174,36 @@ def impact_text(
         return [target for target, pattern in patterns.items() if pattern.search(value)]
 
     result = []
+    dependents = {record.identifier: set() for record in records}
+    roots = set(identifiers)
     for record in records:
-        typed = {*_RECORD_REFERENCE_FIELDS.get(record.kind, ()), "Resulting authority"}
+        typed = schema.raw["references"]["records"].get(record.kind, {})
         for field, value in record.fields.items():
-            for target in found(value):
+            if field in typed:
+                targets = {token.partition("/")[0] for token in _csv_tokens(value)}
+                for target in targets:
+                    if target in dependents:
+                        dependents[target].add(record.identifier)
+                matches = sorted(targets & roots)
+                verb = "references"
+            else:
+                matches = found(value)
+                verb = "mentions"
+            for target in matches:
                 if target != record.identifier:
-                    verb = "references" if field in typed else "mentions"
                     result.append((record.field_lines.get(field, record.line),
                                    f"{record.identifier}.{field} {verb} {target}"))
+    direct = {ref for root in roots for ref in dependents[root]}
+    seen = roots | direct
+    pending = list(direct)
+    while pending:
+        new = dependents[pending.pop()] - seen
+        seen.update(new)
+        pending.extend(new)
+    indirect = seen - roots - direct
+    if indirect:
+        result.append((min(parsed.records[k].line for k in indirect),
+                       f"Indirect records: {', '.join(sorted(indirect))}"))
     for name in ("Architecture Closure", "Gate Closure"):
         table = parsed.tables.get(name)
         if table is None:
@@ -252,7 +275,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--checkpoint")
     parser.add_argument(
         "--impact", metavar="IDS",
-        help="read-only: list records and closure rows depending on or mentioning comma-separated record IDs",
+        help="read-only: trace direct and indirect dependencies and direct mentions of comma-separated IDs",
     )
     try:
         arguments = parser.parse_args(argv)

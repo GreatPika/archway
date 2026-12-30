@@ -444,7 +444,7 @@
       "Impacts",
       "Stops"
     ],
-    "adr_pattern": "^(?:none|create ADR-[0-9]{4}|(?:supersede|retire) ADR-[0-9]{4}(?:, ADR-[0-9]{4})*)$"
+    "adr_pattern": "^(?:none|(?:create|supersede|retire) ADR-[0-9]{4}(?:, (?:(?:create|supersede|retire) )?ADR-[0-9]{4})*)$"
   },
   "coverage": {
     "architecture_header": [
@@ -829,6 +829,7 @@
       "Accepted cost or risk"
     ],
     "none_dispositions": [
+      "READY_FOR_CONTRACT",
       "DESIGN_NOT_REQUIRED"
     ],
     "none_literal": "None",

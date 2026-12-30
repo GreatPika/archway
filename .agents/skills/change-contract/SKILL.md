@@ -43,10 +43,7 @@ source of truth and inspect its direct consumers for manual mirrors, including
 copied inventories, constants, registries, allowlists, snapshots, and
 exact-parity validators.
 
-A plan, contract, or existing implementation is not evidence that a manual
-mirror is valid. An accepted design may authorize intentional duplication only
-when it defines its distinct owner, lifecycle, consumers, invariant, and direct
-verification.
+Apply the single-source and duplication rules in [Boundary Closure And Ordering](references/contract-rules.md#5-boundary-closure-and-ordering).
 
 A pre-existing mirror is a contract conflict when the contract consumes,
 preserves, modifies, or claims singular ownership of that concern; it cannot be

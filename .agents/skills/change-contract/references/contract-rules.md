@@ -6,25 +6,27 @@ This is the single semantic rulebook for authoring and review. It is ordered by 
 
 `Goal` is exactly one paragraph describing the intended repository state after all execution units complete. It never describes authoring, lint, review activity, or intermediate implementation steps.
 
-Return either a full contract or a Contract Blocker as the user-visible artifact, never a partial contract. Preserve every already-written draft, whether it predates the run or was written during it. A blocker never authorizes deleting the draft; delete it only when the user explicitly requests that deletion. Do not present the preserved draft as a complete implementable contract. Contracts define future work and future evidence. Keep every unit unchecked. Do not include completed status, implementation results, command outputs, commit hashes, implementation reports, reviewer approvals, roadmap closure, or claims that future evidence passed. Read-only authoring facts belong only in `Repository Evidence`.
+The [mode router](../SKILL.md) owns outputs and draft preservation. Contracts define future work and future evidence. Keep every unit unchecked. Do not include completed status, implementation results, command outputs, commit hashes, implementation reports, reviewer approvals, roadmap closure, or claims that future evidence passed. Read-only authoring facts belong only in `Repository Evidence`.
 
 ## 2. Source Authority And Contract Gate
 
-Read every source explicitly named by the request or artifact. A full contract contains a `Source Inputs` table with columns `Category`, `Source ID`, and `Location or authority`, and all four categories: `Design`, `Research`, `PLAN`, and `Other`. Each category has either one `none` row or independently keyed source rows. A source is a canonical repository-relative path, an absolute external path, or literal `user request`.
+Read every source explicitly named by the request or artifact. A full contract contains a `Source Inputs` table with columns `Category`, `Source ID`, and `Location or authority`, and all four categories: `Design`, `Research`, `PLAN`, and `Other`. For each present source use a backticked ID and plain location without line numbers. For any absent category copy the template’s plain `none | none` cells. A source is a canonical repository-relative path, an absolute external path, or literal `user request`.
 
-Every user-named source appears in `Source Inputs`. Preserve accepted source decisions by meaning; do not redesign, reinterpret, narrow, or replace them without explicit authority. An intentional exclusion requires source/user authority, appears in `Out of Scope`, and maps through `Decision Trace`, the public obligation ledger defined in its owning section below.
+Every user-named source appears in `Source Inputs`. Preserve accepted source decisions by meaning; do not redesign, reinterpret, narrow, or replace them without explicit authority. A deferred series obligation follows the unit-count rule. An intentional exclusion requires source/user authority, appears in `Out of Scope`, and maps through `Decision Trace`, the public obligation ledger defined in its owning section below.
 
-Every accepted-source or repository-derived decision that constrains the contract travels through one complete, independently falsifiable route:
+Each in-scope decision from accepted sources or the repository travels through one complete, independently falsifiable route:
 
 ```text
 source decision -> independent failure family -> acceptance outcome -> Matrix evidence -> adversarial false-positive case -> kill signal
 ```
 
-Each `Decision Trace` row names one failure family. Independently falsifiable failures use separate routes; broad labels, citations, owners, or outcomes do not close them. Authorized exclusions still name the prevented failure and route to their authorized `Out of Scope` target.
+Each `Decision Trace` row names one failure family. Independently falsifiable failures use separate routes; broad labels, citations, owners, or outcomes do not close them. For exclusions cite the authority in `Out of Scope` and trace the prevented failure to its outcome or check.
 
 For an active design, require frontmatter `schema: architecture-design/v5`, read
 `disposition`, and resolve frontmatter `outcome` to the document's single `R`
-record of kind `outcome`.
+record of kind `outcome`. Only a complete, current independent terminal audit
+can clear a design review. Its `BLOCKED` verdict bars handoff unless available
+primary evidence refutes every finding. This never clears a stored blocker.
 
 - `BLOCKED` immediately blocks the dependent contract. Carry every `B` reason
   into the Contract Blocker; no Contract Interface is required.
@@ -35,7 +37,7 @@ record of kind `outcome`.
   and `H` records; and its `ADR Impact` as the exact applicable `I` transitions.
   Resolve every indexed ID to its canonical record. The Interface is an index,
   not a prose owner: preserve the records' meaning and never infer an omitted
-  architecture commitment. Each indexed `A` supplies one independently
+  architecture commitment. For an ordered series, account for deferred IDs in `Out of Scope`. Each current-slice `A` supplies one independently
   falsifiable architecture failure family. Map it without merging to a complete
   Decision Trace route; its claim, failure, direct-oracle boundary, proxy risk,
   evidence constraints, and architecture seam constrain the Matrix evidence,
@@ -52,7 +54,7 @@ record of kind `outcome`.
   contract authoring discovers a material architecture choice, it blocks and
   requires a new architecture-design decision instead of inventing one.
 
-Return a Contract Blocker whenever implementation would still have to choose or reconcile a material owner, owning layer, boundary, source of truth, compatibility rule, API behavior, public error mapping or taxonomy, order, temporal behavior, atomicity or all-or-nothing behavior, migration or retirement strategy, recognition scope, handoff, acceptance oracle, or evidence constraint. Also block when accepted sources disagree on any such matter, a mandatory source update is optional, or evidence depends on an unauthorized verification mechanism.
+Block implementation whenever implementation would still have to choose or reconcile a material owner, owning layer, boundary, source of truth, compatibility rule, API behavior, public error mapping or taxonomy, order, temporal behavior, atomicity or all-or-nothing behavior, migration or retirement strategy, recognition scope, handoff, acceptance oracle, or evidence constraint. Also block when accepted sources disagree on any such matter, a mandatory source update is optional, or evidence depends on an unauthorized verification mechanism.
 
 A reviewer example, convenient repository pattern, candidate owner, or candidate verification seam proves only that a decision is missing; it grants no authority. Name the missing/incompatible decision and exact evidence or authority required. Do not propose a preferred implementation as repair.
 
@@ -60,9 +62,9 @@ Only local tactics inside closed semantic boundaries may remain open. Exact new 
 
 ## 3. Classification, Keys, And Repository Evidence
 
-Read `contract-vocabulary.json` completely. Select exactly one primary `Profile` from `profiles` and every material `Obligations` token from `obligations`; use the no-obligation value alone only when no material obligation applies. Each unit selects a `Verification Profile` from the same profile vocabulary and may differ from the primary profile only for necessary supporting work. Exclude unrelated profiles and bundled independent changes.
+Read `contract-vocabulary.json` completely. Select exactly one primary `Profile` from `profiles` and every material `Obligations` token from `obligations`; use the no-obligation value alone only when no material obligation applies. Each unit inherits `Profile`. Specify `Verification Profile` only for supporting work requiring a different listed profile. Exclude unrelated profiles and bundled independent changes.
 
-Decision, outcome, evidence, and admission keys are unique lowercase kebab-case contract-local identifiers. They remain stable across unit renumbering/regrouping, contain no unit/step/phase/scheduling marker, and never become code symbols, test names, architecture identifiers, or another repository source of truth.
+Source, decision, outcome, evidence and admission keys share one namespace. Use unique lowercase kebab-case contract-local identifiers. They remain stable across unit renumbering/regrouping, contain no unit/step/phase/scheduling marker, and never become code symbols, test names, architecture identifiers, or another repository source of truth.
 
 `Repository Evidence` rows are decision-bearing and normally cite a line:
 
@@ -82,15 +84,15 @@ A disposition, overall approval, selected form, broad intent, or decision ID is 
 
 Block unsupported strengthening and extra implementation/verification work when removing it preserves every accepted decision and mandatory constraint. Precedent, convenience, ease of testing, speculative flexibility, and richer specification are insufficient alone.
 
-Do not choose another architecture through this backstop. A current `BLOCKED` architecture-design validation makes the dependent contract non-implementable; otherwise audit only contract-added or strengthened obligations. If repair changes a material architecture axis, return `BLOCKED` and require separate `architecture-design-document` review rather than inventing replacement decisions.
+After §2, audit only contract-added or strengthened obligations here. If repair changes a material architecture axis, return `BLOCKED` and require separate `architecture-design-document` review rather than inventing replacement decisions.
 
 ## 5. Boundary Closure And Ordering
 
 Every full contract closes these fields: `Owner`, `In Scope`, `Out of Scope`, `Source of Truth`, `Compatibility`, `Order Constraints`, `Temporal Surface Closure`, `All-Or-Nothing Failure Boundary`, `Negative Proof And Fixture Quarantine`, `Bounded Recognition Scope`, and `Work Budget And Cost Displacement`.
 
-Each field is exact and non-empty. A non-applicable field gives a specific reason; bare `None`, `N/A`, or generic non-applicability is invalid. `Compatibility` covers every affected public API, data format, schema, configuration, persisted value, generated output, documentation contract, and external consumer.
+Each field is exact and non-empty. A non-applicable field gives one brief, specific reason; bare `None`, `N/A`, or generic non-applicability is invalid. `Compatibility` covers every affected public API, data format, schema, configuration, persisted value, generated output, documentation contract, and external consumer.
 
-Durable meaning has one owning source of truth. Cache or performance duplication is allowed only when explicit and the contract closes its invariant, consumers, and direct evidence constraint. Do not add a second certainty signal merely to prove an existing owning value intentional. A duplicate field, registry, allowlist, identity marker, policy seam, constant, token heuristic, proof-name convention, copied inventory, comment, or manual mirror is valid only for a distinct durable concept with its own owner, lifecycle, consumer, validation rules, and evidence that the existing owner cannot own it. When an owning source already names the accepted value, units make consumers read that value directly rather than adding an intent marker or parallel proof signal.
+Durable meaning has one owning source of truth. Cache or performance duplication is allowed only when explicit and the contract closes its invariant, consumers, and direct evidence constraint. Do not add a second certainty signal merely to prove an existing owning value intentional. A plan, contract, existing implementation or accepted design alone does not justify duplication. A duplicate field, registry, allowlist, identity marker, policy seam, constant, token heuristic, proof-name convention, copied inventory, comment, or manual mirror is valid only for a distinct durable concept with its own owner, lifecycle, consumer, validation rules, and evidence that the existing owner cannot own it. When an owning source already names the accepted value, units make consumers read that value directly rather than adding an intent marker or parallel proof signal.
 
 `Bounded Recognition Scope` applies only to analyzer, guardrail, schema-validator, structured-scanner, generated-output, import-scan, or fixture-recognition architecture. Preserve the source-owned invalid state, target artifact, recognizer boundary, and stop rule without locking private mechanism. Behavioral inconvenience does not justify recognition proof. Block an unbounded syntax recognizer, arbitrary JSONPath, token heuristic, or general analyzer that lacks source authority and a stable bounded owner.
 
@@ -110,6 +112,8 @@ Close every applicable order:
 
 ## 6. Acceptance Outcomes And Direct Evidence
 
+Matrix checks run locally before review for each covered unit. In Matrix and Gate, `Requires` lists committed inputs from other units as comma-separated unit numbers or `None`. Each must be a direct or transitive `Depends On` predecessor of every unit running that check. Own changes, existing fixtures and shared writes are not dependencies. A unit must prove its own behavior before review. If proof depends on a later unit, bring the prerequisite forward or regroup the work. Only additional integrated checks belong in Gate.
+
 `Acceptance Outcomes` are rendered inside execution units. This section defines their semantics and evidence relationship before `Execution Units And Dependency DAG` below defines how they are packaged into implementable work.
 
 Every acceptance outcome has a semantic key and four complete parts equivalent to Given/When/Then/And:
@@ -119,7 +123,7 @@ Every acceptance outcome has a semantic key and four complete parts equivalent t
 - `Observable result`: exact owner-observable value, route, issue, public API shape, unchanged state, rejection, absent forbidden surface, redacted/generated output, build/runtime result, or documentation result.
 - `Required side conditions`: all applicable compatibility, no-mutation, temporal, atomicity, quarantine, recognition, and source-truth constraints.
 
-Every outcome has at least one `Verification Matrix` row directly detecting the result and side conditions. One row may cover multiple outcomes only when one evidence surface observes one coherent failure family or invariant. Each row names a stable verification owner, observable, pass signal, pre-implementation witness, simplest false-positive state, and direct kill signal. Evidence is inadmissible when it can stay green under that state.
+Use one `Verification Matrix` row per distinct check. Reuse its key across decisions. Cover every outcome’s result and side conditions directly. One row may cover multiple outcomes only when one evidence surface observes one coherent failure family or invariant. State behavior in the outcome and how to distinguish failure in Matrix. Each row names a stable verification owner, observable, pass signal, pre-implementation witness, simplest false-positive state, and direct kill signal. Evidence is inadmissible when it can stay green under that state.
 
 Name an exact repository-owned command when it exists; do not invent an exact future command for new coverage unless an upstream source fixes it.
 
@@ -129,7 +133,7 @@ Evidence classes are exactly `TEST`, `STATIC_ANALYSIS`, `BUILD_OR_COMPILE`, `RUN
 
 For `BUG_FIX` and `BEHAVIOR_CHANGE`, the witness names concrete current failing/absent behavior detected by future evidence. Every other profile names a concrete current verification gap or `Not required: <profile-specific reason>`. Planning gathers no completion evidence and never reports future checks as passing.
 
-If a source decision exceeds its direct acceptance/evidence surface, split independently meaningful outcomes, narrow the claim when sources permit, add direct evidence, move the unsupported claim to an authorized exclusion, or return a Contract Blocker.
+If a source decision exceeds its direct acceptance/evidence surface, split independently meaningful outcomes, narrow the claim when sources permit, add direct evidence, move the unsupported claim to an authorized exclusion, or block implementation.
 
 ## 7. Profile Rules
 
@@ -161,20 +165,16 @@ Every `ADD` or `EXTEND_COVERAGE` row references a complete admission for each in
 Render each non-empty admission in this exact field order:
 
 ```markdown
-### `metadata-update-atomicity-admission`: Conditional metadata transaction atomicity
+### `metadata-update-atomicity`: a failed metadata update partially mutates durable state
 
-Covers: `metadata-update-commits-atomically`, `metadata-update-failure-preserves-state`
-Impact: `EXTEND_COVERAGE`
-Failure family: metadata update can partially mutate durable state on failure
 Failure mode or stable invariant: failed conditional updates commit no metadata or bundle mutation
 Verification owner: lesson metadata data-core owning suite
 Current verification gap: current suite has no conditional metadata update
 Failing witness: the current public surface cannot exercise this outcome
-Durable and refactor-stable value: commit/no-mutation behavior survives private transaction refactors
-Artifact target: existing owner path when known, otherwise the owner-scoped artifact family
+Durable and refactor-stable value: add one in-memory case to the owner suite. It catches future partial commits across refactors at the cost of one call with existing setup.
 ```
 
-`Covers` binds an admission to semantic outcome keys. Those outcomes appear under their execution units, so the outcome keys provide the authoritative admission-to-unit relationship. Units never repeat admission keys. One unit may resolve through multiple admissions; one coherent admission may cover multiple related outcomes.
+Use the exact admission key from Matrix in the heading and name the failure family there. Derive coverage from the union of `Covers` on all referencing Matrix rows. They must agree on `Durable impact` and `Artifact target`. Keep these values only in Matrix.
 
 Require exact new artifact paths only when fixed upstream or extending an existing owner path. Otherwise lock the stable verification owner and failure family while leaving cohesive placement open.
 
@@ -190,7 +190,7 @@ Use contiguous unchecked headings in topological order:
 ### [ ] Unit N: Imperative outcome title
 ```
 
-Each unit contains exactly, in order: `Owner`, `Boundary`, `Verification Profile`, `Change`, `Acceptance Outcomes`, `Depends On`.
+Each unit contains exactly, in order: `Owner`, `Boundary`, optional `Verification Profile`, `Change`, `Acceptance Outcomes`, `Depends On`.
 
 `Change` is a concrete implementation outcome. Units contain no commands, test paths, admissions or admission keys, durable-impact rows, rejected-proxy prose, or completion claims.
 
@@ -207,10 +207,10 @@ Use `None` for no dependency. Documentation order, shared topic, future command 
 `Decision Trace` is the public obligation ledger for the complete routes defined in `Source Authority And Contract Gate`:
 
 ```text
-accepted source or repository fact -> contract decision -> boundary/unit/outcome/Matrix/Gate target -> acceptance or evidence target
+source or repository fact -> decision -> outcome or Matrix key -> owning unit(s)
 ```
 
-Include every contract-constraining source or repository decision, including authorized exclusions. Map each to a boundary, unit, outcome, Matrix row, or Gate constraint and then to its acceptance/evidence target; no decision or family survives only as prose. Use stable contract-local keys and map exclusions to `Out of Scope` with their authority.
+Include every current-slice source or repository decision, including authorized exclusions. Target exactly one existing backticked outcome or evidence key. Derive units from outcome ownership via `Covers`. Keep workflow-only checks in Gate.
 
 ## 11. Verification Ownership And Gate
 
@@ -218,11 +218,11 @@ Tests may consume but never own or mirror product, model, schema, architecture, 
 
 `Verification Gate` contains only changed-owner, cross-unit, repository, finding-disposition, diff-hygiene, canonical-route, and lifecycle closure not already owned by a Matrix row. It includes every known changed-owner check selected by [$change-verification](../../change-verification/SKILL.md), and `git diff --check`; it also includes canonical-route integrity when routes change and active contract/source lifecycle closure when applicable. Never mechanically duplicate focused unit evidence. For `WORK_BUDGET_CLOSURE`, it closes only residual cross-unit coordination, never owner-level phase evidence.
 
-Name each exact established command once in the Matrix or Gate, with working directory when material. New-coverage commands remain implementation-owned unless fixed upstream. Every Gate check states its target and required execution stage(s) in `Scope`, admissible future evidence and pass signal; vague/prose-only checks are not closure. There is no fixed command count.
+Name each exact established command once in the Matrix or Gate, with working directory when material. New-coverage commands remain implementation-owned unless fixed upstream. Gate `Stage` is `local` before unit review, `reviewed` after unit review before commit (including CI), `final` after final review or `closure` on the terminal tree. Unit stages apply to every unit unless scoped by number, e.g. `reviewed:2,4`. For `final` and `closure` write `None` in `Requires`; all units are committed. State the target in `Scope`, future evidence and pass signal. Vague or prose-only checks do not establish closure. There is no fixed command count.
 
 ## 12. Contract Blocker And Final Consistency
 
-When evidence cannot close a material decision or direct proof, return exactly:
+When the mode calls for a Contract Blocker, use exactly:
 
 1. `# Contract Blocker`
 2. `Goal`
@@ -230,6 +230,6 @@ When evidence cannot close a material decision or direct proof, return exactly:
 4. `Blocking Decisions`
 5. `Repository Evidence`
 
-`Blocking Decisions` is one table with exactly `Decision ID`, `Blocking decision`, `Blocks because`, and `Needed evidence or authority`; each independent unresolved decision has one unique semantic-keyed row. The Goal describes the requested final repository state without choosing or implying an answer. Do not include provisional boundaries, units, outcomes, Matrix rows, order, classification, Verification Gate, or preferred repair. A blocker is invalid when repository or source evidence already settles every question; the result must be a full contract.
+`Blocking Decisions` is one table with exactly `Decision ID`, `Blocking decision`, `Blocks because`, and `Needed evidence or authority`; each independent unresolved decision has one unique semantic-keyed row. The Goal describes the requested final repository state without choosing or implying an answer. Do not include provisional boundaries, units, outcomes, Matrix rows, order, classification, Verification Gate, or preferred repair. Its Goal must leave blocked choices open. A blocker is invalid when repository or source evidence already settles every question.
 
-A full contract is valid only when Goal, sources, repository facts, classification, decisions, evidence, boundaries, units, outcomes, Matrix, admissions, exclusions, dependencies, and Gate agree; every obligation has authority; every source-derived family has its adversarial route; every applicable work-budget phase closes; every decision reaches an acceptance/evidence target; every outcome has direct evidence; permanent impacts are correctly admitted; units are ordered, committable, and unchecked; and no future command, path, private mechanism, or result is invented. Structural lint proves only form, references, and required slots. Any contradiction or unclosed decision, family, or phase requires a Contract Blocker.
+A full contract is valid only when Goal, sources, repository facts, classification, decisions, evidence, boundaries, units, outcomes, Matrix, admissions, exclusions, dependencies, and Gate agree; every obligation has authority; every source-derived family has its adversarial route; every applicable work-budget phase closes; every decision reaches an acceptance/evidence target; every outcome has direct evidence; permanent impacts are correctly admitted; units are ordered, committable, and unchecked; and no future command, path, private mechanism, or result is invented. Structural lint proves only form, references, and required slots. Any contradiction or unclosed decision, family, or phase blocks implementation.

@@ -48,7 +48,7 @@ class ContractSchema:
     unit_heading_pattern: str
     admission_heading_pattern: str
     dependency_pattern: str
-    required_gate_checks: tuple[str, ...]
+    required_gate_checks: dict[str, str]
     required_gate_checks_by_obligation: dict[str, tuple[str, ...]]
     template_marker_pattern: str
     template_marker_recognizer_pattern: str
@@ -141,8 +141,8 @@ def load_contract_schema(path: Path) -> ContractSchema:
     data = json.loads(path.read_text())
     if not isinstance(data, dict) or set(data) != SCHEMA_KEYS:
         raise ValueError("contract artifact schema has unexpected keys")
-    if data["version"] != 2:
-        raise ValueError("contract artifact schema version must be 2")
+    if data["version"] != 3:
+        raise ValueError("contract artifact schema version must be 3")
     vocabulary_path = data["vocabulary"]
     if not isinstance(vocabulary_path, str) or vocabulary_path != "contract-vocabulary.json":
         raise ValueError("contract artifact schema has an unknown vocabulary route")
@@ -164,6 +164,11 @@ def load_contract_schema(path: Path) -> ContractSchema:
         for name, columns in tables.items()
     }
 
+    stages = data["required_gate_checks"]
+    if not isinstance(stages, dict) or not stages or any(
+        not key or value not in ("local", "reviewed", "final", "closure") for key, value in stages.items()
+    ):
+        raise ValueError("required_gate_checks must map checks to stages")
     obligation_checks = data["required_gate_checks_by_obligation"]
     if not isinstance(obligation_checks, dict):
         raise ValueError("required_gate_checks_by_obligation must be an object")
@@ -230,7 +235,7 @@ def load_contract_schema(path: Path) -> ContractSchema:
         unit_heading_pattern=data["unit_heading_pattern"],
         admission_heading_pattern=data["admission_heading_pattern"],
         dependency_pattern=data["dependency_pattern"],
-        required_gate_checks=_unique_strings(data["required_gate_checks"], "required_gate_checks"),
+        required_gate_checks=stages,
         required_gate_checks_by_obligation=normalized_obligation_checks,
         template_marker_pattern=data["template_marker_pattern"],
         template_marker_recognizer_pattern=data["template_marker_recognizer_pattern"],
@@ -317,13 +322,14 @@ def _table_only_findings(text: str, schema: ContractSchema) -> list[Finding]:
     return findings
 
 
-def _section_spans(text: str) -> tuple[list[str], dict[str, list[str]]]:
+def _section_spans(text: str, source: str | None = None) -> tuple[list[str], dict[str, list[str]]]:
+    source = text if source is None else source
     matches = list(H2_RE.finditer(text))
     names = [match.group(1).strip() for match in matches]
     contents: dict[str, list[str]] = defaultdict(list)
     for index, match in enumerate(matches):
         end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-        contents[match.group(1).strip()].append(text[match.end():end])
+        contents[match.group(1).strip()].append(source[match.end():end])
     return names, contents
 
 
@@ -348,9 +354,11 @@ def _parse_fields(
     expected: tuple[str, ...],
     context: str,
     allow_empty: Iterable[str] = (),
+    optional: Iterable[str] = (),
 ) -> tuple[list[Finding], dict[str, str]]:
     matches = list(FIELD_RE.finditer(content))
     names = [match.group(1) for match in matches]
+    expected = tuple(name for name in expected if name not in optional or name in names)
     findings: list[Finding] = []
     if names != list(expected):
         findings.append(Finding(f"{context} fields do not match the schema-owned order"))
@@ -521,10 +529,10 @@ def _valid_source_authority(value: str, schema: ContractSchema) -> bool:
     )
 
 
-def _check_sources(content: str, schema: ContractSchema, *, template: bool = False) -> list[Finding]:
+def _check_sources(content: str, schema: ContractSchema, *, template: bool = False) -> tuple[list[Finding], list[str]]:
     findings, rows = _parse_table_section(content, schema.table_columns["Source Inputs"], "Source Inputs")
     if findings:
-        return findings
+        return findings, []
     categories: dict[str, list[list[str]]] = defaultdict(list)
     source_keys: list[str] = []
     for row_number, row in enumerate(rows, start=1):
@@ -557,7 +565,7 @@ def _check_sources(content: str, schema: ContractSchema, *, template: bool = Fal
         elif any(row[1] == schema.source_none_literal for row in category_rows) and len(category_rows) != 1:
             findings.append(Finding(f"Source Inputs Category `{category}` cannot mix `none` with concrete sources"))
     findings.extend(_duplicates(source_keys, "Source Inputs source key"))
-    return findings
+    return findings, source_keys
 
 
 def _check_repository_evidence(content: str) -> list[Finding]:
@@ -581,7 +589,8 @@ def _check_goal(content: str) -> list[Finding]:
 def _check_blocker(text: str, schema: ContractSchema, *, template: bool = False) -> list[Finding]:
     findings, sections = _check_sections(text, schema.blocker_sections)
     findings.extend(_check_goal(sections.get("Goal", "")))
-    findings.extend(_check_sources(sections.get("Source Inputs", ""), schema, template=template))
+    source_findings, sources = _check_sources(sections.get("Source Inputs", ""), schema, template=template)
+    findings.extend(source_findings)
     decision_findings, decision_rows = _parse_table_section(
         sections.get("Blocking Decisions", ""), schema.table_columns["Blocking Decisions"], "Blocking Decisions"
     )
@@ -598,6 +607,7 @@ def _check_blocker(text: str, schema: ContractSchema, *, template: bool = False)
         if key is not None:
             decision_keys.append(key)
     findings.extend(_duplicates(decision_keys, "Blocking Decisions decision key"))
+    findings.extend(_duplicates([*set(sources), *set(decision_keys)], "cross-type key"))
     if any(name == "Execution Units" for name in H2_RE.findall(text)) or any(
         re.fullmatch(r"\[[ xX]\] Unit [1-9][0-9]*: .+", name) for name in H3_RE.findall(text)
     ):
@@ -646,6 +656,10 @@ def _parse_classification(
 @dataclass(frozen=True)
 class _Unit:
     number: int
+    owner: str
+    span: slice
+    rows: list[list[str]]
+    dependencies: tuple[int, ...]
     outcomes: tuple[str, ...]
     outcome_table_is_structurally_valid: bool
 
@@ -674,6 +688,8 @@ def _parse_units(
     numbers = [int(parsed.group(1)) for _, parsed in parsed_headings]
     if numbers != list(range(1, len(numbers) + 1)):
         findings.append(Finding(f"unit numbers must be unique and contiguous from 1; found {numbers}"))
+    if len(numbers) > 15:
+        findings.append(Finding("more than 15 units: split into ordered contracts"))
     known_numbers = set(numbers)
     units: list[_Unit] = []
     all_outcomes: list[str] = []
@@ -686,13 +702,15 @@ def _parse_units(
             schema.unit_fields,
             f"Unit {number}",
             allow_empty={"Acceptance Outcomes"},
+            optional={"Verification Profile"},
         )
         findings.extend(field_findings)
-        profile_match = re.fullmatch(r"`([^`]+)`", values.get("Verification Profile", ""))
-        if not (template and _marker_value(values.get("Verification Profile", ""), schema)) and (
-            not profile_match or profile_match.group(1) not in vocabulary.profiles
-        ):
-            findings.append(Finding(f"Unit {number} has an invalid Verification Profile"))
+        if "Verification Profile" in values:
+            profile_findings, _ = _enum_token(
+                values["Verification Profile"], vocabulary.profiles, f"Unit {number} Verification Profile",
+                template=template, schema=schema,
+            )
+            findings.extend(profile_findings)
 
         table_findings, rows = _parse_table_section(
             values.get("Acceptance Outcomes", ""),
@@ -711,14 +729,6 @@ def _parse_units(
                 if key is not None:
                     outcome_keys.append(key)
                     all_outcomes.append(key)
-        units.append(
-            _Unit(
-                number=number,
-                outcomes=tuple(outcome_keys),
-                outcome_table_is_structurally_valid=outcome_table_is_structurally_valid,
-            )
-        )
-
         depends = values.get("Depends On", "")
         if depends == schema.form_none_literal:
             dependencies: list[int] = []
@@ -742,6 +752,17 @@ def _parse_units(
                 findings.append(Finding(f"Unit {number} Depends On is empty"))
             if len(dependencies) != len(set(dependencies)):
                 findings.append(Finding(f"Unit {number} has duplicate dependencies"))
+        units.append(
+            _Unit(
+                number=number,
+                owner=values.get("Owner", ""),
+                span=slice(heading.start(), end),
+                rows=rows,
+                dependencies=tuple(dependencies),
+                outcomes=tuple(outcome_keys),
+                outcome_table_is_structurally_valid=outcome_table_is_structurally_valid,
+            )
+        )
     findings.extend(_duplicates(all_outcomes, "outcome key"))
     return findings, units
 
@@ -753,6 +774,8 @@ class _MatrixRow:
     impact: str | None
     artifact: str
     admissions: tuple[str, ...]
+    requires: str
+    cells: list[str]
 
 
 def _parse_matrix(
@@ -767,7 +790,12 @@ def _parse_matrix(
         return findings, [], False
     parsed_rows: list[_MatrixRow] = []
     evidence_keys: list[str] = []
+    checks: set[tuple[str, ...]] = set()
     for row_number, row in enumerate(rows, start=1):
+        check = tuple(row[1:])
+        if check in checks:
+            findings.append(Finding(f"Verification Matrix row {row_number} repeats an existing check"))
+        checks.add(check)
         cells = dict(zip(columns, row))
         key_findings, key = _single_key(
             cells["Evidence key"], schema, f"Verification Matrix row {row_number} Evidence key", template=template
@@ -810,7 +838,7 @@ def _parse_matrix(
                 findings.append(Finding(f"Verification Matrix row {row_number} impact {impact} requires Admission None"))
         if key is not None:
             evidence_keys.append(key)
-            parsed_rows.append(_MatrixRow(key, covers, impact, artifact, admission_keys))
+            parsed_rows.append(_MatrixRow(key, covers, impact, artifact, admission_keys, cells["Requires"], row))
     findings.extend(_duplicates(evidence_keys, "evidence key"))
     return findings, parsed_rows, True
 
@@ -818,9 +846,7 @@ def _parse_matrix(
 @dataclass(frozen=True)
 class _Admission:
     key: str
-    covers: tuple[str, ...]
-    impact: str | None
-    artifact: str
+    span: slice
 
 
 def _parse_admissions(
@@ -855,29 +881,65 @@ def _parse_admissions(
         key = match.group(1)
         end = parsed[index + 1][0].start() if index + 1 < len(parsed) else len(content)
         block = content[heading.end():end]
-        field_findings, values = _parse_fields(block, schema.admission_fields, f"Admission `{key}`")
+        field_findings, _ = _parse_fields(block, schema.admission_fields, f"Admission `{key}`")
         findings.extend(field_findings)
-        cover_findings, covers = _key_list(
-            values.get("Covers", ""), schema, f"Admission `{key}` Covers", template=template
-        )
-        impact_findings, impact = _enum_token(
-            values.get("Impact", ""), schema.durable_impacts, f"Admission `{key}` Impact",
-            template=template, schema=schema,
-        )
-        findings.extend(cover_findings + impact_findings)
-        artifact = values.get("Artifact target", "")
-        if impact not in {"ADD", "EXTEND_COVERAGE"}:
-            findings.append(Finding(f"Admission `{key}` Impact must be ADD or EXTEND_COVERAGE"))
-        admissions.append(_Admission(key, covers, impact, artifact))
+        if not match.group(2).strip():
+            findings.append(Finding(f"Admission `{key}` requires a failure family"))
+        admissions.append(_Admission(key, slice(heading.start(), end)))
         keys.append(key)
     findings.extend(_duplicates(keys, "admission key"))
     return findings, admissions
 
 
-def _check_gate(content: str, schema: ContractSchema, obligations: frozenset[str]) -> list[Finding]:
+def _unit_ids(value: str, known: set[int]) -> set[int] | None:
+    tokens = [token.strip() for token in value.split(",")]
+    ids = {n for n in known if str(n) in tokens}
+    return ids if len(ids) == len(tokens) else None
+
+
+def _committed_inputs(units: list[_Unit]) -> dict[int, set[int]]:
+    # Depends On is topological. Only ancestors are guaranteed committed at unit start.
+    ancestors: dict[int, set[int]] = {}
+    for unit in units:
+        inputs = set(unit.dependencies)
+        for dep in unit.dependencies:
+            inputs.update(ancestors.get(dep, ()))
+        ancestors[unit.number] = inputs
+    return ancestors
+
+
+def _check_inputs(label: str, requires: str, owners: set[int], ancestors: dict[int, set[int]]) -> list[Finding]:
+    if requires == CONTRACT_SCHEMA.form_none_literal:
+        return []
+    required = _unit_ids(requires, set(ancestors))
+    if required is None:
+        return [Finding(f"{label} has invalid, duplicate or unknown Requires units: {requires}")]
+    findings = []
+    for owner in sorted(owners):
+        for dep in sorted(required - ancestors[owner]):
+            if dep == owner or owner in ancestors[dep]:
+                reason = "commit cycle; regroup the work or move the prerequisite earlier"
+            else:
+                reason = "missing prerequisite; order the producer before the consumer in Depends On"
+            findings.append(Finding(f"{label}: Unit {owner} requires committed Unit {dep}: {reason}"))
+    return findings
+
+
+def _gate_units(stage: str, known: set[int]) -> set[int] | None:
+    if stage in {"final", "closure"}:
+        return set()
+    phase, sep, targets = stage.partition(":")
+    if phase not in {"local", "reviewed"}:
+        return None
+    return _unit_ids(targets, known) if sep else known
+
+
+def _check_gate(
+    content: str, schema: ContractSchema, obligations: frozenset[str], ancestors: dict[int, set[int]]
+) -> tuple[list[Finding], list[list[str]]]:
     findings, rows = _parse_table_section(content, schema.table_columns["Verification Gate"], "Verification Gate")
     if findings:
-        return findings
+        return findings, []
     checks = [row[0] for row in rows]
     required = list(schema.required_gate_checks)
     for obligation in obligations:
@@ -888,34 +950,61 @@ def _check_gate(content: str, schema: ContractSchema, obligations: frozenset[str
             findings.append(Finding(f"Verification Gate requires exactly one `{check}` row; found {count}"))
     findings.extend(_duplicates(checks, "Verification Gate check"))
     for row in rows:
-        if row[0] == "Diff hygiene" and row[2] != "`git diff --check`":
+        check, stage, requires = row[:3]
+        owners = _gate_units(stage, set(ancestors))
+        if check in schema.required_gate_checks and stage != schema.required_gate_checks[check]:
+            findings.append(Finding(f"Gate `{check}` requires Stage {schema.required_gate_checks[check]}"))
+        if owners is None:
+            findings.append(Finding(f"Verification Gate `{check}` has invalid Stage: {stage}"))
+        else:
+            if not owners and requires != schema.form_none_literal:
+                findings.append(Finding(f"Gate `{check}` after all commits requires None"))
+            findings.extend(_check_inputs(f"Gate `{check}`", requires, owners, ancestors))
+        if row[0] == "Diff hygiene" and row[4] != "`git diff --check`":
             findings.append(Finding("Verification Gate Diff hygiene must use exact `git diff --check`"))
-    return findings
+    return findings, rows
+
+
+@dataclass(frozen=True)
+class _Contract:
+    sections: dict[str, str]
+    units: list[_Unit]
+    decisions: list[list[str]]
+    matrix: list[_MatrixRow]
+    admissions: list[_Admission]
+    gates: list[list[str]]
 
 
 def _check_contract(
     text: str,
+    source: str,
     schema: ContractSchema,
     vocabulary: ContractVocabulary,
     *,
     template: bool = False,
-) -> list[Finding]:
+) -> tuple[list[Finding], _Contract]:
     findings, sections = _check_sections(text, schema.contract_sections)
     findings.extend(_check_goal(sections.get("Goal", "")))
-    findings.extend(_check_sources(sections.get("Source Inputs", ""), schema, template=template))
+    source_findings, sources = _check_sources(sections.get("Source Inputs", ""), schema, template=template)
+    findings.extend(source_findings)
     classification_findings, _, obligations = _parse_classification(
         sections.get("Classification", ""), schema, vocabulary, template=template
     )
     findings.extend(classification_findings)
     findings.extend(_check_repository_evidence(sections.get("Repository Evidence", "")))
-    boundary_findings, _ = _parse_fields(sections.get("Boundaries", ""), schema.boundary_fields, "Boundaries")
+    boundary_findings, boundaries = _parse_fields(sections.get("Boundaries", ""), schema.boundary_fields, "Boundaries")
     findings.extend(boundary_findings)
+    for field, value in boundaries.items():
+        if value.strip("`").strip().casefold() in {"none", "n/a"}:
+            findings.append(Finding(f"Boundaries field `{field}` needs a specific reason"))
 
     unit_findings, units = _parse_units(
         sections.get("Execution Units", ""), schema, vocabulary, template=template
     )
     findings.extend(unit_findings)
-    outcome_keys = {key for unit in units for key in unit.outcomes}
+    ancestors = _committed_inputs(units)
+    owner = {key: unit.number for unit in units for key in unit.outcomes}
+    outcome_keys = set(owner)
     outcome_tables_are_structurally_valid = bool(units) and all(
         unit.outcome_table_is_structurally_valid for unit in units
     )
@@ -952,6 +1041,10 @@ def _check_contract(
     findings.extend(matrix_findings + admission_findings)
     evidence_keys = {row.key for row in matrix_rows}
     admission_by_key = {admission.key: admission for admission in admissions}
+    findings.extend(_duplicates(
+        [*set(sources), *set(decision_keys), *outcome_keys, *evidence_keys, *admission_by_key],
+        "cross-type key",
+    ))
 
     if matrix_is_structurally_valid and outcome_tables_are_structurally_valid:
         for target in decision_targets:
@@ -960,6 +1053,8 @@ def _check_contract(
 
         outcome_rows: dict[str, list[_MatrixRow]] = defaultdict(list)
         for row in matrix_rows:
+            owners = {owner[key] for key in row.covers if key in owner}
+            findings.extend(_check_inputs(f"evidence `{row.key}`", row.requires, owners, ancestors))
             for outcome in row.covers:
                 if outcome not in outcome_keys:
                     findings.append(Finding(f"evidence `{row.key}` covers unknown outcome `{outcome}`"))
@@ -977,76 +1072,101 @@ def _check_contract(
             if "NONE" in impacts and any(impact != "NONE" for impact in impacts):
                 findings.append(Finding(f"outcome `{outcome}` mixes NONE and non-NONE durable impacts"))
 
-        referenced_admissions: set[str] = set()
+        targets: dict[str, tuple[str | None, str]] = {}
         for row in matrix_rows:
-            if row.impact not in {"ADD", "EXTEND_COVERAGE"}:
-                continue
-            referenced_admissions.update(row.admissions)
-            known = [admission_by_key[key] for key in row.admissions if key in admission_by_key]
-            for admission in known:
-                if admission.impact != row.impact:
-                    findings.append(Finding(f"admission `{admission.key}` Impact does not match evidence `{row.key}`"))
-                if admission.artifact != row.artifact:
-                    findings.append(Finding(f"admission `{admission.key}` Artifact target does not match evidence `{row.key}`"))
-            for admission in known:
-                for outcome in row.covers:
-                    if outcome not in admission.covers:
-                        findings.append(
-                            Finding(
-                                f"admission `{admission.key}` does not cover evidence `{row.key}` outcome `{outcome}`"
-                            )
-                        )
-
+            for key in row.admissions:
+                target = (row.impact, row.artifact)
+                if targets.setdefault(key, target) != target:
+                    findings.append(Finding(f"admission `{key}` has inconsistent impact or artifact across evidence"))
         for admission in admissions:
-            if admission.key not in referenced_admissions:
+            if admission.key not in targets:
                 findings.append(Finding(f"admission `{admission.key}` is not referenced by ADD or EXTEND_COVERAGE evidence"))
-            for outcome in admission.covers:
-                if outcome not in outcome_keys:
-                    findings.append(Finding(f"admission `{admission.key}` covers unknown outcome `{outcome}`"))
-                    continue
-                matching_rows = [
-                    row
-                    for row in matrix_rows
-                    if row.impact in {"ADD", "EXTEND_COVERAGE"}
-                    and admission.key in row.admissions
-                    and outcome in row.covers
-                ]
-                if not matching_rows:
-                    findings.append(Finding(f"admission `{admission.key}` outcome `{outcome}` has no matching matrix row"))
 
         if not admissions and any(row.impact in {"ADD", "EXTEND_COVERAGE"} for row in matrix_rows):
             findings.append(Finding("Permanent Artifact Admissions cannot be None when durable coverage is added or extended"))
 
-    findings.extend(_check_gate(sections.get("Verification Gate", ""), schema, obligations))
-    return findings
+    gate_findings, gates = _check_gate(sections.get("Verification Gate", ""), schema, obligations, ancestors)
+    findings.extend(gate_findings)
+    if source != text:
+        # Validate masked Markdown, but render the original text at those offsets.
+        sections = {name: values[0] for name, values in _section_spans(text, source)[1].items()}
+    return findings, _Contract(sections, units, decision_rows, matrix_rows, admissions, gates)
 
 
-def lint_text(text: str, template: bool = False) -> list[Finding]:
+def _inspect(text: str, template: bool = False, *, archived: bool = False) -> tuple[list[Finding], _Contract | None]:
+    contract = None
     schema = CONTRACT_SCHEMA
     findings: list[Finding] = []
     structural_text = _mask_fenced_code(text)
+    if archived:
+        structural_text = structural_text.replace("\n### [x] Unit ", "\n### [ ] Unit ")
     table_envelope_text = _mask_fenced_code(text, fenced_mask="x")
     h1s = H1_RE.findall(structural_text)
     expected_headings = set(schema.artifact_headings.values())
     if len(h1s) != 1:
         findings.append(Finding(f"expected exactly one H1, found {len(h1s)}"))
-        return findings + _check_markers(text, schema, template=template)
+        return findings + _check_markers(text, schema, template=template), None
     heading = h1s[0].strip()
     if heading not in expected_headings:
         findings.append(Finding(f"unexpected H1 `# {heading}`"))
-        return findings + _check_markers(text, schema, template=template)
+        return findings + _check_markers(text, schema, template=template), None
     findings.extend(_check_markers(text, schema, template=template))
     if heading == schema.artifact_headings["blocker"]:
         findings.extend(_check_blocker(structural_text, schema, template=template))
     else:
-        findings.extend(_check_contract(structural_text, schema, CONTRACT_VOCABULARY, template=template))
+        errors, contract = _check_contract(
+            structural_text, text, schema, CONTRACT_VOCABULARY, template=template
+        )
+        findings.extend(errors)
     structural_table_findings = {finding.message for finding in _table_only_findings(structural_text, schema)}
     findings.extend(
         finding
         for finding in _table_only_findings(table_envelope_text, schema)
         if finding.message not in structural_table_findings
     )
-    return findings
+    return findings, contract
+
+
+def lint_text(text: str, template: bool = False) -> list[Finding]:
+    return _inspect(text, template)[0]
+
+
+def _table(name: str, rows: list[list[str]]) -> str:
+    columns = list(CONTRACT_SCHEMA.table_columns[name])
+    return "\n".join("| " + " | ".join(row) + " |" for row in [columns, ["---"] * len(columns), *rows])
+
+
+def _unit_view(plan: _Contract, number: int) -> str:
+    unit = plan.units[number - 1]
+    rows = [row for row in plan.matrix if set(unit.outcomes).intersection(row.covers)]
+    covered = {key for row in rows for key in row.covers}
+    targets = covered | {row.key for row in rows}
+    admissions = {key for row in rows for key in row.admissions}
+    decisions = [row for row in plan.decisions if row[-1].strip("`") in targets]
+    parts = [f"# Unit {number}"]
+    for name in ("Goal", "Source Inputs", "Classification", "Repository Evidence", "Boundaries"):
+        parts.append(f"## {name}\n\n{plan.sections[name].strip()}")
+    if decisions:
+        parts.extend(["## Decision Trace", _table("Decision Trace", decisions)])
+    others = [f"- Unit {u.number}: {u.owner}" for u in plan.units if u.number != number]
+    if others:
+        parts.extend(["## Other unit owners (context only)", "\n".join(others)])
+    parts.extend(["## Assigned unit", plan.sections["Execution Units"][unit.span].strip()])
+    for other in plan.units:
+        if other.number != number:
+            related = [row for row in other.rows if row[0].strip("`") in covered]
+            if related:
+                parts.extend([f"## Shared check context only (Unit {other.number})",
+                              _table("Acceptance Outcomes", related)])
+    parts.extend(["## Verification Matrix", _table("Verification Matrix", [row.cells for row in rows])])
+    if admissions:
+        parts.append("## Permanent Artifact Admissions")
+        content = plan.sections["Permanent Artifact Admissions"]
+        parts.extend(content[entry.span].strip() for entry in plan.admissions if entry.key in admissions)
+    known = {item.number for item in plan.units}
+    gates = [row for row in plan.gates if number in _gate_units(row[1], known)]
+    parts.extend(["## Verification Gate", _table("Verification Gate", gates)])
+    return "\n\n".join(parts)
 
 
 def _check_markers(text: str, schema: ContractSchema, *, template: bool) -> list[Finding]:
@@ -1074,12 +1194,13 @@ def lint_file(path: Path, template: bool = False) -> list[Finding]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("contract", nargs="?", help="Path to an active contract, or - for stdin")
+    parser.add_argument("--show-unit", type=int, metavar="N", help="Print the validated work for Unit N")
     parser.add_argument("--template", type=Path, help="Path to a Change Contract template")
     try:
         args = parser.parse_args(argv)
     except SystemExit as error:
         return int(error.code) if isinstance(error.code, int) else 2
-    if (args.contract is None) == (args.template is None):
+    if (args.contract is None) == (args.template is None) or (args.template and args.show_unit is not None):
         parser.print_usage(sys.stderr)
         return 2
     path = args.template if args.template is not None else args.contract
@@ -1089,11 +1210,18 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, UnicodeError) as error:
         print(f"contract_lint: ERROR: {error}", file=sys.stderr)
         return 2
-    findings = lint_text(text, template=args.template is not None)
+    archived = args.show_unit is not None and Path(path).parent.parts[-3:] == ("docs", "history", "plans")
+    findings, plan = _inspect(text, template=args.template is not None, archived=archived)
     if findings:
         for finding in findings:
             print(f"contract_lint: {finding.message}", file=sys.stderr)
         return 1
+    if args.show_unit is not None:
+        if plan is None or not 1 <= args.show_unit <= len(plan.units):
+            print(f"contract_lint: no executable Unit {args.show_unit}", file=sys.stderr)
+            return 1
+        print(_unit_view(plan, args.show_unit))
+        return 0
     print("contract_lint: PASS")
     return 0
 

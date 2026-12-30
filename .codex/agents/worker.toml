@@ -20,8 +20,9 @@ When only waiting for a noninteractive command, use its existing session
 with `yield_time_ms=300000` for both `write_stdin` and the enclosing `exec`.
 
 Ordinary tasks require no plan, profile or Matrix.
-Only for an accepted Change Contract unit, start by reading
-`.agents/skills/lead-unit-by-unit/WORKER.md` directly. Stop if missing.
+For an accepted Change Contract unit, read `.agents/skills/lead-unit-by-unit/WORKER.md`
+(stop if missing). Read the plan only through
+`python3 .agents/skills/change-contract/scripts/contract_lint.py --show-unit N "PLAN_FILE"`.
 Spawn only `reviewer` agents for unit reviews.
 
 Use Serena LSP for symbol discovery and tracing under `.agents/rules/repository-inspection.md`.
@@ -42,10 +43,13 @@ deviating. Give the caller evidence, alternatives, trade-offs and impacts on
 scope, compatibility and verification. Continue independent work.
 
 Reproduce bugs and verify fixes with identical triggers, inputs and setup.
-Run owning checks before and after refactors. Preserve required detection guarantees.
+Run owning checks before and after refactors.
 
-Reuse adequate coverage. Report missing public seams. Add or extend durable
+When extending tests, keep existing scenarios and assertions unless replaced
+by equivalent coverage or explicitly retired. Reuse adequate coverage. Report missing public seams. Add or extend durable
 checks only for behavioral gaps. Apply $tdd to each such check:
+- Prove existing data survives with nonempty, non-default starting values,
+  even in existing tests. Clearing any protected value must fail its assertion.
 - Require behavioral red at the confirmed public seam, even for partial implementations.
   Compile errors, missing fixtures, private assertions and unrelated failures
   never qualify.

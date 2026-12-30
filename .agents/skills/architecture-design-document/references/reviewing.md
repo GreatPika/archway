@@ -27,7 +27,8 @@ are not authority.
 
 ## 2. Ordered semantic audit
 
-Enforce every applicable loaded rule and whole-graph consistency in this order.
+Apply every relevant rule to the whole graph in order. For BLOCKED check reached
+records and every B. Simulate the Contract Interface only for READY_FOR_CONTRACT.
 Continue after blockers to report all independent blocking obligations.
 Report each violated rule once, listing every artifact instance; separate only
 independently repairable obligations.

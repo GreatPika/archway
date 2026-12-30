@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "vocabulary": "contract-vocabulary.json",
   "artifact_headings": {
     "contract": "Change Contract",
@@ -47,15 +47,11 @@
     "Depends On"
   ],
   "admission_fields": [
-    "Covers",
-    "Impact",
-    "Failure family",
     "Failure mode or stable invariant",
     "Verification owner",
     "Current verification gap",
     "Failing witness",
-    "Durable and refactor-stable value",
-    "Artifact target"
+    "Durable and refactor-stable value"
   ],
   "source_none_literal": "none",
   "source_user_request_literal": "user request",
@@ -63,10 +59,10 @@
   "source_absolute_path_pattern": "^/(?!(?:[^/]+/)*\\.{1,2}(?:/|$))[^/\\r\\n\\\\]+(?:/[^/\\r\\n\\\\]+)*$",
   "form_none_literal": "None",
   "table_columns": {
-    "Decision Trace": ["Decision ID", "Independent failure family", "Source decision", "Contract location", "Acceptance or evidence target"],
+    "Decision Trace": ["Decision ID", "Independent failure family", "Source decision", "Acceptance or evidence target"],
     "Acceptance Outcomes": ["Outcome key", "Starting state", "System action", "Observable result", "Required side conditions"],
-    "Verification Matrix": ["Evidence key", "Covers", "Evidence class", "Evidence surface", "Pre-implementation witness", "Pass signal", "Evidence constraints and rejected proxy", "Adversarial false-positive case and kill signal", "Durable impact", "Artifact target", "Admission"],
-    "Verification Gate": ["Check", "Scope", "Future command or evidence", "Pass signal"],
+    "Verification Matrix": ["Evidence key", "Covers", "Evidence class", "Requires", "Evidence surface", "Pre-implementation witness", "Pass signal", "Evidence constraints and rejected proxy", "Adversarial false-positive case and kill signal", "Durable impact", "Artifact target", "Admission"],
+    "Verification Gate": ["Check", "Stage", "Requires", "Scope", "Future command or evidence", "Pass signal"],
     "Source Inputs": ["Category", "Source ID", "Location or authority"],
     "Blocking Decisions": ["Decision ID", "Blocking decision", "Blocks because", "Needed evidence or authority"]
   },
@@ -76,7 +72,7 @@
   "unit_heading_pattern": "^### \\[ \\] Unit ([1-9][0-9]*): (.+)$",
   "admission_heading_pattern": "^### `([a-z][a-z0-9]*(?:-[a-z0-9]+)*)`: (.+)$",
   "dependency_pattern": "^- Unit ([1-9][0-9]*) — produces: (.+); consumed as: (.+)$",
-  "required_gate_checks": ["Finding disposition", "Diff hygiene", "Lifecycle closure"],
+  "required_gate_checks": {"Finding disposition": "reviewed", "Diff hygiene": "local", "Lifecycle closure": "closure"},
   "required_gate_checks_by_obligation": {
     "COMMAND_REFERENCE_MIGRATION": ["Canonical route integrity"]
   },
@@ -91,7 +87,6 @@
     "{{bounded_recognition_scope}}",
     "{{compatibility}}",
     "{{contract_consequence}}",
-    "{{contract_location}}",
     "{{decision_key}}",
     "{{decision_target_key}}",
     "{{design_location_or_authority}}",
@@ -126,8 +121,6 @@
     "{{preimplementation_witness}}",
     "{{profile}}",
     "{{required_side_conditions}}",
-    "{{research_location_or_authority}}",
-    "{{research_source_id}}",
     "{{source_decision}}",
     "{{source_of_truth}}",
     "{{starting_state}}",
@@ -136,7 +129,6 @@
     "{{unit_boundary}}",
     "{{unit_change}}",
     "{{unit_owner}}",
-    "{{unit_profile}}",
     "{{verification_key}}",
     "{{verification_surface}}",
     "{{work_budget_and_cost_displacement}}"

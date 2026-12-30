@@ -50,7 +50,7 @@ Derive uniquely forced consequences of accepted norms and the selected architect
 fix recording/projection errors locally. A new material choice, conflict or changed
 material cost returns only the affected branch to §3, retaining settled decisions
 and the same griller for its interview. Apply §5 admission before repairing review findings.
-Before any optional partial Readiness Matrix, load §§5–6 if not already loaded.
+Before a partial Readiness Matrix, load §§5–6 unless already loaded.
 
 For each obligation:
 1. Complete exact prerequisites and edit the canonical owner under `design-rules.md` §2.
@@ -60,16 +60,15 @@ For each obligation:
    unfinished prerequisite.
 3. Construct and reconcile each A under `design-rules.md` §6 before moving on.
 
-Optionally check a completed prefix with `python3 scripts/design_lint.py <artifact> --checkpoint <section>`;
-the CLI normalizes eligible indexes in that prefix. Fix remaining errors; the suffix
-remains unchecked.
+Lint from project root (Python 3.11+):
+`python3 .agents/skills/architecture-design-document/scripts/design_lint.py <artifact>`
+Optional `--checkpoint <section>` checks and normalizes only the completed prefix.
 
 After complete authoring:
-1. Run full `python3 scripts/design_lint.py <artifact>`; the CLI normalizes eligible
-   indexes. Fix remaining errors.
+1. Run full lint without flags. Fix errors remaining after index normalization.
 2. Apply the entire `design-rules.md` §10 Final Consistency Check.
-3. Retain a prior independent terminal `PASS` if it still holds under the
-   `AGENTS.md` re-review rule. Otherwise dispatch a fresh terminal reviewer.
+3. Reuse a current independent terminal result under `AGENTS.md` and §6.
+   Otherwise dispatch a fresh terminal reviewer.
 
 Completed-artifact repairs follow the loop in §6. Terminal review independently re-reads
 all declared sources/current owners; prefix checks neither supply evidence nor reduce it.
@@ -126,28 +125,27 @@ authority. Current authority conflicting with a recorded decision requires
 
 ## 6. Repair and terminal state
 
-Review-and-repair starts with the same full audit as review-only. Apply the
-`reviewing.md` §1 active-placement gate before audit or any edit. After §5 admission,
-use §4's local-correction/affected-branch distinction within each admitted repair.
-Batch all admitted minimum in-scope repairs. Edit only what an admission requires, at its
-canonical owner; reference, never copy, text into other records; reconcile the records
-`design_lint.py <artifact> --impact <changed IDs>` lists. After each batch run full lint
-and the entire `design-rules.md` §10 check, then dispatch a fresh `consistency-only`
-`design_reviewer` with the absolute artifact path, batch diff and admitted findings:
-each finding closed, no new contradiction, duplicate or unmade choice. Repair its
-findings likewise; after its PASS run a full terminal review under §5. Continue
-while admitted findings have a viable repair, regardless of review count.
-If repairs cycle without progress and no distinct authorized repair remains,
-report the unresolved findings and attempted repairs. A stall alone warrants
-neither PASS nor a stored BLOCKED disposition.
+Review-and-repair starts with the full `reviewing.md` audit, including §1 before edits.
+Apply §5 to each finding. Incomplete audits must finish before handoff.
 
-Fresh PASS confirms stored `READY_FOR_CONTRACT` or `DESIGN_NOT_REQUIRED`.
-After repairing every ADMIT and discarding every REJECT, if unresolved findings remain
-and each is NEEDS_RESEARCH or NEEDS_USER_DECISION, store BLOCKED: one `B` per independent
-reason, respectively research/user_decision; both may coexist. Open Blockers owns
-the complete `B` set; frontmatter never stores review routes.
+Batch minimal ADMIT repairs at canonical owners under §4. Trace direct and indirect
+dependents with §4's command plus `--impact D-001,A-002` after edits (before deletion),
+using the actual comma-separated IDs. Reconcile them, then run full lint without flags and all of
+`design-rules.md` §10. Give a fresh `consistency-only` `design_reviewer` the absolute
+path, diff and admitted findings to verify closure without new contradictions,
+duplicates or unresolved choices. Handle findings likewise. After self-audit or
+consistency review clears (including all findings disproved), obtain §5 terminal
+review unless already current. Continue viable repairs regardless of count. If repairs cycle
+with no distinct authorized fix left, report unresolved findings and attempts
+without claiming PASS or changing disposition.
 
-If a confirmed terminal result changes stored disposition, record it and repair every
-affected section. On latest content rerun full lint, the entire Final Consistency Check, and
-obtain a matching fresh terminal review-only result before reporting. For BLOCKED
-report every research question and user decision in `B`.
+For `READY_FOR_CONTRACT` or `DESIGN_NOT_REQUIRED` without open B, a complete,
+current independent terminal audit permits handoff on PASS or when primary
+evidence refutes every finding. In the latter case, report the unchanged disposition,
+the reviewer's BLOCKED and each refutation with evidence. Allow change-contract
+without re-review or claiming PASS. Reopen stale work under §4.
+
+Store BLOCKED with one B per unresolved fact or choice, never review routes.
+When terminal review confirms only recorded blockers, report each and wait.
+As answers arrive, remove resolved B and reassess disposition under §2.
+After any blocker or disposition change, reconcile affected records and rerun §4.

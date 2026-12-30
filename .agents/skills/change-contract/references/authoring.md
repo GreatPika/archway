@@ -32,15 +32,13 @@ the facts established by the audit and rework only the affected boundaries.
    public API, and consumer exists now or is explicitly a future artifact.
 4. Assign semantic outcome keys to the units and complete every direct Matrix
    mapping.
-5. Before lint or review, fill every Matrix row's false-positive case and kill
-   signal, then apply its evidence. If it stays green, repair the evidence or
-   omitted family before implementation. Add one complete admission per new
-   permanent failure family and only cross-unit or repository closure to the
-   Verification Gate.
+5. Statically challenge each Matrix row with its false-positive case. If the
+   pass signal could still hold, repair the proof or missing outcome. Run no
+   implementation checks. Complete admissions and the residual Gate.
 6. If detailed obligations or proof change a unit, recheck the affected
    boundaries, dependencies, and sizes against the shared procedure. Render
-   from the template, lint, and complete the semantic self-audit in
-   `contract-rules.md`.
+   from the template. Complete the `contract-rules.md` self-audit, lint and
+   freeze the contract.
 7. Complete the fresh review closure below. Repair only evidence-backed
    findings and rerun lint after edits.
 
@@ -55,8 +53,8 @@ python3 .agents/skills/change-contract/scripts/contract_lint.py <contract-file>
 Retain a prior full independent `PASS` for this contract if it still holds
 under the `AGENTS.md` re-review rule. Otherwise dispatch one fresh
 `contract_reviewer` agent. It must not receive an intended verdict,
-suspected defect, repair history, or prior conclusion. Use this prompt
-only, replacing `PLAN_FILE` with the absolute active-plan path:
+suspected defect, repair history, or prior conclusion. Use this prompt,
+replacing `PLAN_FILE` with the absolute active-plan path:
 
 ```text
 Review active plan at PLAN_FILE using $change-contract in review-only mode.
@@ -65,13 +63,13 @@ A request for a permanent verification artifact is invalid unless the
 contract's required admission is missing or incorrect.
 ```
 
-When a specific `docs/planning/designs/...` design is a contract input, add
-`against design DESIGN_FILE` after `PLAN_FILE` in the first line. Do not add
-this suffix unless that artifact is a source input. Do not add any other
-context, explanations, links, source lists, comments, or instructions to this
-prompt.
+Only when a design from `docs/planning/designs/...` is a contract input, add
+`against design DESIGN_FILE` after `PLAN_FILE` in the first line.
+Append original user requirements and named source references unavailable
+from that design or repository, verbatim as quoted source data. Include any
+binding chat changes. Send no other context.
 
-Stop on `PASS`.
+A current `PASS` ends authoring. For `create-or-update` report the path and verdict.
 
 ## Review-and-repair boundary
 
@@ -83,16 +81,5 @@ with the applicable finding route.
 
 ## Contract Blocker output
 
-On a source conflict, an unclosed material decision, or missing direct proof in
-`create-or-update`, return a Contract Blocker. Preserve every already-written
-draft, whether it predates the run or was written during it. A blocker never
-authorizes deleting the draft; delete it only when the user explicitly requests
-that deletion. Do not present the preserved draft as a complete implementable
-contract. Return exactly the five sections in `contract-rules.md`: `Goal`,
-`Source Inputs`, `Blocking Decisions`, and `Repository Evidence` under
-`# Contract Blocker`. `Blocking Decisions` is one table with the exact columns
-`Decision ID`, `Blocking decision`, `Blocks because`, and `Needed evidence or
-authority`. Each independent unresolved decision occupies one unique keyed row.
-The blocker contains no provisional boundary, unit, outcome, Matrix row,
-verification gate, preferred repair, or implementation choice; its final-state
-Goal does not choose an answer.
+Use [Contract Blocker And Final Consistency](contract-rules.md#12-contract-blocker-and-final-consistency)
+and the selected mode's output.

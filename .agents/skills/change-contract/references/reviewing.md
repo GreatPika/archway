@@ -27,28 +27,8 @@ a narrower scope.
    `Outcome-Proof Fit`, block source omission, substitution, narrowing, or an
    unreadable location, recheck `Repository Evidence` and named surfaces, and
    apply the source-conflict gate.
-3. Before treating the remainder of the contract as evidence, build an
-   independent review ledger from the reconstructed sources: source decision,
-   independently falsifiable failure family, required outcome, and the evidence
-   that would kill a concrete wrong implementation. Compare it with Decision
-   Trace, outcomes, and Matrix. An omitted source-derived family is a separate
-   `SOURCE_DECISION_DROPPED` finding, even when a neighboring broad outcome,
-   source citation, or green suite remains.
-4. Apply the Design Proportionality Backstop to every material obligation added
-   or strengthened by the contract.
-5. For a full contract, independently apply the
-   [shared decomposition procedure](engineering-change-unit-criteria.md) using
-   current source and dependency evidence. Report `NON_IMPLEMENTABLE_UNIT`
-   for a concrete grouping defect or a violation of the applicable unit-count
-   policy. When size exposes a defect, identify the safe split or merge and its
-   effect on reviewability. Accept equally valid groupings and justified size
-   deviations. Simulate the repository state after every unit and audit all
-   consistency requirements in `contract-rules.md`. Independently
-   apply its adversarial audit to every Matrix row and required work-budget
-   phase, deriving cases only from the current sources. Report an unrepresented
-   family as `SOURCE_DECISION_DROPPED` and represented but non-killing evidence
-   as `INCOMPLETE_VERIFICATION`.
-6. For a Contract Blocker instead, verify every request-supplied source is
+   If a required `user request` is unavailable, report `HANDOFF_NOT_IMPLEMENTABLE`.
+   For a Contract Blocker, verify every request-supplied source is
    represented; each independent unresolved decision has one unique key; each
    missing authority or contradiction is evidence-backed; requested authority
    would resolve it; no provisional boundary, unit, verification row, preferred
@@ -58,6 +38,28 @@ a narrower scope.
    because full contract sections are absent. Block an unnecessary blocker
    when available sources and repository facts already resolve every decision
    sufficiently to author a full contract.
+   Then go directly to the verdict. Steps 3–5 are for full contracts only.
+3. Before treating the remainder of the contract as evidence, build an
+   independent review ledger from the reconstructed sources: source decision,
+   independently falsifiable failure family, required outcome, and the evidence
+   that would kill a concrete wrong implementation. Compare it with Decision
+   Trace, outcomes, and Matrix, accounting for explicit series deferrals.
+   An omitted source-derived family is a separate
+   `SOURCE_DECISION_DROPPED` finding, even when a neighboring broad outcome,
+   source citation, or green suite remains.
+4. Apply the Design Proportionality Backstop to every material obligation added
+   or strengthened by the contract.
+5. Check the proposed grouping against the
+   [unit criteria](engineering-change-unit-criteria.md). Report `NON_IMPLEMENTABLE_UNIT`
+   for a concrete defect. Accept equally valid groupings and justified size
+   deviations. Seek a split or merge only to resolve a defect.
+   Simulate each intermediate state. Check each proof's actual prerequisites
+   against `Requires` and `Depends On`, including shared checks. Audit all
+   consistency requirements in `contract-rules.md`. Independently
+   apply its adversarial audit to every Matrix row and required work-budget
+   phase, deriving cases only from the current sources. Report an unrepresented
+   family as `SOURCE_DECISION_DROPPED` and represented but non-killing evidence
+   as `INCOMPLETE_VERIFICATION`.
 
 `PASS` requires lint plus either a full contract satisfying
 `contract-rules.md` or a valid Contract Blocker. Lint is not semantic closure;

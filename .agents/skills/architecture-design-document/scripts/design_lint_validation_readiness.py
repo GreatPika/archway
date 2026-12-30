@@ -693,21 +693,6 @@ def _unknown_blocker_gate_findings(
     ]
 
 
-def _missing_partial_matrix_findings(
-    blockers: _BlockerSet,
-    policy: _BlockerPolicy,
-) -> list[Finding]:
-    return [
-        Finding(
-            blocker.field_lines.get("Gate", blocker.line),
-            "blocker-profile",
-            f"blocker gate {gate} requires a partial readiness matrix",
-        )
-        for blocker, gate in blockers.gates
-        if gate not in policy.additional_gates
-    ]
-
-
 def _partial_architecture_findings(
     parsed: ParsedDesign,
     gate_table: Table,
@@ -795,14 +780,6 @@ def _partial_gate_shape_findings(
                     f"{blocker_gate}",
                 )
             )
-    elif blocker_gate in policy.additional_gates:
-        findings.append(
-            Finding(
-                table.row_lines[0] if table.row_lines else parsed.body_line,
-                "blocker-profile",
-                f"blocker gate {blocker_gate} precedes readiness evaluation",
-            )
-        )
 
     if failure.name != blocker_gate:
         findings.append(
@@ -861,30 +838,40 @@ def validate_blockers(
         allowed_kinds=policy.allowed_kinds,
     )
     findings.extend(_unknown_blocker_gate_findings(blockers, policy))
+    decisions = _ordered_records(parsed, "D", "Decision Register")
+    assurance_records = _ordered_records(parsed, "A", "Assurance Register")
+    findings.extend(_validate_assurance_target_ownership(assurance_records, decisions))
 
     gate_table = parsed.tables.get("Gate Closure")
+    # A partial prefix can end at one core gate, never after a handoff pass.
+    shared_gate = all(gate == blockers.failed_gate for _, gate in blockers.gates)
+    needs_matrix = shared_gate and blockers.failed_gate in policy.coverage.core_gates
     if gate_table is None:
-        findings.extend(_missing_partial_matrix_findings(blockers, policy))
+        if needs_matrix:
+            findings.append(
+                Finding(
+                    blocker_records[0].line,
+                    "blocker-profile",
+                    f"blocker gate {blockers.failed_gate} requires a partial readiness matrix",
+                )
+            )
         return findings
-
-    gates = _ClosureTableView(gate_table)
-    if len({gate for _, gate in blockers.gates}) != 1:
+    if not needs_matrix:
         findings.append(
             Finding(
                 gate_table.row_lines[-1] if gate_table.row_lines else parsed.body_line,
                 "blocker-profile",
-                "partial readiness matrix requires all blockers at its failed gate",
+                "omit the partial readiness matrix unless all blockers share one core gate",
             )
         )
+        return findings
 
-    decisions = _ordered_records(parsed, "D", "Decision Register")
+    gates = _ClosureTableView(gate_table)
     decision_index = _DecisionConcernIndex.build(decisions)
-    assurance_records = _ordered_records(parsed, "A", "Assurance Register")
     architecture_findings, _, _ = _partial_architecture_findings(
         parsed, gate_table, decision_index, policy
     )
     findings.extend(architecture_findings)
-    findings.extend(_validate_assurance_target_ownership(assurance_records, decisions))
 
     failures = _find_failed_gates(
         gate_table, policy.coverage.blocking_failure_statuses

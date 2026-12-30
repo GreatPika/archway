@@ -5,17 +5,14 @@ independent `reviewer` agents finish reviewing it.
 
 ## Scope and evidence
 
-Read the accepted contract before acting. For the assigned unit, trace each
-`Acceptance Outcome` through all `Verification Matrix` rows whose `Covers`
-includes it. Apply each row's witness, evidence surface, pass signal, constraints,
-false-positive case and kill signal. Include applicable contract-wide checks
-even when listed under another unit. Run local checks at their required stage.
-Resolve `Permanent Artifact Admissions`.
-Recheck affected rows after amendments.
+Use the unit view, shared constraints and linked evidence. Refresh after
+amendments. Other units’ outcomes are context only. Run `local` checks before
+review and complete non-CI `reviewed` checks before handoff.
+Read the original source for unresolved details. Report invalid input to Lead.
 
 ## Verification Profiles
 
-Apply the unit's `Verification Profile`. For profiles omitted below, use the matching
+Apply `Profile` unless the unit overrides it with `Verification Profile`. For profiles omitted below, use the matching
 [profile rule](../change-contract/references/contract-rules.md#7-profile-rules).
 
 - BUG_FIX: verify the repaired owner boundary and side conditions. Temporary

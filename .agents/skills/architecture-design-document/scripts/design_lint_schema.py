@@ -367,8 +367,8 @@ def _validate_basis(value: object) -> None:
 def _validate_pressure(value: object) -> None:
     pressure = _require_exact_keys(value, _PRESSURE_KEYS, "pressure")
     _validate_string_fields(pressure, "pressure", ("header", "none_dispositions", "treatments"))
-    if pressure["none_dispositions"] != ["DESIGN_NOT_REQUIRED"]:
-        raise ValueError("pressure.none_dispositions must be exactly DESIGN_NOT_REQUIRED")
+    if set(pressure["none_dispositions"]) != {"READY_FOR_CONTRACT", "DESIGN_NOT_REQUIRED"}:
+        raise ValueError("pressure.none_dispositions must cover both resolved dispositions")
     _require_exact_value(pressure, "none_literal", "None")
 
 

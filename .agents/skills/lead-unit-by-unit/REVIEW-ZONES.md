@@ -14,7 +14,7 @@ relationships within and across zones.
 - After sizing, spawn one `reviewer` per new zone in parallel
   with `fork_turns="none"`. Only that child reviews the zone.
 - Send only these fields directly. Use facts, not instructions, and none for missing data.
-  `Diff=<range or target> | Zone=<boundary, lines/limit (+ and -)> | Context=<interactions, constraints> | Criteria=<Worker: absolute PLAN_FILE; lead_code_reviewer: copy incoming Criteria verbatim> | Stage=<unit, final before closure, or assigned stage> | Evidence=<results or references (include required RED expected vs actual), decisions, findings and dispositions>`
+  `Full review | Diff=<range or target> | Zone=<boundary, lines/limit (+ and -)> | Context=<interactions, constraints> | Criteria=<Worker: Unit N of absolute PLAN_FILE; lead_code_reviewer: copy incoming Criteria verbatim> | Stage=<unit, final before closure, or assigned stage> | Evidence=<results or references (include required RED expected vs actual), decisions, findings and dispositions>`
 - While idle with agents pending, use `wait_agent(timeout_ms=600000)`.
 - Keep review inputs frozen until all reviewers finish. Apply stop-hook
   corrections before accepting coverage or starting repairs.

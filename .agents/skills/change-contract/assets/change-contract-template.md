@@ -9,7 +9,7 @@
 | Category | Source ID | Location or authority |
 | --- | --- | --- |
 | Design | `{{design_source_id}}` | {{design_location_or_authority}} |
-| Research | `{{research_source_id}}` | {{research_location_or_authority}} |
+| Research | none | none |
 | PLAN | `{{plan_source_id}}` | {{plan_location_or_authority}} |
 | Other | `{{other_source_id}}` | {{other_location_or_authority}} |
 
@@ -20,9 +20,9 @@ Obligations: {{obligations}}
 
 ## Decision Trace
 
-| Decision ID | Independent failure family | Source decision | Contract location | Acceptance or evidence target |
-| --- | --- | --- | --- | --- |
-| `{{decision_key}}` | {{independent_failure_family}} | {{source_decision}} | {{contract_location}} | `{{decision_target_key}}` |
+| Decision ID | Independent failure family | Source decision | Acceptance or evidence target |
+| --- | --- | --- | --- |
+| `{{decision_key}}` | {{independent_failure_family}} | {{source_decision}} | `{{decision_target_key}}` |
 
 ## Repository Evidence
 
@@ -48,7 +48,6 @@ Work Budget And Cost Displacement: {{work_budget_and_cost_displacement}}
 
 Owner: {{unit_owner}}
 Boundary: {{unit_boundary}}
-Verification Profile: `{{unit_profile}}`
 Change: {{unit_change}}
 
 Acceptance Outcomes:
@@ -61,9 +60,9 @@ Depends On: None
 
 ## Verification Matrix
 
-| Evidence key | Covers | Evidence class | Evidence surface | Pre-implementation witness | Pass signal | Evidence constraints and rejected proxy | Adversarial false-positive case and kill signal | Durable impact | Artifact target | Admission |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `{{verification_key}}` | `{{outcome_key}}` | `{{evidence_class}}` | {{verification_surface}} | {{preimplementation_witness}} | {{pass_signal}} | {{evidence_constraints_and_rejected_proxy}} | {{adversarial_false_positive_case_and_kill_signal}} | `{{durable_impact}}` | {{artifact_target}} | {{admission_reference}} |
+| Evidence key | Covers | Evidence class | Requires | Evidence surface | Pre-implementation witness | Pass signal | Evidence constraints and rejected proxy | Adversarial false-positive case and kill signal | Durable impact | Artifact target | Admission |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `{{verification_key}}` | `{{outcome_key}}` | `{{evidence_class}}` | None | {{verification_surface}} | {{preimplementation_witness}} | {{pass_signal}} | {{evidence_constraints_and_rejected_proxy}} | {{adversarial_false_positive_case_and_kill_signal}} | `{{durable_impact}}` | {{artifact_target}} | {{admission_reference}} |
 
 ## Permanent Artifact Admissions
 
@@ -71,8 +70,8 @@ Depends On: None
 
 ## Verification Gate
 
-| Check | Scope | Future command or evidence | Pass signal |
-| --- | --- | --- | --- |
-| Finding disposition | {{finding_scope}} before acceptance | {{finding_evidence}} | {{finding_pass_signal}} |
-| Diff hygiene | Whole change before handoff | `git diff --check` | Exit 0 |
-| Lifecycle closure | Active contract and source design at closure | {{lifecycle_evidence}} | {{lifecycle_pass_signal}} |
+| Check | Stage | Requires | Scope | Future command or evidence | Pass signal |
+| --- | --- | --- | --- | --- | --- |
+| Finding disposition | reviewed | None | {{finding_scope}} before acceptance | {{finding_evidence}} | {{finding_pass_signal}} |
+| Diff hygiene | local | None | Whole change before handoff | `git diff --check` | Exit 0 |
+| Lifecycle closure | closure | None | Active contract and source design at closure | {{lifecycle_evidence}} | {{lifecycle_pass_signal}} |

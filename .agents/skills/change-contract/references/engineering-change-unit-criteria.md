@@ -66,4 +66,8 @@ obscure or duplicate. One full contract may contain a single unit.
 
 15 units is the hard maximum. If the dependency graph needs more, split the
 work into ordered contracts. Apply this limit after deriving the units from
-dependencies and valid intermediate states.
+dependencies and valid intermediate states. Author only the first executable
+slice. In `Out of Scope` list deferred source obligations and their next slice;
+they remain required. Review coverage across delivered, current and deferred
+work. After closure use the archived contract and original sources to author
+the next slice. Keep the design active until all slices close.

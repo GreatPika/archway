@@ -11,7 +11,7 @@ intake for a review, nor load semantic rules before a review's full lint gate.
 - Authoring intake: read only this map and §§1–3 and §8 before classifying the evidence.
   Locate headings and use bounded section ranges. An early research-blocked path
   may stop there without resolving a solution.
-- Before any reached Decision Register or optional partial Readiness Matrix, read
+- Before any reached Decision Register or partial Readiness Matrix, read
   §§5–6. Before reached Impact Register, Assurance Register, Stop Conditions or
   Contract Interface, read §§5–7; before reached Diagrams, read §9. Retain loaded
   sections and apply all their rules; a research blocker does not waive reached-record rules.
@@ -149,10 +149,10 @@ not to artifact authoring or terminal review.
 
 Inspect the request, active plan/files, documentation, historical research, code
 comments, tests, repository rules and read-only source-query output for known pressure.
-Each P records evidence, absorbed/deferred/rejected treatment, closure references and
-accepted cost/migration risk. If none exists and the profile permits none, say so without
-future-proofing claims. Pressure does not authorize present obligations; deferred
-pressure never silently enters present scope.
+Each P records evidence, treatment (absorbed/deferred/rejected), closure refs and
+accepted cost/migration risk. Pressure never grants scope. With no known pressure,
+resolved designs put only the literal `None` under Future Pressures.
+In that case, only E supports the READY_FOR_CONTRACT Future Pressure gate.
 
 ## 5. Closure and implementation freedom
 
@@ -260,14 +260,13 @@ Contract requirement carries the future-work prose.
 
 Every ready selected D targeting durable_impact appears in at least one I.Required by,
 and every D named there targets durable_impact. R-only impacts create no D correspondence.
-ADR transitions agree with I on target/action/durable surface/resulting authority/future
-requirement. Apply the [ADR rules](../../../rules/architecture-decisions.md)
-and consult the current ADR owner. Plan creation, replacement or retirement only after closing the
-durable decision. Never infer lifecycle transitions, replace retired rationale silently,
-or conflict with accepted ADR without explicit supersession. Every observable durable
-transition has exact A.Verifies=I-NNN.
+Contract Interface indexes each ADR once, e.g. `- ADR Impact: create ADR-0002, ADR-0003, retire ADR-0001`.
+Keep one I per transition matching action, target, surface, resulting authority and future requirement.
+Consult the current ADR owner and [ADR rules](../../../rules/architecture-decisions.md).
+Plan transitions only after settling the durable decision. Never infer them, silently replace retired rationale
+or contradict accepted ADRs without explicit supersession.
 
-Assurance Register alone owns A; complete exact coverage for every observable I
+Assurance Register alone owns A. Require exact A.Verifies=I-NNN for every observable I
 before handoff. Stop Conditions alone owns H; every ready design
 has at least one meaningful H: future evidence/conditions invalidate specified D/A/I
 and require architecture resolution. This prevents contract redesign around
@@ -299,19 +298,17 @@ concerns; all §2 forbidden-content rules apply.
 
 ## 8. Blockers and partial closure
 
-B (never placeholders) states kind, affected gate, exact needed fact/decision, why
-closure cannot continue, resolution and related records. Research B asks
-exact answerable questions; user_decision B states the unresolved choice without
-guessing. Open Blockers owns the complete B set.
+Open Blockers owns every `### B-NNN — <title>` with bullets Kind, Gate, Need,
+Blocks because, Resolution requires and Related. State the exact research question
+or unresolved user choice without guessing or placeholders.
 
-BLOCKED contains only pre-blocker-valid analysis. Optional partial Readiness Matrix
-ends at one failed/unresolved gate, references every B there; omit if nothing safely
-evaluable. Never manufacture closure. DESIGN_NOT_REQUIRED has no current blocker and
-proves existing closure with current R/E authority; small implementation is insufficient.
+BLOCKED keeps only reached, pre-blocker-valid records in schema order. Omit unreached
+optional sections. Populate every included table. Omit the Readiness Matrix for
+different, conditional or pre-readiness gates. For one shared `coverage.core_gates`
+entry, include the exact prefix ending there with failed/unresolved status and every B.
 
-Retain only reached, pre-blocker-valid records in schema order. Unreached optional
-sections may be omitted; every present table remains populated and subject to its rules.
-DESIGN_NOT_REQUIRED needs evidence that existing architecture closes the outcome.
+DESIGN_NOT_REQUIRED has no blockers. Current R/E must prove existing closure.
+Small implementation alone is insufficient.
 
 ## 9. Diagrams
 
@@ -334,6 +331,7 @@ Confirm all:
   to that R.Kind=outcome under every disposition;
 - every required attribution, user/accepted upstream decision and exclusion preserved once
   through typed canonical edges;
+- decisions sharing state or outcomes agree with each other and public guarantees;
 - Impacts equals complete top-level I and Stops complete top-level H; neither owns/
   repeats bodies;
 - diagrams only explain records; no execution content/completion claims.
@@ -347,9 +345,7 @@ Apply exact disposition profile:
 - DESIGN_NOT_REQUIRED: current R/E closes exact outcome and proves each existing/
   non-applicable concern/gate result;
   no manufactured Decision Register, selected D or ready-only handoff.
-- BLOCKED: Open Blockers contains the complete B set; only pre-blocker-valid records;
-  optional partial matrix includes evaluated closure plus matching failed/unresolved
-  gate/blocker set, as permitted by schema.
+- BLOCKED: verify the complete blocker set and partial closure under §8.
 
 Any contradiction, orphaned semantic record, false source, incomplete transition,
 proxy-only oracle or invented handoff decision blocks

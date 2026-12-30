@@ -33,8 +33,8 @@ requirements.
   outcomes, corresponding Matrix rows and admissions; it does not authorize
   changes to accepted behavior, ownership,
   boundaries, source of truth, compatibility or implementation scope.
-- **Verification profiles and gates:** check the governing `Profile`, unit
-  `Verification Profile` obligations and cross-unit gate evidence, including
+- **Verification profiles and gates:** check the inherited `Profile` or unit
+  `Verification Profile` override and cross-unit gate evidence, including
   migration and retirement order. Review outcome obligations even when no test
   or proof file changed. Planning and readiness records do not establish that
   implementation or execution evidence exists.
