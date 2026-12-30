@@ -81,6 +81,9 @@ final class ScipIndex {
 
     final physical = <String>{};
     var remaining = maxBytes;
+    // All documents stay live through the join. Every line start also costs
+    // a checkpoint, so this project budget bounds both coordinate lists.
+    var remainingCheckpoints = 500000;
     for (final source in sources.values) {
       remaining -= source.bytes.length;
       if (remaining < 0 ||
@@ -89,7 +92,9 @@ final class ScipIndex {
           _coordinates.containsKey(source.file)) {
         throw const FormatException('Source bytes or identity');
       }
-      _coordinates[source.file] = Coordinates(source.bytes);
+      final coordinates = Coordinates(source.bytes, remainingCheckpoints);
+      remainingCheckpoints -= coordinates.checkpointCount;
+      _coordinates[source.file] = coordinates;
     }
     if (!_contexts.keys.every(_coordinates.containsKey)) {
       throw const FormatException('Missing source bytes');

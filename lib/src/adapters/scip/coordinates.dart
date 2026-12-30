@@ -12,13 +12,17 @@ final class Coordinates {
   final _points = <_Point>[];
   final _lines = <int>[];
 
-  Coordinates(this._bytes) {
+  int get checkpointCount => _points.length;
+
+  Coordinates(this._bytes, int remainingCheckpoints) {
     utf8.decode(_bytes);
     var byte = _bomLength(_bytes), scalar = 0, units = 0;
     var lineStart = true;
     while (byte <= _bytes.length) {
       if (lineStart || byte - _points.last.byte >= 128) {
-        if (_points.length >= 500000) throw const FormatException('SCIP lines');
+        if (_points.length >= remainingCheckpoints) {
+          throw const FormatException('SCIP lines');
+        }
         if (lineStart) _lines.add(byte);
         _points.add((
           byte: byte,
