@@ -14,7 +14,7 @@ void main() {
   test(
     'non-policy physical inputs retain repository locations and changes',
     () async {
-      final root = await dartFixture(main: "import '../ignored/[bad].dart';");
+      final root = await dartFixture(main: "import '../ignored/{bad}.dart';");
       final policy = File('${root.path}/architecture.yaml');
       await policy.writeAsString(
         (await policy.readAsString()).replaceFirst(
@@ -22,7 +22,7 @@ void main() {
           'exclude: [lib/ignored/]',
         ),
       );
-      final source = File('${root.path}/lib/ignored/[bad].dart');
+      final source = File('${root.path}/lib/ignored/{bad}.dart');
       await source.parent.create();
       await source.writeAsString('class Odd {}');
       final report = await runZoned(
@@ -38,7 +38,7 @@ void main() {
         {'kind': 'unresolved'},
       );
       final identity = jsonObject(payload['input_identity']);
-      final location = {'kind': 'repository', 'path': 'lib/ignored/[bad].dart'};
+      final location = {'kind': 'repository', 'path': 'lib/ignored/{bad}.dart'};
       expect(identity['inputs'], contains(containsPair('location', location)));
       expect(identity['changed_inputs'], contains(equals(location)));
       expect(identity['rechecked'], true);

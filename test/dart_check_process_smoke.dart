@@ -1146,8 +1146,8 @@ Future<void> _checkRejectedSourceSpelling(
 ) async {
   File at(String name) => File(p.join(root.path, name));
   Directory(p.join(root.path, 'lib/ignored')).createSync();
-  at('lib/ignored/bad[1].dart').writeAsStringSync('class Odd {}');
-  at('lib/app/main.dart').writeAsStringSync("import '../ignored/bad[1].dart';");
+  at('lib/ignored/bad{1}.dart').writeAsStringSync('class Odd {}');
+  at('lib/app/main.dart').writeAsStringSync("import '../ignored/bad{1}.dart';");
   policy.writeAsStringSync(
     original.replaceFirst('exclude: []', 'exclude: [lib/ignored/]'),
   );
@@ -1164,7 +1164,7 @@ Future<void> _checkRejectedSourceSpelling(
       jsonObject(jsonObject(value['payload'])['input_identity'])['inputs'],
     ).any(
       (input) =>
-          jsonObject(input['location'])['path'] == 'lib/ignored/bad[1].dart',
+          jsonObject(input['location'])['path'] == 'lib/ignored/bad{1}.dart',
     ),
     'Physical input evidence lost',
   );

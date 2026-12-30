@@ -341,7 +341,7 @@ final _help = {
   ),
   'owner': (
     forms: ['$_policy PATH'],
-    description: 'Returns lexical ownership for an existing or future path.',
+    description: 'Returns lexical ownership for an existing or future path. Square brackets are literal.',
   ),
   'node': (
     forms: [

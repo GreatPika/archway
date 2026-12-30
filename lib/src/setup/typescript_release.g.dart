@@ -30,13 +30,13 @@ const componentVersions = {
   'yaml': '2.9.1',
   'zimmerframe': '1.1.5',
 };
-const archiveDigest = '7a74160e01bbcee7c1e1eaa579c1e89d876e756ad6c6852ea2cd0af20704904e';
-const archiveSize = 39650855;
+const archiveDigest = '480acc9b81919b40149fc0fbb341cf025c436a77face951840a77fecaeb502dd';
+const archiveSize = 39653160;
 const componentFiles = {
   'NOTICES': (113972, '4850d084ced45dbb80d62d650363ab0bb2f6af571edd7737325fbaab78faab1f'),
-  'admission.cjs': (10260625, '8175815f19efdc5c817b8ada7e47cd4af0b0ccd666fed3d49e6187c510c81bfa'),
-  'guard.cjs': (11999, 'da03f00b684daaaa8e76e57f00edf795c620ae07b3fdf8635ff051daa9fa0439'),
-  'index.cjs': (11886532, 'a44bb7fea760e510dabf59bc6508077377dff052444de4e7a42b99135c062392'),
+  'admission.cjs': (10261526, '6763a69e36363c4a2925cee9bd15eb38257587a651007343c699f55a4cb63895'),
+  'guard.cjs': (12437, '1a050bbaecb5738aed6ebf4f640eba52853cb251db1720389ed0b145423d95b9'),
+  'index.cjs': (11886531, '803118a934b9117c1f0755c650f9fd7c734199b472b9e7a311c07daf61c5f6f2'),
   'lib.d.ts': (953, '0e6477e5049e579cc5de741a70ac91235252edc0468b2e569f22de9db3357786'),
   'lib.decorators.d.ts': (13153, '1ce14b81c5cc821994aa8ec1d42b220dd41b27fcc06373bce3958af7421b77d4'),
   'lib.decorators.legacy.d.ts': (1287, 'b3a048b3e9302ef9a34ef4ebb9aecfb28b66abb3bce577206a79fee559c230da'),
@@ -145,10 +145,10 @@ const componentFiles = {
   'lib.webworker.d.ts': (787076, 'd52ed68e7eb5881768a55713c9b5c7c443e6b46de15c04e348928b8efd20b110'),
   'lib.webworker.importscripts.d.ts': (1002, '2a2de5b9459b3fc44decd9ce6100b72f1b002ef523126c1d3d8b2a4a63d74d78'),
   'lib.webworker.iterable.d.ts': (933, '7f57fc4404ff020bc45b9c620aff2b40f700b95fe31164024c453a5e3c163c54'),
-  'modules.json': (48739, '310680ae950b3929c8c9c2c72fea1ce54be2fbe8b998f8423e84c8d1924fe42c'),
+  'modules.json': (48767, '1fcc34ef1ed62c0e113cfecbcd50556fa14af7c02e375a1d85ae82525f5d83d6'),
   'package-lock.json': (29133, '2b27f8c7e44273db6e4b53b0f518d02bf833fe66312b60548556c9f0df920626'),
   'package.json': (3527, '9332e97c30d3e53ed54910b89207ed657fb444066484df6e5b6965bf130865e9'),
-  'profile.cjs': (10446595, 'a1478ea363d70dba106aeb59c86ed2c11a09ad8460844b5e8ea8dd106266b637'),
+  'profile.cjs': (10447534, 'f21c91db9ebdf25da520a60e31931273e21199a8e41daf2b5f856304433f249b'),
   'tree-sitter-tsx.wasm': (1445638, '79e5da75ea62855a0cd67177685f0164eac87d5f630b3cbe1e0a099751ad30f8'),
   'tree-sitter-typescript.wasm': (1413849, '778025db5a8be0e70f8ccc3671e486dfeddd048c25d9e8a70c26de2e1bf6f97d'),
   'tree-sitter.wasm': (205488, 'f38dcc4b43b818f9a0785bc1c6d5611a75ac4cdd428ff3f02757c34ca4e46d7f'),

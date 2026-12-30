@@ -1,3 +1,4 @@
+import { hash } from 'node:crypto'
 import fs from 'node:fs'
 import { isBuiltin } from 'node:module'
 import path from 'node:path'
@@ -8,7 +9,7 @@ type Fields = Record<string, any>
 type Instance = { directory: string; manifest: Fields; workspace: boolean }
 type Slot = { route: string; directory: string; instance?: Instance | null }
 type Lock = { npm?: string; pnpm?: string }
-type Installation = { root: string; lock: Fields; uncertainOverrides?: Set<string> }
+type Installation = { root: string; lock: Fields; storeLimit?: number; uncertainOverrides?: Set<string> }
 type Demand = { root: string; constraints: Record<string, Record<string, { roots: string[]; entry: string }>> }
 export type PackageInputs = { roots: string[]; locks?: Record<string, Lock | null> }
 const sections = ['optionalDependencies', 'dependencies', 'devDependencies', 'peerDependencies']
@@ -33,7 +34,8 @@ function dependency(manifest: Fields, name: string) {
   }
 }
 
-function pnpmInstance(root: string, lock: Fields, owner: string, key: string, range: string, target: Instance) {
+function pnpmInstance(installation: Installation, owner: string, key: string, range: string, target: Instance) {
+  const { root, lock } = installation
   const importer = get(lock.importers, relative(root, owner) || '.')
   const ref = importer && dependency(importer, key)
   if (ref?.specifier !== range || typeof ref.version !== 'string') return false
@@ -48,10 +50,12 @@ function pnpmInstance(root: string, lock: Fields, owner: string, key: string, ra
   if (snapshot !== id && !snapshot.startsWith(id + '(')) return false
   if (!mapping(get(lock.packages, id)) || !mapping(get(lock.snapshots, snapshot))) return false
   // Peer-qualified snapshots with the same base version must not be interchangeable.
-  const folder = snapshot
-    .replaceAll('/', '+')
-    .replace(/\)\(|\(/g, '_')
-    .replace(/\)/g, '')
+  // pnpm leaves a separator for each nested closing peer group.
+  let folder = snapshot.replace(/[\\/:*?"<>|#]/g, '+').replace(/\)$/, '').replace(/\)\(|[()]/g, '_')
+  const limit = installation.storeLimit
+  if (limit !== undefined && (folder.length > limit || folder !== folder.toLowerCase())) {
+    folder = folder.slice(0, Math.max(0, limit - 33)) + '_' + hash('sha256', folder, 'hex').slice(0, 32)
+  }
   return directory.endsWith(path.sep + path.join(folder, 'node_modules', name))
 }
 
@@ -174,7 +178,12 @@ export class Packages {
         if (lock?.lockfileVersion === 3 && mapping(lock.packages)) return { root, lock }
       } else if (pnpm !== undefined && npm === undefined) {
         const lock = parse(pnpm, { maxAliasCount: 0 })
-        if (lock?.lockfileVersion === '9.0' && mapping(lock.importers)) return { root, lock }
+        if (lock?.lockfileVersion === '9.0' && mapping(lock.importers)) {
+          const modules = read(path.join(root, 'node_modules', '.modules.yaml'))
+          const storeLimit = modules === undefined ? undefined : parse(modules, { maxAliasCount: 0 })?.virtualStoreDirMaxLength
+          if (storeLimit !== undefined && (!Number.isSafeInteger(storeLimit) || storeLimit < 1)) return null
+          return { root, lock, storeLimit }
+        }
       }
     } catch {
       // Carry even a decoding failure into the next process without a retry.
@@ -299,7 +308,7 @@ export class Packages {
     const proved =
       lock.lockfileVersion === 3
         ? npmInstance(base, lock, owner, key, start, route, range, target)
-        : pnpmInstance(base, lock, owner, key, range, target)
+        : pnpmInstance(installation, owner, key, range, target)
     if (proved) return target
   }
 
@@ -356,16 +365,18 @@ export class Packages {
     const start = path.dirname(route)
     const file = resolution?.file
     const inModules = file && relative(this.root, file).split('/').includes('node_modules')
-    if (lookup === 'types') {
+    const key = packageHead.exec(spec)?.[0]
+    const typedModule = typeOnly && resolution?.provider?.name.startsWith('@types/') && !spec.startsWith('@types/')
+    if (lookup === 'types' || typedModule) {
       if (!file) return null
       if (!inModules && !resolution.external) return this.paths(file)
       const provider = resolution.provider
-      if (!provider || packageHead.exec(spec)?.[0] !== spec) return null
+      if (!provider || !key || (lookup === 'types' && key !== spec)) return null
       // The compiler names the physical package. The importer and lock use
       // the installation slot, which may be an npm alias or a pnpm link.
-      const types = '@types/' + (spec.startsWith('@') ? spec.slice(1).replace('/', '__') : spec)
-      const matches = [types, spec].filter(key => {
-        const slot = this.slot(start, key)
+      const types = '@types/' + (key.startsWith('@') ? key.slice(1).replace('/', '__') : key)
+      const matches = [types, key].filter(name => {
+        const slot = this.slot(start, name)
         return slot && inside(slot.directory, file)
       })
       if (matches.length !== 1) return null
@@ -390,7 +401,6 @@ export class Packages {
           relative(this.root, runtime.file).split('/').includes('node_modules')) return null
       if (runtime.file !== file) return ['runtime', this.paths(file), this.paths(runtime.file)]
     }
-    const key = packageHead.exec(spec)?.[0]
     if (!key) return inModules || !file ? null : this.paths(file)
     // Compiler paths do not rewrite bare Node requests in emitted JavaScript.
     const localAlias = file && !inModules && !resolution.external

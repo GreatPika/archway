@@ -84,6 +84,9 @@ the original string. No specifier proves package origin or the physical target.
 
 ## Policy admission and permissions
 
+Square brackets are literal in repository paths, including reachability globs.
+Quote paths such as `'src/[id]/page.tsx'` in shell commands and YAML flow lists.
+
 Only a unique integer root `version: 5` is valid. Missing, malformed or
 duplicate versions, unknown fields and unavailable adapters fail before
 inspection. Every JSON emission uses v7 even before policy admission.

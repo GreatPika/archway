@@ -1,14 +1,14 @@
 {
   "policy_version": 5,
   "public_schema_version": 7,
-  "design_revision": 95,
-  "artifact_revision": 213,
+  "design_revision": 96,
+  "artifact_revision": 214,
   "files": {
     "README.md": "8d9ddfdb9f95e84ea0ef3a0e807be5948222fe6e928b956a607fd4e8646184c0",
     "assignment/assignment_reference.dart": "74dda2026c09abfcdd9207075917f7dcbd81f685f952418b5ab59448f82ca7f6",
     "assignment/context-id-fixture.json": "4bcd275be001343bba381af2f40b56e6a5add6717c6ff00a3d41920fa37519ca",
     "assignment/fixtures.json": "ceaac981a7e89ec93245043175ac7035f5392affa9ddb47b6617b82708fe97ca",
-    "compatibility/lexical_reference.dart": "649d560a11a1938a889e89ab4cfdd151f38c18a6080e6b7827ea010549f59251",
+    "compatibility/lexical_reference.dart": "7482118673956cf992ab004876fef13eed075748fc3db76602af5856d808f975",
     "entrypoints/language-acceptance.json": "2914b621404506be38db306ac4bf11c85eff849229acc8be7d97a51ca3f715cb",
     "json/entrypoint_oracle.dart": "4e3af9dde2db76d771247284c6d3783df1f920d14bc144e818a949a9662b1c16",
     "json/export-diagnostics.schema.json": "50d9b00618b95cdeddfd94e1353f385c493fd234c4f8866178b8190a851a8803",
@@ -126,8 +126,8 @@
     "json/oracle/policy.dart": "1d13b25ed2d7502e67c823aee403fc20cba1b7a42aaffdc0b1229cfac0986bf2",
     "json/oracle/reachability.dart": "8a9253678de0ecd57206fdab633118701780cb59e787bae13fa482b694367cd3",
     "json/oracle/validation.dart": "6cc956c8329be72a59296df2dfab9532564a6f49e7d815113ed672482f77e4a9",
-    "json/policy.schema.json": "81fe1c5bd7c90b1b192b7623817852101160b3fb2a9c792753bdd5d7ef10eb3f",
-    "json/public-contract.md": "7e8171645bae589332d1d78d2b7a1d5e5ea5b8674828e42fabc5bf4ddebb34f1",
+    "json/policy.schema.json": "2ddb0ebdd880386ef944d9114ab0125eb15ae79a81554382e183bdd41ef2f5d6",
+    "json/public-contract.md": "8afab94a83d4dbe2d2534040b4505f92029b26dfea0b547dea0e7c2a15f64123",
     "json/public-result.schema.json": "7f8b38ffa23dd9cb4f16ec89d6324ebce50810d5ad71d7767f5ad82c2719f70c",
     "json/validate_contract.dart": "d71a1a289cec73f7cad24ab215324ef9b4e6621c34194b9df1ee57f918eaf443",
     "run_tests.dart": "18a930de39b0abe4061eef81cc093aa896aaa2820a5650e3d0bfa9be53cb0334"

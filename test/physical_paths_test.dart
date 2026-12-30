@@ -651,7 +651,7 @@ try {
   test('unrepresentable and non-NFC entries are incomplete without a global failure', () async {
     for (final name in [
       'bad*.dart',
-      'bad[1].dart',
+      'bad{1}.dart',
       'CON.dart',
       'bad .dart.',
       'e\u0301.dart',

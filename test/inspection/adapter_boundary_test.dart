@@ -3908,7 +3908,7 @@ Future<void> _safeProjection() async {
   );
   final external = await _root();
   final first = File('${external.path}/one.unit');
-  final second = File('${root.path}/bad[one].unit');
+  final second = File('${root.path}/bad{one}.unit');
   await first.writeAsString('\n\n\n\n\n\nSOURCE_BODY_SENTINEL\n');
   await second.writeAsString('\n\nENVIRONMENT_DUMP_SENTINEL\n');
   await _prepareDistinctPosixRoutes([external, root]);
@@ -3926,9 +3926,9 @@ Future<void> _safeProjection() async {
     {
       'code': 'FIXTURE_LOCATION',
       'message': 'Unportable gap.',
-      'path': 'bad[one].unit',
+      'path': 'bad{one}.unit',
       'source_range': {
-        'path': 'bad[one].unit',
+        'path': 'bad{one}.unit',
         'start': {'line': 3, 'column': 1},
         'end': {'line': 3, 'column': 4},
       },
@@ -3982,7 +3982,7 @@ Future<void> _safeProjection() async {
     {
       'code': 'FIXTURE_LOCATION',
       'severity': 'error',
-      'message': 'Unportable gap. Resource: bad%5Bone%5D.unit:3:1-3:4.',
+      'message': 'Unportable gap. Resource: bad%7Bone%7D.unit:3:1-3:4.',
       'path': null,
       'source_range': null,
       'project_id': 'app',

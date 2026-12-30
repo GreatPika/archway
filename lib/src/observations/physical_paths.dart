@@ -19,7 +19,7 @@ String? publicPhysicalPath(String? relative) {
 }
 
 // repositoryRelativePath supplies normalized root-relative syntax. Input evidence describes
-// actual names, not Plan operands: literal '*', brackets, and device names are
+// actual names, not Plan operands: literal '*', braces, and device names are
 // still representable. Preserve other names as absolute URIs rather than
 // rewriting a backslash or a non-NFC physical identity into another pathname.
 String? inputPhysicalPath(String? relative) {

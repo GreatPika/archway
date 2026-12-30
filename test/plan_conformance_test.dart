@@ -1448,6 +1448,7 @@ void main() {
         'a/../b': 'b',
         r'a\b\': 'a/b/',
         'src/A.ts': 'src/A.ts',
+        'src/[a].ts': 'src/[a].ts',
         'src/COM0.dart': 'src/COM0.dart',
         'src/LPT10/main.dart': 'src/LPT10/main.dart',
         'src/CoM⁴.dart': 'src/CoM⁴.dart',
@@ -1478,7 +1479,6 @@ void main() {
         'a/\u007fb',
         'a/*.ts',
         'https://a/b',
-        'src/[a].ts',
         'src/{a}.ts',
       ]) {
         expect(
@@ -1838,7 +1838,9 @@ void _pathShapeConformance() {
         ('a\n', false),
         ('a\r', false),
         ('a\u0000', false),
-        for (final marker in '*?[]{}'.split('')) ('a$marker', false),
+        for (final route in ['[id]', '[...slug]', '[[...slug]]'])
+          ('a/$route/page.tsx', true),
+        for (final marker in '*?{}'.split('')) ('a$marker', false),
         ('/a', false),
         ('a:b', false),
         ('', false),

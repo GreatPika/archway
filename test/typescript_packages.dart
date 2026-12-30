@@ -2,6 +2,12 @@ part of 'typescript_profile_test.dart';
 
 const _app = 'app/use.mts';
 const _peer = '1.0.0(peer@2.0.0)';
+const _nestedPeer = '1.0.0(peer@2.0.0(nested@1.0.0))(sibling@1.0.0)';
+const _folders = {
+  'peers': 'foo@1.0.0_peer@2.0.0_nested@1.0.0__sibling@1.0.0',
+  'short': 'foo@1.0.0_44b52cc89e10450ebc9b691d67bf16dd',
+  'forged': 'foo@1.0.0_44b52cc89e10450ebc9b691d67bf16d0',
+};
 const _manifest = {
   'name': 'app',
   'dependencies': {
@@ -80,8 +86,12 @@ void _install(bool pnpm, String change) {
 void _installRuntime(bool pnpm, String change) {
   final prefix = change == 'own lock' ? 'app/' : '';
   final store = change == 'alternate' ? 'vendor/store' : 'node_modules/.pnpm';
+  if (const {'short', 'forged'}.contains(change)) {
+    _put('node_modules/.modules.yaml', 'virtualStoreDirMaxLength: 42');
+  }
+  final folder = _folders[change] ?? 'foo@1.0.0_peer@2.0.0';
   final foo = pnpm
-      ? '$prefix$store/foo@1.0.0_peer@2.0.0/node_modules/foo'
+      ? '$prefix$store/$folder/node_modules/foo'
       : '${prefix}node_modules/foo';
   if (pnpm) _link('app/node_modules/foo', foo);
   _put(
@@ -126,12 +136,17 @@ snapshots:
 
 void _installLock(bool pnpm, String change) {
   if (pnpm) {
+    final version = _folders.containsKey(change)
+        ? _nestedPeer
+        : change == 'peer'
+        ? '1.0.0(peer@3.0.0)'
+        : _peer;
     _put('pnpm-lock.yaml', '''
 lockfileVersion: '9.0'
 importers:
   app:
     optionalDependencies:
-      foo: {specifier: 1.0.0, version: '1.0.0(peer@${change == 'peer' ? '3' : '2'}.0.0)'}
+      foo: {specifier: 1.0.0, version: '$version'}
     dependencies:
       local: {specifier: '*', version: 'link:../workspace'}
 packages:
@@ -139,6 +154,7 @@ packages:
 snapshots:
   foo@$_peer: {}
   foo@1.0.0(peer@3.0.0): {}
+  foo@$_nestedPeer: {}
 ''');
   } else {
     _put(
@@ -257,6 +273,7 @@ void _packages() {
   group('package evidence', () {
     _unusedDeclarations();
     _selfImport();
+    _importProviders();
     _typeProvider();
     _directiveProviders();
     _aliasedProvider();
@@ -314,7 +331,7 @@ void _providers() {
       'own lock',
       'competing locks',
       'lock',
-      if (pnpm) 'peer',
+      if (pnpm) ...['peer', ..._folders.keys],
       if (pnpm) 'alternate' else 'stale',
     ]) {
       test('${pnpm ? 'pnpm' : 'npm'} provider $change', () async {
@@ -342,6 +359,8 @@ void _provider(CellEvidence cell, String change) {
   if (change == '' ||
       change == 'entry' ||
       change == 'own lock' ||
+      change == 'peers' ||
+      change == 'short' ||
       change == 'alternate') {
     expect(cell.facts, hasLength(1));
     final target = cell.facts.single.target as DirectNamedTarget;
@@ -460,6 +479,31 @@ void _selfImport() {
   });
 }
 
+void _importProviders() {
+  for (final spec in ['widget', 'widget/sub']) {
+    test(
+      'type import and runtime request prove distinct providers for $spec',
+      () async {
+        final files = {
+          'use.cts': 'import type { Item } from "$spec"; import "$spec";',
+        };
+        _installLookup(files);
+        _put('node_modules/@types/widget/sub.d.ts', 'export interface Item {}');
+        _put('node_modules/widget/sub.js', '');
+        final rows = await _preparedProfile(files, [], false);
+        final cell = rows.values.single;
+        expect(
+          cell.facts.map(
+            (f) => (f.typeOnly, (f.target as DirectNamedTarget).dependencyKey),
+          ),
+          [(true, 'npm:@types/widget'), (false, 'npm:widget')],
+        );
+        expect(cell.gaps, isEmpty);
+      },
+    );
+  }
+}
+
 void _typeProvider() {
   for (final provider in ['@types/node', 'node']) {
     test(
@@ -500,7 +544,7 @@ void _installLookup(Map<String, String> files) {
     'app.json',
     '{"compilerOptions":{"module":"NodeNext"},"files":${jsonEncode(files.keys.toList())}}',
   );
-  const packages = ['foo', 'node', '@types/node'];
+  const packages = ['foo', 'node', '@types/node', 'widget', '@types/widget'];
   final manifest = {
     'name': 'foo',
     'exports': './a.mts',
@@ -518,7 +562,7 @@ void _installLookup(Map<String, String> files) {
     }),
   );
   for (final name in packages) {
-    final file = name == '@types/node' ? 'index.d.ts' : 'runtime.js';
+    final file = name.startsWith('@types/') ? 'index.d.ts' : 'runtime.js';
     _put('node_modules/$name/$file', '');
     _put(
       'node_modules/$name/package.json',

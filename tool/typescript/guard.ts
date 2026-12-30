@@ -60,8 +60,7 @@ function optionsFor(op: string, arg: unknown) {
   return options
 }
 
-// TypeScript also uses forward slashes on Windows. Translate separators
-// only, leaving dot segments and other noncanonical routes for rejection.
+// TypeScript also uses forward slashes on Windows.
 function nativeSeparators(file: string) {
   return path.sep === '\\' ? file.replaceAll('/', path.sep) : file
 }
@@ -147,7 +146,15 @@ function wholeFile(file: string) {
 function access(op: string, file: string, arg: unknown, ...extra: unknown[]) {
   if (typeof file !== 'string' || extra.length) deny()
   file = nativeSeparators(file)
+  // Record the same canonical route Dart replays. Never fold parent hops:
+  // walking through a symlink can change which parent they denote.
+  file = file.replaceAll(path.sep + '.' + path.sep, path.sep)
   if (!path.isAbsolute(file) || path.normalize(file) !== file) deny()
+  const directory = file.endsWith(path.sep) && file !== path.parse(file).root
+  if (directory) {
+    if (!['statSync', 'native', 'realpathSync', 'readdirSync'].includes(op)) deny()
+    file = file.slice(0, -1)
+  }
   if (within(__dirname,file)) {
     if (op === 'readFileSync') return arg ? wholeFile(file).toString('utf8') : wholeFile(file)
     return original[op](file,arg)
@@ -170,6 +177,7 @@ function access(op: string, file: string, arg: unknown, ...extra: unknown[]) {
     const route = inspect(op,file,hops)
     resolved = route.resolved
     const info = route.info
+    if (directory && info && !info.isDirectory()) deny()
     if (!info) {
       value = 'missing'
       result = op === 'existsSync' ? false : undefined

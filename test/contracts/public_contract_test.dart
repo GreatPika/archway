@@ -333,6 +333,8 @@ void main() {
         'lib/**/a.unit',
         'lib/**',
         'lib/a*b.unit',
+        'a/[ab].unit',
+        'a/[id]/*.unit',
       ]) {
         rule['to'] = [
           {'path': pattern},
@@ -349,7 +351,6 @@ void main() {
         '/**',
         'a/*/',
         'a/?.unit',
-        'a/[ab].unit',
         'a/{b,c}.unit',
         'a/CON.*',
         'a/*.',

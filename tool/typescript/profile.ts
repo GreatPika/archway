@@ -75,6 +75,7 @@ function resolve(cell: Cell, kind: string, spec: string, mode: ts.ResolutionMode
     const result = ts.resolveModuleName(spec, route, compiler, ts.sys, undefined, undefined, mode).resolvedModule
     file = result?.resolvedFileName
     external = result?.isExternalLibraryImport === true
+    provider = result?.packageId
   }
   return file ? { file: fs.realpathSync(path.normalize(file)), external, provider } : null
 }

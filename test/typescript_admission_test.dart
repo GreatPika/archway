@@ -236,7 +236,10 @@ void _expectMode(TypeScriptContext context, {required bool inherited}) {
   if (inherited) {
     expect(options['module'], 199);
     expect(options['types'], ['sample']);
-    expect(options['pathsBasePath'], p.join(_root, 'base'));
+    expect(
+      p.equals(options['pathsBasePath'] as String, p.join(_root, 'base')),
+      isTrue,
+    );
   } else {
     expect(options['module'], 99);
     expect(options['moduleResolution'], 100);

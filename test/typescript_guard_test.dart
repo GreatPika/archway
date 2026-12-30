@@ -104,7 +104,9 @@ for(let dir=path.dirname(root);;dir=path.dirname(dir)){
   if(fs.statSync(path.join(modules,"@types"),options)!==undefined)return false
   if(dir===path.dirname(dir))break
 }
-const dir=fs.statSync(path.join(root,"node_modules","@types"),options)
+const types=path.join(root,"node_modules","@types")
+if(fs.statSync(types+"/./css",options)!==undefined)return false
+const dir=fs.statSync(types+"/",options)
 return [dir.isDirectory(),dir.size,dir.mode & 511,dir.mtimeMs]
 ''');
       final observed = await run() as List<Object?>;
@@ -167,6 +169,17 @@ return [dir.isDirectory(),dir.size,dir.mode & 511,dir.mtimeMs]
     source.writeAsStringSync(
       '/// <reference types="pkg" />\nexport const a = Promise.resolve(1)',
     );
+    // Force the stock progress interval without depending on machine speed.
+    for (final name in ['b', 'c', 'd']) {
+      File(p.join(root, '$name.ts')).writeAsStringSync('export {}');
+    }
+    File(p.join(root, 'tsconfig.json')).writeAsStringSync(
+      '{"include":["*.ts"],"compilerOptions":{"module":"NodeNext"}}',
+    );
+    final index = File(p.join(component, 'index.cjs'));
+    index.writeAsStringSync(
+      'let clock=0; Date.now=()=>clock+=2000;\n${index.readAsStringSync()}',
+    );
     seal();
     final output = File(p.join(base, 'index.scip'));
     await tool.run(TypeScriptPhase.indexing, inputs, output: output.path);
@@ -228,6 +241,9 @@ return [dir.isDirectory(),dir.size,dir.mode & 511,dir.mtimeMs]
     'fs.statSync(data,{throwIfNoEntry:false,other:true})',
     'fs.statSync(require("path").join(data,"pkg"),{throwIfNoEntry:false})',
     'fs.statSync(local("node_modules"),{throwIfNoEntry:false})',
+    'fs.statSync(a+"/")',
+    'fs.statSync(root+"/missing/../a.ts")',
+    'process.stdout.write(".")',
     'fs.openSync(a,"r")',
     'fs.createReadStream(a)',
     'fs.readFile(a,()=>{})',

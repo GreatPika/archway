@@ -1873,7 +1873,7 @@ forbidden_reachability:
         )[0]['code'],
         'POLICY_READ_FAILED',
       );
-      await File('${root.path}/chosen.yaml').writeAsString(
+      await File('${root.path}/chosen[0].yaml').writeAsString(
         'version: 5\nsubsystems: []\nprojects: [{id: app, adapter: dart, package_roots: [./]}]\nscope: []\nexclude: []\nnodes: []\n',
       );
       final out = StringBuffer();
@@ -1881,12 +1881,12 @@ forbidden_reachability:
         '--root',
         root.path,
         'validate',
-        '--policy=./unused/../chosen.yaml',
+        '--policy=./unused/../chosen[0].yaml',
       ], CliStreams(out, StringBuffer()));
       expect(exit, 0);
       expect(
         jsonObject(jsonDecode(out.toString()))['policy_path'],
-        'chosen.yaml',
+        'chosen[0].yaml',
       );
     },
   );
@@ -1915,7 +1915,6 @@ forbidden_reachability:
         'C:\\policy.yaml',
         'x*',
         'x?',
-        'a[0]',
         'a{b}',
         'dir/',
         'dir/.',

@@ -260,6 +260,8 @@ void main() {
               ['lib/a.unit', 'lib/x/a.unit'],
               ['library/a.unit', 'x/lib/a.unit'],
             ),
+            ('a/[ab].unit', ['a/[ab].unit'], ['a/a.unit', 'a/b.unit']),
+            ('a/[id]/*.unit', ['a/[id]/x.unit'], ['a/i/x.unit']),
             ('**', ['a.unit', 'x/y.unit'], []),
             (
               'l*e/a*b*c.unit',
@@ -315,7 +317,6 @@ void main() {
         '/**',
         'a/*/',
         'a/?.unit',
-        'a/[ab].unit',
         'a/{b,c}.unit',
         'a/CON.*',
         'a/*.',

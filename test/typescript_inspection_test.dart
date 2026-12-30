@@ -206,7 +206,7 @@ void _prepare() {
     _project();
     _binding = typeScriptAdapterBinding(
       node: Platform.environment['ARCHWAY_TEST_NODE']!,
-      component: component.path,
+      component: component.resolveSymbolicLinksSync(),
       digests: digests,
     );
   });
