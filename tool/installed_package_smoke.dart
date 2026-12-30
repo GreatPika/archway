@@ -1223,6 +1223,7 @@ Future<void> _verifyInstalledPolicies(
           'policy_only': true,
           'decision_scope': paths ? 'file' : 'module',
           if (paths) ...{
+            'priority_unknown': false,
             'from': {
               'path': 'lib/app/main.dart',
               'ownership': 'owned',
