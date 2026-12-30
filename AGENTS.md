@@ -5,9 +5,10 @@ projects without installing dependencies, running generators or executing projec
 
 Use [policy v5 and JSON v7](README.md#upgrade-or-roll-back). Follow the linked
 backup and rollback procedure before upgrading installed commands or readers.
-Default init and the current self-check use Dart. See [TypeScript setup](README.md#check-typescript)
-for the optional component and Node requirement. For a local self-check, run `dart pub get --enforce-lockfile` from the repository root, then
-`dart run bin/archway.dart validate`, `dart run bin/archway.dart check` and the [self-check](test/self_check_test.dart) via `dart test test/self_check_test.dart`.
+Default init uses Dart. The repository checks both Dart and TypeScript.
+Before running the suite or checking this checkout, follow the
+[mixed self-check](tool/ci/README.md#mixed-self-check). Dart-only projects
+need no Node or TypeScript component.
 For CLI help, use `dart run bin/archway.dart --help`.
 
 ## Working rules
@@ -20,7 +21,7 @@ For CLI help, use `dart run bin/archway.dart --help`.
   Update links when owners or workflows change. Keep status and detailed procedures with their owners.
   Define each new authority’s scope, audience, entry point, update triggers and verification.
 - Use the [root policy](architecture.yaml) for ownership, grants and contracts. Keep types with their owner.
-  [ADR-0014](docs/adr/ADR-0014-replace-public-contracts.md) permits extracting demonstrated
+  [ADR-0015](docs/adr/ADR-0015-qualify-mixed-checks.md) permits extracting demonstrated
   shared mechanisms before a second supplier ships. Speculative adapter registries, cross-language
   bases, generic services and embedding APIs still require a second implementation.
 - Before boundary changes, consult accepted [ADRs](docs/adr/README.md).

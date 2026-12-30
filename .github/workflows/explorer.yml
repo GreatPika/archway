@@ -12,6 +12,7 @@ on:
       - pubspec.lock
       - 'tool/explorer/**'
       - 'tool/typescript/**'
+      - tool/ci/action.yml
       - 'contracts/**'
       - .github/workflows/explorer.yml
   pull_request:
@@ -38,12 +39,8 @@ jobs:
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
       - run: dart pub get --enforce-lockfile
         working-directory: .
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: '26.15.0'
-      - run: npm ci --ignore-scripts && npm run build -- --release
-        working-directory: tool/typescript
+      - uses: ./tool/ci
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: git diff --exit-code -- ../../lib/src/cli/explorer_template.g.dart ../../lib/src/setup/typescript_release.g.dart
+      - run: git diff --exit-code -- ../../lib/src/cli/explorer_template.g.dart
       - run: npm test

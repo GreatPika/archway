@@ -97,7 +97,9 @@ entry and add this item under `projects` with a distinct ID.
 Set scope and ownership for your sources. Prepare the project, dependencies
 and configuration separately. Run `archway validate` before checking.
 Only TypeScript inspection needs system Node.js `26.15.0` on PATH outside
-the repository and a matching component. No platform is release-qualified yet.
+the repository and a matching component. Linux, macOS and Windows are preview
+candidates only. No platform is release-qualified. Other hosts are unsupported.
+For this repository follow the [mixed self-check](tool/ci/README.md#mixed-self-check).
 
 Run `archway setup typescript` to download the release archive or use
 `archway setup typescript --offline FILE` with a matching local archive.

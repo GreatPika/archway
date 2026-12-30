@@ -387,7 +387,7 @@ List<String> get commandGrammar => [
 String invocationHelp(String? command) {
   if (command == null) {
     return '$commandSynopsis\nCommands: ${Invocation.commands.join(', ')}.\nUse COMMAND --help or --version. Operational results use JSON; check accepts --detail full for complete evidence. Mermaid or HTML export with separate JSON diagnostics.\n'
-        'Init creates policy v5 at ./ for Dart by default. Prepare packages before checking. Only TypeScript checks need Node and setup typescript.\n'
+        'Init creates policy v5 at ./ for Dart by default. Prepare packages before checking. TypeScript and mixed checks need system Node and setup typescript. Dart alone needs neither.\n'
         'Save policy, release and readers. Adapt readers to JSON v7, set version to 5 manually, then validate before check. Restore all three to roll back.';
   }
   return [

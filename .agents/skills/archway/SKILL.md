@@ -6,8 +6,8 @@ description: Use for architecture.yaml, file placement, imports, dependency chan
 Run from the project root with root-relative paths. Planned files work too.
 Init creates a v5 Dart app at ./ with empty scope. For TypeScript use
 `init --template typescript` and prepare tsconfig.json. Mixed policies can
-declare both adapters. Only TypeScript checks require system Node and
-`setup typescript`. Keep prior components for rollback.
+declare both adapters. TypeScript and mixed checks require system Node
+and `setup typescript`. Keep prior components for rollback.
 Save policy, release and readers before upgrading. Adapt readers to JSON v7,
 including path priority_unknown, then set the Dart root version to 5 manually.
 Run archway validate before check. Restore all saved inputs together to roll back.
@@ -45,4 +45,4 @@ ok=0, negative=1, invalid_policy=2, incomplete=2, error=2, usage_error=64
 
 Inspect policy_decision, reason and rule_pointer for permissions. Only allowed confirms permission.
 Review violations and unknowns even when analysis is incomplete.
-<!-- archway:sha256:170d9dcd56b7da4b5a7df971842e1fea42bb39bfc44b59b3ffc6289579d9ee43 -->
+<!-- archway:sha256:34436b719b63ec68e350bbfd5142eadda592306f44a12cf833cb09f28368e695 -->

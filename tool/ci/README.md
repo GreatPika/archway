@@ -9,6 +9,35 @@ Release tags run all three workflows regardless of paths.
 If the [published revision](https://greatpika.github.io/archway/revision.txt) trails `main`,
 wait for the scheduled refresh or run [Architecture Pages](../../.github/workflows/architecture.yml) on `main`.
 
+## Mixed self-check
+
+Use system Node.js 26.15.0 and an external Dart SDK. From the repository root:
+
+```sh
+dart pub get --enforce-lockfile
+(cd tool/typescript && npm ci --ignore-scripts && npm run build -- --release)
+git diff --exit-code -- lib/src/setup/typescript_release.g.dart
+dart run bin/archway.dart setup typescript --offline tool/typescript/typescript.bin
+dart run bin/archway.dart validate
+dart run bin/archway.dart check
+dart test test/self_check_test.dart
+```
+
+Keep the prepared dependencies for the source suite. The root covers Dart in
+`bin/` and `lib/` and authored TypeScript under `tool/typescript/`. The
+[shared build](action.yml) also prepares the Pages and Explorer jobs.
+
+## Release comparisons
+
+Follow [ADR-0015](../../docs/adr/ADR-0015-qualify-mixed-checks.md).
+Run independent compilers outside the project with `--traceResolution --listFiles`.
+Check each executable’s version and the effective resolver. Use TypeScript 5.9.3
+for simple ES2020/Node10 without modern exports and require explicit Node10.
+Native 7.1.2 rejects Node10 and may use Bundler despite matching targets.
+Use it for NodeNext/NodeNext, Node20/Node16 and ESNext/Bundler. Compare files,
+resolution and emitted requests with full check results. Keep both compilers
+outside the installed inspection environment.
+
 ## Explorer
 
 Use the [TypeScript preview build](../../README.md#check-typescript) to prepare
@@ -47,6 +76,15 @@ updaters, archive caches, build hooks, native assets, FFI or asset overrides.
 Use the [CI matrix](../../.github/workflows/dart-package.yml) for [Git identity and installed checks](../installed_package_smoke.dart)
 and [SDK lifecycle](../installation_lifecycle.dart). Report runs and skips [per host](../../.agents/rules/verification.md).
 Only tag runs verify remote release identity. Inspect the active bundle’s `pubspec.lock`.
+
+The package matrix saves a separate Node 24 bin directory in `ARCHWAY_OLD_NODE`.
+With this variable set, the Git installation probe checks the verified executable
+against the mixed checkout in a fresh store. It checks Dart alone without Node,
+missing assets, missing and incompatible Node, offline recovery, ownership and
+a reverse import. Guard tests use `ARCHWAY_TEST_NODE` set to the pinned executable.
+Retain the revision, OS, runtime, archive digest and completed system and module
+traces before qualifying a tuple. A green build or a skipped probe cannot qualify it.
+See [preview host status](../../README.md#check-typescript).
 
 Run individual probes with the installed executable and matching SDKs.
 On Linux set `ARCHWAY_SYSCALL_TRACE=1` to request tracing. Count only completed traces.

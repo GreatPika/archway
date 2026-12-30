@@ -568,6 +568,9 @@ Future<void> main(List<String> args) async {
       );
       await sandbox.verify(version, 'installed Git descriptor');
       await _verifyInstalledProcessSuites(repository, bundle);
+      if (Platform.environment.containsKey('ARCHWAY_OLD_NODE')) {
+        await _verifyMixedCheck(repository, bundle);
+      }
       if (remote) await sandbox.verifyRemoteTag(url, args[3], commit);
     } finally {
       await sandbox.dispose();
@@ -575,6 +578,26 @@ Future<void> main(List<String> args) async {
     return;
   }
   await probe(args);
+}
+
+Future<void> _verifyMixedCheck(String repository, String bundle) async {
+  final result = await runProcess(
+    [
+      Platform.resolvedExecutable,
+      'test',
+      'test/self_check_test.dart',
+      '--name',
+      '^installed ',
+      '-r',
+      'expanded',
+    ],
+    environment: {...Platform.environment, 'ARCHWAY_INSTALLED': bundle},
+    workingDirectory: repository,
+    timeout: const Duration(minutes: 6),
+  );
+  stdout.add(result.stdout);
+  stderr.add(result.stderr);
+  if (result.exitCode != 0) throw StateError('Installed mixed check failed.');
 }
 
 Future<void> _verifyInstalledProcessSuites(

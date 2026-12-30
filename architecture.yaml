@@ -3,8 +3,12 @@ projects:
   - id: archway
     adapter: dart
     package_roots: [./]
-scope: [bin/, lib/]
-exclude: []
+  - id: tools
+    adapter: typescript
+    package_roots: [tool/typescript/]
+    tsconfig: tool/typescript/tsconfig.json
+scope: [bin/, lib/, tool/typescript/]
+exclude: [tool/typescript/build/, tool/typescript/node_modules/]
 layers:
   - {id: application, members: [executable, cli]}
   - {id: integration, members: [adapters]}
@@ -18,6 +22,24 @@ subsystems:
 intra_module_file_cycles: true
 
 nodes:
+  - id: guard
+    parent: adapters
+    responsibility: Restrict child operations before loading a verified phase
+    owns: [tool/typescript/guard.ts]
+    allows: [indexer, profile]
+    public: []
+  - id: indexer
+    parent: adapters
+    responsibility: Run the stock SCIP indexer
+    owns: [tool/typescript/index.ts]
+    allows: []
+    public: [tool/typescript/index.ts]
+  - id: profile
+    parent: adapters
+    responsibility: Admit TypeScript sources and prove syntax and selected packages
+    owns: [tool/typescript/admission.ts, tool/typescript/profile.ts, tool/typescript/syntax.ts, tool/typescript/packages.ts]
+    allows: []
+    public: [tool/typescript/admission.ts, tool/typescript/profile.ts]
   - id: executable
     responsibility: Start Archway through CLI composition
     contracts:
@@ -130,6 +152,18 @@ nodes:
 
 external_dependencies:
   modules:
+    guard:
+      allow: [node:fs, node:path, node:crypto, node:module, node:child_process]
+    indexer:
+      allow: [npm:@sourcegraph/scip-typescript]
+      entrypoints:
+        npm:@sourcegraph/scip-typescript: {specifiers: {allow: ['@sourcegraph/scip-typescript']}}
+    profile:
+      allow: [node:fs, node:path, node:crypto, node:module, npm:typescript, npm:web-tree-sitter, npm:yaml]
+      entrypoints:
+        npm:typescript: {specifiers: {allow: [typescript]}}
+        npm:web-tree-sitter: {specifiers: {allow: [web-tree-sitter]}}
+        npm:yaml: {specifiers: {allow: [yaml]}}
     executable:
       allow: [dart:async, dart:io]
     cli:
@@ -199,14 +233,20 @@ external_dependencies:
       allow: [dart:convert, dart:io, package:path]
       entrypoints:
         package:path: {specifiers: {allow: [package:path/path.dart]}}
-  packages: [{project: archway, root: ./}]
+  packages:
+    - {project: archway, root: ./}
+    - {project: tools, root: tool/typescript/}
 
 structure:
   strict_libraries: true
   forbid_self_dependencies: true
   required_dependencies:
+    - {from: tool/typescript/guard.ts, to: tool/typescript/index.ts}
+    - {from: tool/typescript/guard.ts, to: tool/typescript/admission.ts}
+    - {from: tool/typescript/guard.ts, to: tool/typescript/profile.ts}
     - {from: lib/src/cli/cli.dart, to: lib/src/adapters/dart/dart_adapter.dart}
   dependency_roots:
+    npm:@sourcegraph/scip-typescript: tool/typescript/index.ts
     package:analyzer: lib/src/adapters/dart/dart_adapter.dart
   required_files:
     - {project: archway, root: ./, path: bin/archway.dart, in_corpus: true}
@@ -472,6 +512,12 @@ forbidden_reachability:
       - {path: lib/src/core/assessment/report.dart}
 
 examples:
+  - from: tool/typescript/guard.ts
+    to: {path: tool/typescript/profile.ts}
+    expect: allowed
+  - from: tool/typescript/syntax.ts
+    to: {path: tool/typescript/guard.ts}
+    expect: denied
   - from: lib/src/adapters/dart/dart_adapter.dart
     to: {path: lib/src/execution/ranked_reads.dart}
     expect: allowed

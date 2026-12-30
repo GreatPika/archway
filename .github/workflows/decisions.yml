@@ -10,6 +10,7 @@ on:
       - 'contracts/json/**'
       - 'tool/typescript/**'
       - 'tool/explorer/**'
+      - 'tool/ci/**'
       - tool/validation/verify_adr.py
       - test/tool/test_verify_adr.py
       - .github/workflows/decisions.yml

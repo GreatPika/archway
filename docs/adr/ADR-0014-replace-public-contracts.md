@@ -1,6 +1,6 @@
 # ADR-0014: Replace public contracts together
 
-- Status: accepted
+- Status: superseded
 - Date: 2026-12-29
 - Implementation state: implemented
 - Current owners:
@@ -22,7 +22,7 @@
   - lib/src/observations
   - lib/src/io
 - Supersedes: ADR-0013
-- Superseded by: none
+- Superseded by: ADR-0015
 - Retired on: none
 
 ## Context
