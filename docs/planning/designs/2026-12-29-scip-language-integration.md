@@ -1,8 +1,8 @@
 ---
 schema: architecture-design/v5
 date: 2026-12-29
-commit: fd44ffe7ab28a5c34aca7a4a4f1d3ca3cf3efbdf
-branch: codex/shared-scip-adapter
+commit: ab7ae06b661c5fc717547216f450f175613610b8
+branch: feature/typescript-scip-tree-sitter
 disposition: READY_FOR_CONTRACT
 outcome: R-001
 ---
@@ -15,24 +15,24 @@ outcome: R-001
 
 | ID | Kind | Locator | Use |
 | --- | --- | --- | --- |
-| S-001 | prior_design | `docs/planning/designs/2026-12-29-scip-language-integration.md` | Accepted design at `2ea4edc74ded7fd57de162d82dd4da6a1351ec21` preserves the scope, decisions and assurance outside the revised compatibility requirement. |
-| S-002 | repository | `architecture.yaml` | Self-inspection scope and grants |
+| S-001 | prior_design | `docs/planning/designs/2026-12-29-scip-language-integration.md` | Accepted design at `2b7ee7406da4c88ad9f48dfb0b0c95340c3e45b6` preserves all decisions outside the two qualification changes. |
+| S-002 | repository | `architecture.yaml` | At `fd44ffe`. Self-inspection scope and grants |
 | S-003 | repository | `docs/adr/ADR-0012-isolate-bounded-execution.md` | Inherited execution decision |
 | S-004 | repository | `docs/adr/ADR-0011-share-bounded-acquisition.md` | Terms carried forward by ADR-0012 |
 | S-005 | repository | `docs/adr/ADR-0002-recheck-original-inputs.md` | Replay |
 | S-006 | repository | `docs/adr/ADR-0004-share-plan-decisions.md` | Permission authority |
 | S-007 | repository | `docs/adr/ADR-0008-use-dart-io.md` | Filesystem boundary |
 | S-008 | repository | `docs/adr/README.md` | Succession |
-| S-009 | repository | `contracts/json/public-contract.md` | Current user contract |
-| S-010 | repository | `lib/src/cli/cli.dart` | Composition and export |
-| S-011 | repository | `lib/src/cli/cli_output.dart` | Version projection |
+| S-009 | repository | `contracts/json/public-contract.md` | At `fd44ffe`. Pre-migration contract |
+| S-010 | repository | `lib/src/cli/cli.dart` | At `fd44ffe`. Composition and export |
+| S-011 | repository | `lib/src/cli/cli_output.dart` | At `fd44ffe`. Version projection |
 | S-012 | repository | `lib/src/core/plan/project_format.dart` | At the D-002 base. Format vocabulary, also compare the same path at the revision in D-002 |
 | S-013 | repository | `lib/src/core/assessment/assessment.dart` | At the D-002 base. Assignment, same revision comparison |
 | S-014 | repository | `lib/src/core/plan/policy_definition.dart` | At the D-002 base. Project data, same revision comparison |
 | S-015 | repository | `lib/src/policy_loading/policy_schema.dart` | At the D-002 base. Admission, same revision comparison |
-| S-016 | repository | `lib/src/core/assessment/project_evidence.dart` | Coverage and detached publication |
-| S-017 | repository | `lib/src/inspection/inspection.dart` | Revalidation interval |
-| S-018 | repository | `lib/src/runtime/runtime_process.dart` | External work |
+| S-016 | repository | `lib/src/core/assessment/project_evidence.dart` | At `fd44ffe`. Coverage and detached publication |
+| S-017 | repository | `lib/src/inspection/inspection.dart` | At `fd44ffe`. Revalidation interval |
+| S-018 | repository | `lib/src/runtime/runtime_process.dart` | At `fd44ffe`. External work |
 | S-019 | repository | `lib/src/core/plan/direct_dependency_rules.dart` | At the D-002 base. Rule dimensions |
 | S-020 | repository | `contracts/README.md` | Schema ownership and generated inventory |
 | S-021 | other | `/Users/blackpika/.codex/visualizations/2026/12/28/01a2bcad-9d6f-76e0-b1e9-da243bf1937e/archway-goals.ru.md` | External goal input, sections 1–6. Requirements below are self-contained. |
@@ -41,14 +41,20 @@ outcome: R-001
 | S-024 | repository | `lib/src/core/plan/plan.dart` | At the D-002 base. Hypothetical direct decisions |
 | S-025 | repository | `lib/src/policy_loading/policy_examples.dart` | At the D-002 base. Reason expectations |
 | S-026 | repository | `lib/src/adapters/dart/directives.dart` | Existing Dart evidence |
-| S-027 | repository | `contracts/json/export-diagnostics.schema.json` | Legacy export outcomes |
+| S-027 | repository | `contracts/json/export-diagnostics.schema.json` | At `fd44ffe`. Legacy export outcomes |
 | S-028 | repository | `.github/workflows/dart-package.yml` | Installed host matrix |
-| S-029 | repository | `.github/workflows/explorer.yml` | Explorer job |
+| S-029 | repository | `.github/workflows/explorer.yml` | At `fd44ffe`. Explorer job |
 | S-030 | repository | `tool/explorer/package.json` | Build and test entry points |
-| S-031 | repository | `tool/ci/README.md` | Workflow responsibilities |
-| S-032 | user | user request | Removal of compatibility and manual migration for the three existing users |
-| S-033 | repository | `docs/adr/ADR-0013-admit-guarded-typescript.md` | Governing decision and compatibility terms to replace |
-| S-034 | repository | `tool/validation/generate_contracts.dart` | Dual projections to retire |
+| S-031 | repository | `tool/ci/README.md` | At `fd44ffe`. Workflow responsibilities |
+| S-032 | user | user request | Removal of compatibility and manual migration for the three existing users, source compilation allowance and legacy compiler choice |
+| S-033 | repository | `docs/adr/ADR-0013-admit-guarded-typescript.md` | At `fd44ffe`. Predecessor compatibility terms |
+| S-034 | repository | `tool/validation/generate_contracts.dart` | At `fd44ffe`. Dual projections to retire |
+| S-035 | repository | `docs/adr/ADR-0014-replace-public-contracts.md` | Current authority for inherited runtime constraints and migration |
+| S-036 | other | `/private/tmp/aw14.xIidWvHI/compiler2.log` | Compiler compatibility probe |
+| S-037 | other | `/private/tmp/aw14.xIidWvHI/envelope/ES2020Node107.log` | Actual resolution mode after Node10 removal |
+| S-038 | other | `/private/tmp/aw14.xIidWvHI/perf/launch.log` | Full source command timings in milliseconds |
+| S-039 | other | `/private/tmp/aw14.xIidWvHI/perf/loadcost.log` | Pre-main, remaining and total microseconds with graph removal controls |
+| S-040 | other | `/private/tmp/aw12-defer.zEvtJM5M/trace.log` | Deferred import comparison over the same intervals |
 
 ### Source Coverage
 
@@ -58,8 +64,8 @@ outcome: R-001
 | research | none |
 | plan | none |
 | user | S-032 |
-| repository | S-002, S-003, S-004, S-005, S-006, S-007, S-008, S-009, S-010, S-011, S-012, S-013, S-014, S-015, S-016, S-017, S-018, S-019, S-020, S-024, S-025, S-026, S-027, S-028, S-029, S-030, S-031, S-033, S-034 |
-| other | S-021, S-022, S-023 |
+| repository | S-002, S-003, S-004, S-005, S-006, S-007, S-008, S-009, S-010, S-011, S-012, S-013, S-014, S-015, S-016, S-017, S-018, S-019, S-020, S-024, S-025, S-026, S-027, S-028, S-029, S-030, S-031, S-033, S-034, S-035 |
+| other | S-021, S-022, S-023, S-036, S-037, S-038, S-039, S-040 |
 
 ### Evidence
 
@@ -115,6 +121,13 @@ outcome: R-001
 | E-048 | S-033 | `lines 31-41` | ADR-0013 inherits execution constraints and requires v4/v6 alongside v5/v7 with readers first. |
 | E-049 | S-009 | `lines 76-87` | Extended readers are private and describe version selection by policy and command. |
 | E-050 | S-034 | `lines 277-298` | The generator projects both schema pairs and writes both versions to Bootstrap and CLI. |
+| E-051 | S-035 | `lines 35-44` | ADR-0014 replaces generation selection and migration while preserving inherited execution terms. |
+| E-052 | S-004 | `lines 198-205` | Per-change and integrated comparisons separate output, work and performance and reject reproducible slowdowns. |
+| E-053 | S-036 | `lines 1-9` | Compiler 7 rejects Node10 with TS5108 and accepts the three modern combinations. Compiler 5 accepts the legacy pair. |
+| E-054 | S-037 | `lines 1-3` | The compiler 7 legacy trace uses Bundler. |
+| E-055 | S-038 | `lines 1-12` | Six paired small checks from source show rounded median 5195 to 5477 ms and nearest-rank p95 5263 to 5552 ms. |
+| E-056 | S-039 | `lines 1-35` | The current pre-main interval exceeds 4.93 s in every sample and falls below 4.72 s without the SCIP protobuf path. Both remaining intervals stay below 0.52 s. |
+| E-057 | S-040 | `lines 1-16` | Deferred and current pre-main times both exceed 4.93 s against a baseline below 4.68 s. |
 
 ### Requirements
 
@@ -137,6 +150,8 @@ outcome: R-001
 | R-015 | constraint | Compare five real projects and 52 pairs by facts and findings, including 1,917 imposed violations. Explain discrepancies from independent source evidence and exercise gaps outside the comparison. | S-001, S-021, S-022, E-027, E-029, E-030 | Harness structure |
 | R-016 | user_decision | Support only policy v5 and JSON v7 across all commands. Retire old schemas and compatibility paths. Migrate the three existing users manually without automatic conversion or writes. Preserve unrelated CLI behavior and explicitly supersede the conflicting decision before exposure. | S-032, E-009, E-010, E-011, E-014, E-026, E-048, E-049, E-050 | Internal code organization and guidance wording |
 | R-017 | user_decision | Treat the approved functionality as exhaustive. Implementers may choose local tactics only. Neither speculative risks nor spare line budget authorize extra behavior. | S-001 | Internal names and decomposition within each lock |
+| R-018 | user_decision | Accept only the measured roughly 280 ms extra source compilation cost of the static SCIP/protobuf graph before main in `dart run` (E-055 reference environment, macOS ARM64 and Dart 3.14.2). Preserve full command comparisons and all other performance guarantees. | S-032, E-051, E-052, E-055, E-056, E-057 | Timing instrumentation and report format |
+| R-019 | user_decision | Qualify legacy ES2020/Node10 with independent TypeScript 5.9.3. Keep native 7.1.2 for all other release comparisons. | S-032, E-053, E-054 | Compiler invocation and evidence layout |
 
 ## Future Pressures
 
@@ -169,9 +184,9 @@ outcome: R-001
 
 ### D-003 — Single-generation migration and TypeScript activation
 - Concerns: `compatibility`, `migration_retirement`, `recognition`
-- Lock: First supersede ADR-0013 under I-001. Retain every non-version constraint, including Dart IO and D-005 guards. Prepare v5/v7 consumers before producers. Switch all existing commands, Dart starters, repository policy and consumers together and remove dual support before further public extensions. Require A-003 on the replacement and A-004 migration checks before release. Keep TypeScript private until the D-009 supplier and D-011 delivery are ready. Then enable the built-in binding, setup and explicit TypeScript init together, followed by actual export and mixed self-inspection. Policy Loading admits only a unique integer root version 5 in the bounded parse. Reject malformed or missing versions, unsupported versions including 4, duplicate keys, unknown fields and unavailable adapters before inspection. Never scan text. Admit Dart alone and, on activation, TypeScript alone or both. Require id, adapter `typescript`, nonempty package_roots and exactly one repository file `tsconfig` per TypeScript project. No tsconfig for Dart. Default init creates a v5 Dart policy. Explicit `init --template typescript` creates a v5 app at ./ with tsconfig.json. Preserve preflight and write semantics. CLI emits only v7 wherever JSON is emitted, including early usage and root errors, unreadable or invalid policies, cancellation, setup, skill commands and stderr diagnostics for ordinary and actual export. Keep help and version text, compact/full detail, sorted project versions including failures, status, exit and stream precedence. Preserve new vocabulary, candidate semantics, contexts, locations, coverage and component diagnostics. For each upgrade save the original policy and prior release, adapt consumers to v7, manually set the Dart policy version to 5 and validate before checking. On rollback restore the saved policy, previous release, consumers and retained component where applicable. Never rewrite user policies or add a migration command.
+- Lock: Preserve the ADR-0014 replacement of ADR-0013. Retain all non-version constraints except the I-001 changes, including Dart IO and D-005 guards. Prepare v5/v7 consumers before producers. Switch all existing commands, Dart starters, repository policy and consumers together and remove dual support before further public extensions. Require A-003 on the replacement and A-004 migration checks before release. Keep TypeScript private until the D-009 supplier and D-011 delivery are ready. Then enable the built-in binding, setup and explicit TypeScript init together, followed by actual export and mixed self-inspection. Policy Loading admits only a unique integer root version 5 in the bounded parse. Reject malformed or missing versions, unsupported versions including 4, duplicate keys, unknown fields and unavailable adapters before inspection. Never scan text. Admit Dart alone and, on activation, TypeScript alone or both. Require id, adapter `typescript`, nonempty package_roots and exactly one repository file `tsconfig` per TypeScript project. No tsconfig for Dart. Default init creates a v5 Dart policy. Explicit `init --template typescript` creates a v5 app at ./ with tsconfig.json. Preserve preflight and write semantics. CLI emits only v7 wherever JSON is emitted, including early usage and root errors, unreadable or invalid policies, cancellation, setup, skill commands and stderr diagnostics for ordinary and actual export. Keep help and version text, compact/full detail, sorted project versions including failures, status, exit and stream precedence. Preserve new vocabulary, candidate semantics, contexts, locations, coverage and component diagnostics. For each upgrade save the original policy and prior release, adapt consumers to v7, manually set the Dart policy version to 5 and validate before checking. On rollback restore the saved policy, previous release, consumers and retained component where applicable. Never rewrite user policies or add a migration command.
 - Open: Schema factoring and error prose.
-- Basis: R-001, R-004, R-016, E-003, E-004, E-009, E-010, E-011, E-014, E-018, E-026, E-040, E-048, E-049, E-050
+- Basis: R-001, R-004, R-016, E-003, E-004, E-009, E-010, E-011, E-014, E-018, E-026, E-040, E-048, E-049, E-050, E-051
 - Depends on: D-002
 - Contract targets: `compatibility`, `migration_retirement`, `recognition`, `durable_impact`
 - Rationale: Three manual upgrades avoid permanent dual validation and output selection. Early errors have a known response shape even when policy parsing fails.
@@ -196,11 +211,11 @@ outcome: R-001
 
 ### D-006 — Independent TypeScript denominator and release envelope
 - Concerns: `owner`, `recognition`
-- Lock: The TypeScript profile may use the pinned library only for public config and reference parsing, source syntax, implied module mode, module and type-reference resolution and their local caches. Only the stock indexer may build a compiler program or use the type checker during inspection. No profile compilation, emission, language server, semantic diagnostics or plugin loading. Traverse explicit config, extends and project references with cycle detection. Associate each canonical config path and effective options fingerprint with its independently enumerated files. Intersect with discovery by physical identity, retaining original routes. Expect one cell per project, configuration and eligible file, including empty files. Report expected files with no assignment. Admit .ts, .tsx, .mts, .cts and their declaration forms. A .js spelling may resolve to supported source. Standalone JS and framework source are outside this profile. Missing required config, invalid closure or uncertain membership leaves the affected project incomplete. Run the stock indexer on the explicit root with references, without workspace inference. Qualify NodeNext/NodeNext, Node20/Node16, ESNext/Bundler and legacy ES2020/Node10 for simple relative and package lookup without modern exports. Include inherited paths, references, custom conditions where supported and named types. Validate against an independent current compiler including native 7.1.2 on release. Reject wildcard types, unknown semantic options, unsupported mode combinations and unqualified target-affecting syntax at the narrowest provable scope. Ignore known unrelated diagnostics. Never require the oracle compiler at inspection time.
+- Lock: The TypeScript profile may use the pinned library only for public config and reference parsing, source syntax, implied module mode, module and type-reference resolution and their local caches. Only the stock indexer may build a compiler program or use the type checker during inspection. No profile compilation, emission, language server, semantic diagnostics or plugin loading. Traverse explicit config, extends and project references with cycle detection. Associate each canonical config path and effective options fingerprint with its independently enumerated files. Intersect with discovery by physical identity, retaining original routes. Expect one cell per project, configuration and eligible file, including empty files. Report expected files with no assignment. Admit .ts, .tsx, .mts, .cts and their declaration forms. A .js spelling may resolve to supported source. Standalone JS and framework source are outside this profile. Missing required config, invalid closure or uncertain membership leaves the affected project incomplete. Run the stock indexer on the explicit root with references, without workspace inference. Qualify NodeNext/NodeNext, Node20/Node16, ESNext/Bundler and legacy ES2020/Node10 for simple relative and package lookup without modern exports. Include inherited paths, references, custom conditions where supported and named types. Use the independent release compiler for each mode under R-019. Never accept fallback resolution as proof of the requested mode. Reject wildcard types, unknown semantic options, unsupported mode combinations and unqualified target-affecting syntax at the narrowest provable scope. Ignore known unrelated diagnostics. Never require the oracle compiler at inspection time.
 - Open: Traversal order before canonical sorting and memoization within a configuration.
-- Basis: R-004, R-006, R-013, R-017, E-019, E-022
+- Basis: R-004, R-006, R-013, R-017, R-019, E-019, E-022, E-053, E-054
 - Depends on: D-003, D-005
-- Contract targets: `owner`, `recognition`, `verification`
+- Contract targets: `owner`, `recognition`, `verification`, `durable_impact`
 - Rationale: A stock index may omit a document, collapse contexts or use an older compiler. Independent membership and qualification prevent a successful empty or misdirected check.
 
 ### D-007 — Syntax inventory and evidence join
@@ -257,14 +272,23 @@ outcome: R-001
 - Contract targets: `scope`, `negative_proof_fixture`, `evidence`, `acceptance`, `verification`
 - Rationale: Counting a second integration exposes costs hidden in shared work.
 
+### D-013 — Dart performance qualification
+- Concerns: `in_scope`
+- Lock: Before applying R-018 or R-019, replace ADR-0014 under I-001. Retain E-052 against the D-002 original base for each independently adoptable runtime change and integration. Pair identical prepared inputs, machine, SDK and installation mode with only necessary policy version edits. Separate small, large, multi-context, repeated import, serial, error and cancellation workloads, cold and warm, source and installed. Report unadjusted startup, acquisition and end-to-end median and p95 per cell, paired spread and peak memory. Preserve synchronous paths, operation counts and bounds. Decide output parity and native work independently outside timing. Repeat inconclusive pairs. Missing evidence blocks its claim. Only source startup and whole-command measurements containing the same directly attributed R-018 cost may reflect it once. Reject every other reproducible slowdown, including any excess, post-main work, acquisition, installed and AOT runs. No fixed subtraction or pooling.
+- Open: Measurement harness and presentation within these comparisons.
+- Basis: R-008, R-018, E-051, E-052, E-055, E-056, E-057
+- Depends on: D-001
+- Contract targets: `scope`, `acceptance`, `evidence`, `verification`, `durable_impact`
+- Rationale: Deferring the import did not remove the source compilation cost. The narrow allowance preserves independent detection of execution regressions.
+
 ## Impact Register
 
-### I-001 — Single-generation successor
+### I-001 — Qualification successor
 - Action: supersede
-- Surface: ADR-0013
-- Required by: D-001, D-003, D-004, D-005
-- Resulting authority: D-003
-- Contract requirement: Supersede ADR-0013 with ADR-0014 under D-003 and retain all unaffected terms. Record implementation state and current owners. In the same change preserve the ADR-0013 body and date, link both headers reciprocally and update the ordered S-008 catalog.
+- Surface: ADR-0014
+- Required by: D-001, D-003, D-004, D-005, D-006, D-013
+- Resulting authority: D-003, D-006, D-013
+- Contract requirement: Supersede ADR-0014 with ADR-0015 under D-006 and D-013. Limit changes to release compiler qualification and source compilation cost. Retain D-003 and every other inherited term. Record implementation state and current owners. Preserve the ADR-0014 body and date, link both headers reciprocally and update the ordered S-008 catalog together.
 
 ### I-002 — Self-inspection
 - Action: update
@@ -334,7 +358,7 @@ outcome: R-001
 - Verifies: D-003/migration_retirement, D-011/migration_retirement, I-004
 - Claim: The manual upgrade preserves Dart operation without Node and permits rollback without automatic policy writes.
 - Failure: A stale consumer, premature activation or policy mutation breaks upgrade or recovery.
-- Oracle: Trace D-003 order from reciprocal ADR succession through consumer readiness, cutover and later activation. Check source, schemas, fixtures, tests, installed files and generator outputs for surviving legacy support. Follow each documented clean install and upgrade path. Observe every policy write, require only manual edits during migration, validate the migrated policy and compare Dart findings and v7 consumer results to independent expectations. Restore saved bytes, consumers, release and applicable component and compare the rerun with the original.
+- Oracle: Trace D-003 order from ADR-0013 to ADR-0014 succession through consumer readiness, cutover and later activation. Check source, schemas, fixtures, tests, installed files and generator outputs for surviving legacy support. Follow each documented clean install and upgrade path. Observe every policy write, require only manual edits during migration, validate the migrated policy and compare Dart findings and v7 consumer results to independent expectations. Restore saved bytes, consumers, release and applicable component and compare the rerun with the original.
 - Proxy risk: Documentation agreement alone misses broken install paths.
 - Evidence constraints: Exercise help, installed skill, README and maintainer recovery guidance with actual binaries.
 - Architecture seam: Installed commands and release selection.
@@ -367,12 +391,12 @@ outcome: R-001
 - Architecture seam: Observations and Inspection.
 
 ### A-008 — Membership and compiler qualification
-- Verifies: R-004, D-006/owner, D-006/recognition
+- Verifies: R-004, R-019, D-006/owner, D-006/recognition, I-001
 - Claim: Expected cells and resolution modes follow the project independently of index contents.
 - Failure: An omitted file, merged reference or newer option changes a judgment silently.
-- Oracle: Compare enumerated cells, effective modes, locations, kinds and targets against independently prepared sources and native compiler file lists and resolution traces across D-006. Remove documents and vary supported and unsupported options, named types, aliases, reference cycles and inherited maps. Require exact membership or scoped gaps.
+- Oracle: Compare enumerated cells, effective modes, locations, kinds and targets against independently prepared sources and the designated compiler’s file lists, resolution traces and emitted requests across D-006. Verify executable versions and actual resolution modes. Require explicit Node10 resolution and reject the E-054 substitution even with identical targets. Remove documents and vary supported and unsupported options, named types, aliases, reference cycles and inherited maps. Require exact membership or scoped gaps.
 - Proxy risk: The indexer and its library share assumptions.
-- Evidence constraints: Include current and 7.1 compiler evidence, two configs resolving the same spelling differently and a project missing its config.
+- Evidence constraints: Include independent R-019 evidence for each mode, two configs resolving the same spelling differently and a project missing its config.
 - Architecture seam: Admission and release qualification.
 
 ### A-009 — Site conservation
@@ -474,6 +498,51 @@ outcome: R-001
 - Evidence constraints: Separate lock parsing and stock indexer reads from proof work. Include hoisted, scoped, aliased, linked, peer-qualified and unsupported layouts and unused declarations.
 - Architecture seam: TypeScript package evidence.
 
+### A-020 — Source compilation attribution
+- Verifies: R-018, I-001
+- Claim: Only the authorized pre-main cost affects startup.
+- Failure: A runtime regression or unrelated graph growth consumes the allowance.
+- Oracle: Compare actual launch through entry to source enumeration under D-013, or through earlier termination. Independently time entry to main, isolate compilation using matched graph-removal controls and compare residual startup for each statistic. Reject unattributed or enlarged cost. Check the successor against the exact exception and all retained terms.
+- Proxy risk: Measuring from main omits the regression.
+- Evidence constraints: Keep complete unmodified runs alongside instrumentation. E-055 through E-057 establish scope only. Diagnostic variants cannot substitute for production runs.
+- Architecture seam: Dart command launch.
+
+### A-021 — Acquisition performance
+- Verifies: R-018
+- Claim: Acquisition remains independent of compilation cost.
+- Failure: A slower native phase is masked by faster startup.
+- Oracle: Compare each D-013 acquisition interval from source acquisition through drainage before retirement independently for both statistics. Reject any reproducible slowdown.
+- Proxy risk: Whole-command timing hides stage changes.
+- Evidence constraints: Trace actual phase boundaries and distinguish skipped phases from measured work.
+- Architecture seam: Inspection acquisition.
+
+### A-022 — Whole-command performance
+- Verifies: R-018
+- Claim: Complete invocations retain their performance outside A-020.
+- Failure: A slower command passes on a precompiled proxy or a discounted total.
+- Oracle: Measure launch through exit and stream closure for every D-013 pair. Compare both raw statistics and separately isolate any A-020 contribution per invocation. Reject residual regressions and any allowance on installed or AOT runs.
+- Proxy risk: An isolated kernel run skips source compilation.
+- Evidence constraints: Use actual source and installed commands, including AOT, with independently captured elapsed time and peak memory.
+- Architecture seam: Command process lifetime.
+
+### A-023 — Dart output parity
+- Verifies: R-018
+- Claim: The allowance changes no Dart behavior.
+- Failure: A faster path drops a finding or reorders diagnostics.
+- Oracle: Compare raw streams, exits, status, ordering and compact and full results on every D-013 pair. Accept only D-003 and D-010 differences including version-derived identity.
+- Proxy risk: Matching counts can hide swapped results.
+- Evidence constraints: Derive expectations independently from prepared inputs and policy.
+- Architecture seam: Dart CLI results.
+
+### A-024 — Dart work preservation
+- Verifies: R-008, R-018
+- Claim: Native work and synchronous paths stay within the inherited contract.
+- Failure: A stable elapsed time conceals extra reads or skipped replay.
+- Oracle: Outside timed runs trace each D-013 pair from invocation to cleanup and final replay. Compare operation counts, synchronous paths, live work against bounds and original routes with the baseline and independent workload inventory.
+- Proxy risk: Throughput cannot establish work conservation.
+- Evidence constraints: Include failed operations, cancellation and repeated inputs.
+- Architecture seam: Dart acquisition and Observations.
+
 ## Stop Conditions
 
 ### H-001 — Unobservable evidence
@@ -495,11 +564,11 @@ outcome: R-001
 
 - Profile: `BEHAVIOR_CHANGE`
 - Obligations: `PUBLIC_API_CHANGE`, `SEQUENCED_MIGRATION_AND_RETIREMENT`, `NEGATIVE_PROOF_AND_FIXTURE_QUARANTINE`, `TEMPORAL_SURFACE_CLOSURE`, `ALL_OR_NOTHING_FAILURE_BOUNDARY`, `SOURCE_OF_TRUTH_SINGULARITY`, `WORK_BUDGET_CLOSURE`
-- ADR Impact: supersede ADR-0013
-- Sources: S-001, S-002, S-003, S-004, S-005, S-006, S-007, S-008, S-009, S-010, S-011, S-012, S-013, S-014, S-015, S-016, S-017, S-018, S-019, S-020, S-021, S-022, S-023, S-024, S-025, S-026, S-027, S-028, S-029, S-030, S-031, S-032, S-033, S-034
-- Requirements: R-001, R-002, R-003, R-004, R-005, R-006, R-007, R-008, R-009, R-010, R-011, R-012, R-013, R-014, R-015, R-016, R-017
-- Commitments: D-001, D-002, D-003, D-004, D-005, D-006, D-007, D-008, D-009, D-010, D-011, D-012
-- Assurance: A-001, A-002, A-003, A-004, A-005, A-006, A-007, A-008, A-009, A-010, A-011, A-012, A-013, A-014, A-015, A-016, A-017, A-018, A-019
+- ADR Impact: supersede ADR-0014
+- Sources: S-001, S-002, S-003, S-004, S-005, S-006, S-007, S-008, S-009, S-010, S-011, S-012, S-013, S-014, S-015, S-016, S-017, S-018, S-019, S-020, S-021, S-022, S-023, S-024, S-025, S-026, S-027, S-028, S-029, S-030, S-031, S-032, S-033, S-034, S-035, S-036, S-037, S-038, S-039, S-040
+- Requirements: R-001, R-002, R-003, R-004, R-005, R-006, R-007, R-008, R-009, R-010, R-011, R-012, R-013, R-014, R-015, R-016, R-017, R-018, R-019
+- Commitments: D-001, D-002, D-003, D-004, D-005, D-006, D-007, D-008, D-009, D-010, D-011, D-012, D-013
+- Assurance: A-001, A-002, A-003, A-004, A-005, A-006, A-007, A-008, A-009, A-010, A-011, A-012, A-013, A-014, A-015, A-016, A-017, A-018, A-019, A-020, A-021, A-022, A-023, A-024
 - Impacts: I-001, I-002, I-003, I-004, I-005, I-006
 - Stops: H-001, H-002, H-003
 
@@ -514,7 +583,7 @@ None: D-001 defines the import direction and D-004 gives the single serial acqui
 | Concern | Status | Support refs |
 | --- | --- | --- |
 | owner | closed | D-001, D-006, D-007, D-010, D-011 |
-| in_scope | closed | D-001, D-002, D-012 |
+| in_scope | closed | D-001, D-002, D-012, D-013 |
 | out_of_scope | closed | D-001, D-002, D-012 |
 | source_of_truth | closed | D-005, D-008, D-011 |
 | compatibility | closed | D-003, D-010 |
@@ -538,8 +607,8 @@ None: D-001 defines the import direction and D-004 gives the single serial acqui
 | Source-Truth Minimality | pass | D-005, D-008, D-011, R-011, A-007, A-010, A-014 |
 | Boundary-Owned Policy | pass | D-005, D-008, D-010, A-006, A-010, A-012, A-017, A-019 |
 | Dependency Direction | pass | D-001, A-001 |
-| Outcome-Proof Fit | pass | A-001, A-002, A-003, A-004, A-005, A-006, A-007, A-008, A-009, A-010, A-011, A-012, A-013, A-014, A-015, A-016, A-017, A-018, A-019 |
-| Verification | pass | A-001, A-002, A-003, A-004, A-005, A-006, A-007, A-008, A-009, A-010, A-011, A-012, A-013, A-014, A-015, A-016, A-017, A-018, A-019 |
+| Outcome-Proof Fit | pass | A-001, A-002, A-003, A-004, A-005, A-006, A-007, A-008, A-009, A-010, A-011, A-012, A-013, A-014, A-015, A-016, A-017, A-018, A-019, A-020, A-021, A-022, A-023, A-024 |
+| Verification | pass | A-001, A-002, A-003, A-004, A-005, A-006, A-007, A-008, A-009, A-010, A-011, A-012, A-013, A-014, A-015, A-016, A-017, A-018, A-019, A-020, A-021, A-022, A-023, A-024 |
 | Future Pressure | pass | P-001, P-002, P-003, P-004 |
 | Handoff Consumability | pass | CONTRACT, H-001, H-002, H-003 |
 | Negative Proof And Fixture Quarantine | pass | D-005, D-012, A-006, A-016 |
