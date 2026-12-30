@@ -106,7 +106,8 @@ Run `archway setup typescript` to download the release archive or use
 For a source preview, build it in `tool/typescript` with
 `npm ci --ignore-scripts` and `npm run build -- --release`, then pass the
 resulting `typescript.bin` to the matching CLI. Setup verifies the archive
-and stores it outside the project. Keep earlier digests for rollback.
+and stores only the extracted files outside the project. Keep `typescript.bin`
+separately for offline reinstallation. Keep earlier digests for rollback.
 `archway check` never installs tools. Missing prerequisites leave TypeScript
 incomplete and preserve independent Dart findings.
 
