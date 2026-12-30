@@ -44,7 +44,10 @@ Future<Process> _start(
   required String workingDirectory,
   required Map<String, String> environment,
 }) async {
-  expect(environment, isEmpty);
+  expect(
+    environment,
+    Platform.isWindows ? const {'ARCHWAY_CLOSED_ENV': '1'} : isEmpty,
+  );
   final child = await Process.start(
     exe,
     args,

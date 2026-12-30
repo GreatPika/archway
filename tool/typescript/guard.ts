@@ -60,6 +60,12 @@ function optionsFor(op: string, arg: unknown) {
   return options
 }
 
+// TypeScript also uses forward slashes on Windows. Translate separators
+// only, leaving dot segments and other noncanonical routes for rejection.
+function nativeSeparators(file: string) {
+  return path.sep === '\\' ? file.replaceAll('/', path.sep) : file
+}
+
 function within(base: string, file: string) {
   return file === base || file.startsWith(base + path.sep)
 }
@@ -82,6 +88,16 @@ function kind(item: fs.Stats | fs.Dirent) {
   if (item.isDirectory()) return 'directory'
   if (item.isSymbolicLink()) return 'link'
   return deny()
+}
+
+// On Windows Dart FileStat adds execute bits by kind and extension.
+// libuv supplies only the read/write bits of the same attributes.
+function replayMode(info: fs.Stats, resolved: string) {
+  const mode = info.mode & 0o777
+  if (path.sep === '\\' && (info.isDirectory() || /\.(exe|com|bat|cmd)$/i.test(resolved))) {
+    return mode | 0o111
+  }
+  return mode
 }
 
 // FileStat uses whole milliseconds. Node 26 keeps the exact fraction in
@@ -109,7 +125,7 @@ function inspect(op: string, file: string, hops: string[][]) {
       hops.push([current,target])
       const destination = path.resolve(current,'..',target)
       // Only leading parent segments may be folded before checking links.
-      const segments = target.split(path.sep)
+      const segments = nativeSeparators(target).split(path.sep)
       if (!segments.at(-1) || segments.at(-1) === '.') deny()
       while (segments[0] === '..') segments.shift()
       if (hops.length > 40 || !within(root,destination) || segments.includes('..')) deny()
@@ -129,7 +145,9 @@ function wholeFile(file: string) {
 }
 
 function access(op: string, file: string, arg: unknown, ...extra: unknown[]) {
-  if (typeof file !== 'string' || !path.isAbsolute(file) || path.normalize(file) !== file || extra.length) deny()
+  if (typeof file !== 'string' || extra.length) deny()
+  file = nativeSeparators(file)
+  if (!path.isAbsolute(file) || path.normalize(file) !== file) deny()
   if (within(__dirname,file)) {
     if (op === 'readFileSync') return arg ? wholeFile(file).toString('utf8') : wholeFile(file)
     return original[op](file,arg)
@@ -168,7 +186,7 @@ function access(op: string, file: string, arg: unknown, ...extra: unknown[]) {
     } else if (op === 'statSync' || op === 'lstatSync') {
       result = info
       value = info.isSymbolicLink() ? ['link',original.readlinkSync(resolved)] :
-        [kind(info),info.size,info.mode & 511,modifiedMillis(info)]
+        [kind(info),info.size,replayMode(info,resolved),modifiedMillis(info)]
     } else if (op === 'accessSync' || op === 'existsSync') {
       result = original[op](resolved,options.mode)
       value = kind(info)

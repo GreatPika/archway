@@ -21,6 +21,7 @@ Future<void> main() async {
       path,
       _digests(path),
     );
+    await preflightNode(tool, Platform.environment['NODE_PATH']!);
     final result = await tool.run(
       TypeScriptPhase.admission,
       GuardedInputs(Platform.environment['NODE_PATH']!),
@@ -73,7 +74,8 @@ Future<void> main() async {
     File(p.join(component, 'admission.cjs')).writeAsStringSync('''
 const fs=require("fs")
 exports.run=({root,data})=>{
- const a=root+"/a.ts", b=root+"/b.ts"
+ const local=name=>require("path").join(root,name)
+ const a=local("a.ts"), b=local("b.ts")
  $script
 }
 ''');
@@ -164,15 +166,14 @@ return fs.statSync(path.join(root,"node_modules","@types"),options).isDirectory(
   test('startup closes inherited lookup and preload variables', () async {
     final preload = File(p.join(root, 'preload.cjs'))
       ..writeAsStringSync('globalThis.poisoned=true');
-    final poison = {
-      'NODE_PATH': root,
-      'NODE_OPTIONS': '--require="${preload.path}"',
-    };
+    final module = preload.path.replaceAll(p.separator, '/');
+    final poison = {'NODE_PATH': root, 'NODE_OPTIONS': '--require="$module"'};
     final positive = await Process.run(node, [
       '-p',
       'globalThis.poisoned',
     ], environment: poison);
-    expect(positive.stdout, 'true\n');
+    expect(positive.exitCode, 0, reason: positive.stderr.toString());
+    expect(positive.stdout.toString().trimRight(), 'true');
     prepare(
       'return globalThis.poisoned || Object.keys(process.env).length > 0',
     );
@@ -188,9 +189,9 @@ return fs.statSync(path.join(root,"node_modules","@types"),options).isDirectory(
     expect(guarded.stdout, 'false');
   });
   test('a directory suffix on a link cannot invent a file', () async {
-    alias.updateSync('a.ts/');
+    alias.updateSync('a.ts${p.separator}');
     expect(File(alias.path).existsSync(), isFalse);
-    prepare('try { fs.readFileSync(root+"/alias") } catch {}');
+    prepare('try { fs.readFileSync(local("alias")) } catch {}');
     await run();
     expect(inputs.accepted, isFalse);
   });
@@ -206,15 +207,15 @@ return fs.statSync(path.join(root,"node_modules","@types"),options).isDirectory(
     'fs.statSync(require("path").join(data,"@types","pkg"),{throwIfNoEntry:false})',
     'fs.statSync(data,{throwIfNoEntry:false,other:true})',
     'fs.statSync(require("path").join(data,"pkg"),{throwIfNoEntry:false})',
-    'fs.statSync(root+"/node_modules",{throwIfNoEntry:false})',
+    'fs.statSync(local("node_modules"),{throwIfNoEntry:false})',
     'fs.openSync(a,"r")',
     'fs.createReadStream(a)',
     'fs.readFile(a,()=>{})',
     'fs.watch(a).close()',
     'fs.statSync(a,{other:true})',
-    'fs.realpathSync.native(root+"/alias")',
-    'fs.readFileSync(root+"/alias")',
-    'require(root+"/plugin.cjs")',
+    'fs.realpathSync.native(local("alias"))',
+    'fs.readFileSync(local("alias"))',
+    'require(local("plugin.cjs"))',
     'require("child_process").execFileSync(process.execPath,["--version"])',
     'require("worker_threads")',
     'require("net")',
@@ -222,7 +223,7 @@ return fs.statSync(path.join(root,"node_modules","@types"),options).isDirectory(
   ]) {
     test('caught denial sticks for $operation', () async {
       final outside = Directory(p.join(base, 'node_modules'))..createSync();
-      alias.updateSync('../secret');
+      alias.updateSync(p.join('..', 'secret'));
       File(p.join(base, 'secret')).writeAsStringSync('outside');
       Link(p.join(root, 'node_modules')).createSync(outside.path);
       File(p.join(root, 'plugin.cjs')).writeAsStringSync('module.exports=1');
@@ -239,10 +240,10 @@ return fs.statSync(path.join(root,"node_modules","@types"),options).isDirectory(
       source.copySync(p.join(root, 'copy'));
       prepare('''
 fs.statSync(b,{throwIfNoEntry:false})
-fs.readdirSync(root+"/dir",{withFileTypes:true})
-fs.readFileSync(root+"/alias")
-fs.realpathSync.native(root+"/alias")
-fs.readlinkSync(root+"/alias")
+fs.readdirSync(local("dir"),{withFileTypes:true})
+fs.readFileSync(local("alias"))
+fs.realpathSync.native(local("alias"))
+fs.readlinkSync(local("alias"))
 ''');
       await run();
       expect(inputs.accepted, isTrue);

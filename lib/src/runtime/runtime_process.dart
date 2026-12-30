@@ -246,19 +246,24 @@ class RuntimeProcesses {
       );
     unawaited(_cancellation?.then(cancellationWaiter.deliver));
     final spawning = Future<Process>.sync(() {
+      // Dart 3.14 emits only one terminating NUL for an empty Windows
+      // environment. A fixed inert entry adds the second without inheritance.
+      final childEnvironment = Platform.isWindows && environment.isEmpty
+          ? const {'ARCHWAY_CLOSED_ENV': '1'}
+          : environment;
       if (_startProcess != null) {
         return _startProcess(
           executable,
           arguments,
           workingDirectory: p.dirname(executable),
-          environment: environment,
+          environment: childEnvironment,
         );
       }
       return Process.start(
         executable,
         arguments,
         workingDirectory: p.dirname(executable),
-        environment: environment,
+        environment: childEnvironment,
         includeParentEnvironment: false,
         runInShell: false,
       );
