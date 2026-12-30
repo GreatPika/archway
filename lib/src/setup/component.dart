@@ -82,9 +82,13 @@ void verifyComponent(Directory directory, Map<String, String> digests) {
   }
   for (final file in files) {
     final expected = digests[p.basename(file.path)];
-    if (file is! File ||
-        expected == null ||
-        file.lengthSync() > 32 << 20 ||
+    if (file is! File || expected == null) {
+      throw const FormatException('corrupt component entry');
+    }
+    // Directory listings also represent named pipes as File.
+    final stat = file.statSync();
+    if (stat.type != FileSystemEntityType.file ||
+        stat.size > 32 << 20 ||
         expected != sha256.convert(file.readAsBytesSync()).toString()) {
       throw const FormatException('corrupt component file');
     }

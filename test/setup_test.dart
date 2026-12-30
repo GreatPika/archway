@@ -38,6 +38,11 @@ class _Publication {
 
   void register() {
     setUp(_prepare);
+    test('rejects a FIFO even when it supplies the expected bytes', () async {
+      await publish();
+      await _replaceWithFifo(first, archive);
+      await expectLater(publish(), throwsFormatException);
+    }, skip: Platform.isWindows);
     _concurrentPublication();
     _interruption();
     _corruption();
@@ -154,4 +159,21 @@ class _Publication {
     expect(first.readAsBytesSync(), [1, 2]);
     expect(File(p.join(installed.path, 'b')).readAsBytesSync(), [3, 4]);
   }
+}
+
+Future<void> _replaceWithFifo(File first, File archive) async {
+  first.deleteSync();
+  final fifo = await Process.run('mkfifo', [first.path]);
+  expect(fifo.exitCode, 0, reason: fifo.stderr.toString());
+  // Unblock a regressed reader without making the digest fail.
+  final writer = await Process.start('dd', [
+    'if=${archive.path}',
+    'of=${first.path}',
+    'bs=2',
+    'count=1',
+  ]);
+  addTearDown(() async {
+    writer.kill();
+    await writer.exitCode;
+  });
 }
