@@ -6,7 +6,8 @@ import child from 'node:child_process'
 
 const request = JSON.parse(fs.readFileSync(0, 'utf8'))
 const {root, phase, limit, output, indexLimit, resultLimit} = request
-const entry = path.join(__dirname, phase + '.cjs')
+const entry = './' + phase + '.cjs'
+const entryPath = path.join(__dirname, entry)
 const original: Record<string, Function> = {...fs} as any
 const rows = new Map<string, {payload: string, conflict: number}>()
 let remaining = limit
@@ -125,7 +126,7 @@ function access(op: string, file: string, arg: unknown, ...extra: unknown[]) {
     return original[op](file,arg)
   }
   // TypeScript detects case sensitivity by swapping the case of its own filename.
-  if (op === 'statSync' && file.toLowerCase() === entry.toLowerCase()) {
+  if (op === 'statSync' && file.toLowerCase() === entryPath.toLowerCase()) {
     return original.statSync(file, {throwIfNoEntry:false})
   }
   const options = optionsFor(op,arg)
@@ -198,11 +199,12 @@ function descriptor(op:string, args:any[]) {
   return args[1].length
 }
 
-// Bundling leaves only the pinned graph's static built-in imports. Its
+// The loader admits only the selected phase bundle and these built-ins. Stock
 // workspace commands import child_process, but none of its operations run.
 const builtin = new Set(['buffer','url','child_process','fs','os','path','perf_hooks','crypto','events','process','util','module'])
 registerHooks({resolve(specifier,context,next) {
-  if (specifier !== entry && !builtin.has(specifier.replace(/^node:/,''))) deny()
+  if (specifier === entry) return next(entryPath, context)
+  if (!builtin.has(specifier.replace(/^node:/,''))) deny()
   return next(specifier,context)
 }})
 for (const name of Object.keys(child)) if (typeof (child as any)[name] === 'function') (child as any)[name] = deny
@@ -223,12 +225,22 @@ process.env = {}
 console.log = console.error
 const send = process.stdout.write.bind(process.stdout)
 process.stdout.write = deny
+
+function loadPhase() {
+  switch (phase) {
+    case 'admission': return require('./admission.js')
+    case 'index': return require('./index.js')
+    case 'profile': return require('./profile.js')
+    default: return deny()
+  }
+}
+
 async function execute() {
   let encoded = 'null'
   try {
     // The stock indexer starts default type-root discovery at process.cwd().
     if (phase === 'index') process.chdir(root)
-    const result = await require(entry).run(request)
+    const result = await loadPhase().run(request)
     encoded = JSON.stringify(result ?? null)
     if (Buffer.byteLength(encoded) > resultLimit || (phase === 'index' && index !== -1)) deny()
   } catch {

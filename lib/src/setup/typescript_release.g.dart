@@ -30,12 +30,12 @@ const componentVersions = {
   'yaml': '2.9.1',
   'zimmerframe': '1.1.5',
 };
-const archiveDigest = 'fef741a74959f808f2353a34523a005226da1fc55f5d7cf79b83d70c5964086f';
-const archiveSize = 39640662;
+const archiveDigest = '978fc703121682ac468c91d2fcb106bdd59514bae266a05c678d5a699abc300c';
+const archiveSize = 39641037;
 const componentFiles = {
   'NOTICES': (113972, '4850d084ced45dbb80d62d650363ab0bb2f6af571edd7737325fbaab78faab1f'),
   'admission.cjs': (10258704, '0a9d795980cb8dd7437e19690ddd4d9661ee560ba6c37de887321e002aba79d2'),
-  'guard.cjs': (10995, 'fbaa1b1d77b6eb6dfb189528652e74df93c5b8fafd5f2eb9d22dbe21961ac118'),
+  'guard.cjs': (11322, 'e25b6e4676f88946f6599652dc90eedb30e93698d654553d8cdd213b744bac4b'),
   'index.cjs': (11886532, 'a44bb7fea760e510dabf59bc6508077377dff052444de4e7a42b99135c062392'),
   'lib.d.ts': (953, '0e6477e5049e579cc5de741a70ac91235252edc0468b2e569f22de9db3357786'),
   'lib.decorators.d.ts': (13153, '1ce14b81c5cc821994aa8ec1d42b220dd41b27fcc06373bce3958af7421b77d4'),
@@ -145,7 +145,7 @@ const componentFiles = {
   'lib.webworker.d.ts': (787076, 'd52ed68e7eb5881768a55713c9b5c7c443e6b46de15c04e348928b8efd20b110'),
   'lib.webworker.importscripts.d.ts': (1002, '2a2de5b9459b3fc44decd9ce6100b72f1b002ef523126c1d3d8b2a4a63d74d78'),
   'lib.webworker.iterable.d.ts': (933, '7f57fc4404ff020bc45b9c620aff2b40f700b95fe31164024c453a5e3c163c54'),
-  'modules.json': (48691, 'b600885022a1bd16a2b7aec2b251526981f49a38a00f82b5db6cf9ad50b13664'),
+  'modules.json': (48739, '310680ae950b3929c8c9c2c72fea1ce54be2fbe8b998f8423e84c8d1924fe42c'),
   'package-lock.json': (29133, '2b27f8c7e44273db6e4b53b0f518d02bf833fe66312b60548556c9f0df920626'),
   'package.json': (3527, '9332e97c30d3e53ed54910b89207ed657fb444066484df6e5b6965bf130865e9'),
   'profile.cjs': (10439375, 'fb3dc86d9c4e1fe48b11889fc5a6ff37dfa0ea1b706f2a1085249f14d93ba4eb'),

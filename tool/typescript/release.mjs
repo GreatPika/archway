@@ -39,7 +39,12 @@ function graph(meta) {
     }
     const external = output.imports.map(i => i.path).sort()
     // TypeScript's optional source-map-support is denied by the loader.
-    if (external.some(n => !isBuiltin(n) && n !== 'source-map-support')) throw Error(file)
+    for (const name of external) {
+      if (isBuiltin(name) || name === 'source-map-support') continue
+      if (file === 'build/guard.cjs' && name !== './guard.cjs' && name.startsWith('./') &&
+          Object.hasOwn(meta.outputs, 'build/' + name.slice(2))) continue
+      throw Error(file)
+    }
     entries[basename(file)] = {inputs, external}
   }
   return {entries, modules: [...modules].sort()}

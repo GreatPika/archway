@@ -1,10 +1,24 @@
 import {build} from 'esbuild'
+import {resolve} from 'node:path'
 import {copyFileSync, globSync} from 'node:fs'
 
 const grammarAbi = 14
+const phases = ['index', 'admission', 'profile']
+const phaseFiles = new Map(phases.map(name => ['./' + name + '.js', './' + name + '.cjs']))
 const {metafile} = await build({
   metafile: true,
-  entryPoints: ['guard.ts', 'index.ts', 'admission.ts', 'profile.ts'],
+  entryPoints: ['guard.ts', ...phases.map(name => name + '.ts')],
+  // Keep each phase in its own bundle, loaded only by the guarded branch.
+  plugins: [{
+    name: 'guarded-phases',
+    setup(builder) {
+      builder.onResolve({filter: /^\.\/\w+\.js$/}, ({path, importer}) => {
+        if (importer === resolve('guard.ts') && phaseFiles.has(path)) {
+          return {path: phaseFiles.get(path), external: true}
+        }
+      })
+    }
+  }],
   platform: 'node', bundle: true, outdir: 'build',
   outExtension: {'.js': '.cjs'},
   define: {'import.meta.url': 'moduleURL', grammarAbi: String(grammarAbi)},
