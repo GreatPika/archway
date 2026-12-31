@@ -26,6 +26,8 @@ For CLI help, use `dart run bin/archway.dart --help`.
   bases, generic services and embedding APIs still require a second implementation.
 - Before boundary changes, consult accepted [ADRs](docs/adr/README.md).
   Follow catalog procedures when changing decisions or moving owners.
+- Before designing or changing a language adapter, read [ADR-0016](docs/adr/ADR-0016-language-adapter-responsibilities.md)
+  and follow the [language integration guide](docs/language-integration.md).
 - Read [plan](docs/planning/README.md) references at their recorded revision. Edit current owners.
 
 ## Workflows by task

@@ -44,3 +44,4 @@ Run `python3 tool/validation/verify_adr.py` from the repository root.
 - [ADR-0013: Admit a guarded TypeScript binding](ADR-0013-admit-guarded-typescript.md)
 - [ADR-0014: Replace public contracts together](ADR-0014-replace-public-contracts.md)
 - [ADR-0015: Qualify mixed checks](ADR-0015-qualify-mixed-checks.md)
+- [ADR-0016: Separate language evidence from architectural decisions](ADR-0016-language-adapter-responsibilities.md)
