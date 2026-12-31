@@ -1,6 +1,6 @@
 name: archway
 description: Check Dart and TypeScript dependencies against an explicit architecture policy.
-version: 0.8.0
+version: 0.8.1
 repository: https://github.com/GreatPika/archway
 publish_to: none
 environment:

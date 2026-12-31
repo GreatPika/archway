@@ -11,7 +11,7 @@ Requires Git and Dart SDK `^3.14.0`.
 For offline use, prepare the SDK and dependencies first. Dart needs no Node.js.
 
 ```sh
-dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.8.0}}'
+dart install 'archway@{git: {url: https://github.com/GreatPika/archway.git, ref: v0.8.1}}'
 archway --help
 ```
 
@@ -101,7 +101,7 @@ the repository and a matching component. Linux, macOS and Windows are preview
 candidates only. No platform is release-qualified. Other hosts are unsupported.
 For this repository follow the [mixed self-check](tool/ci/README.md#mixed-self-check).
 
-For this preview, clone the repository at `v0.8.0` and build the component
+For this preview, clone the repository at `v0.8.1` and build the component
 in `tool/typescript` with
 `npm ci --ignore-scripts` and `npm run build -- --release`, then pass the
 archive to `archway setup typescript --offline typescript.bin`. Setup verifies the archive
