@@ -11,22 +11,14 @@ description: Use for architecture.yaml, file placement, imports, dependency chan
 ---
 
 Run from the project root with root-relative paths. Planned files work too.
-Init creates a v5 Dart app at ./ with empty scope. For TypeScript use
-`init --template typescript` and prepare tsconfig.json. Mixed policies can
-declare both adapters. TypeScript and mixed checks require system Node
-and `setup typescript`. Keep prior components for rollback.
-Save policy, release and readers before upgrading. Adapt readers to JSON v7,
-including path priority_unknown, then set the Dart root version to 5 manually.
-Run archway validate before check. Restore all saved inputs together to roll back.
-Prepare packages before checking. Prepared Dart checks work offline without Node.
 
 - Before creating or moving files, use `owner` or `node --path` for responsibility, public API and grants. Explore layers with `subsystem`.
 - Before importing, use `allows --paths` from consumer to target. Module grants alone do not guarantee file access. Use `--dependency` for named dependencies.
 - Queries evaluate policy only. Run `check` after changes on a prepared project for actual and transitive dependencies. Request full evidence only as needed.
-- Validate policy edits. Do not relax boundaries to bypass violations.
+- Run `validate` after policy edits and before `check`. Do not relax boundaries to bypass violations.
 
 ```text
-${commandGrammar.join('\n')}
+${policyCommandGrammar.join('\n')}
 ```
 
 Use `archway COMMAND --help` for details and `archway --version` for identity.

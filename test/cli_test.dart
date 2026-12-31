@@ -40,6 +40,7 @@ void main() {
       for (final args in [
         ['init', '--template', 'typescript'],
         ['validate'],
+        ['skill', 'sync', '--check'],
       ]) {
         final out = StringBuffer(), err = StringBuffer();
         final exit = await CLI().run([
@@ -58,11 +59,6 @@ void main() {
           ]);
         }
       }
-      final skill = File('${root.path}/.agents/skills/archway/SKILL.md');
-      expect(
-        await skill.readAsString(),
-        contains('setup typescript [--offline FILE]'),
-      );
     },
   );
 

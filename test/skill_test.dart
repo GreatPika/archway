@@ -53,7 +53,14 @@ void main() {
     final content = skill.readAsStringSync();
     expect(content, startsWith('---\nname: archway\n'));
     expect(content, contains('allows [--policy PATH] --paths FROM TO'));
-    expect(content, isNot(contains('dart')));
+    expect(
+      content,
+      isNot(
+        matches(
+          RegExp(r'\b(dart|typescript|tsconfig)\b', caseSensitive: false),
+        ),
+      ),
+    );
     await run(['skill', 'sync', '--check'], 0);
     await run(['skill', 'sync'], 0);
     expect(policy.readAsStringSync(), 'keep');

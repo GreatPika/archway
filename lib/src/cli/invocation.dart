@@ -378,10 +378,14 @@ final _help = {
 Iterable<String> _forms(String command) =>
     _help[command]!.forms.map((form) => '$command $form');
 
-List<String> get commandGrammar => [
+List<String> get commandGrammar => _grammar(Invocation.commands);
+
+List<String> get policyCommandGrammar => _grammar(policyCommands);
+
+List<String> _grammar(Iterable<String> commands) => [
   commandSynopsis,
   '',
-  for (final command in Invocation.commands) ..._forms(command),
+  for (final command in commands) ..._forms(command),
 ];
 
 String invocationHelp(String? command) {
