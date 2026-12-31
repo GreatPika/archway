@@ -56,6 +56,8 @@ class ContractSchema:
     legacy_placeholder_tokens: tuple[str, ...]
 
 
+MAX_CONTRACT_UNITS = 20
+
 SCHEMA_KEYS = {
     "version",
     "vocabulary",
@@ -688,8 +690,8 @@ def _parse_units(
     numbers = [int(parsed.group(1)) for _, parsed in parsed_headings]
     if numbers != list(range(1, len(numbers) + 1)):
         findings.append(Finding(f"unit numbers must be unique and contiguous from 1; found {numbers}"))
-    if len(numbers) > 15:
-        findings.append(Finding("more than 15 units: split into ordered contracts"))
+    if len(numbers) > MAX_CONTRACT_UNITS:
+        findings.append(Finding(f"more than {MAX_CONTRACT_UNITS} units: split into ordered contracts"))
     known_numbers = set(numbers)
     units: list[_Unit] = []
     all_outcomes: list[str] = []

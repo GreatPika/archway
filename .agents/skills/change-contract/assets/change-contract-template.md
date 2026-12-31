@@ -44,6 +44,8 @@ Work Budget And Cost Displacement: {{work_budget_and_cost_displacement}}
 
 ## Execution Units
 
+Maximum of 20 units per contract.
+
 ### [ ] Unit 1: {{imperative_unit_title}}
 
 Owner: {{unit_owner}}

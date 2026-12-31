@@ -60,11 +60,11 @@
 
 ## Contract unit count
 
-Prefer at most 8 units. Units 9 through 15 require one coherent contract
+Prefer at most 8 units. Units 9 through 20 require one coherent contract
 outcome and a real dependency boundary that splitting the contract would
 obscure or duplicate. One full contract may contain a single unit.
 
-15 units is the hard maximum. If the dependency graph needs more, split the
+20 units is the hard maximum. If the dependency graph needs more, split the
 work into ordered contracts. Apply this limit after deriving the units from
 dependencies and valid intermediate states. Author only the first executable
 slice. In `Out of Scope` list deferred source obligations and their next slice;

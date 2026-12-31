@@ -146,6 +146,7 @@ the reviewer's BLOCKED and each refutation with evidence. Allow change-contract
 without re-review or claiming PASS. Reopen stale work under §4.
 
 Store BLOCKED with one B per unresolved fact or choice, never review routes.
-When terminal review confirms only recorded blockers, report each and wait.
-As answers arrive, remove resolved B and reassess disposition under §2.
+Continue available read-only research and independent work, including after review.
+For `research`, identify missing evidence. Request a choice only for `user_decision`.
+Remove resolved B and reassess disposition under §2.
 After any blocker or disposition change, reconcile affected records and rerun §4.
