@@ -75,8 +75,10 @@ final class Coordinates {
       _position(line, column, encoding).byte;
 
   (int, int) _display(int byte) {
-    final line = _floor((point) => point.byte <= byte).line;
-    return (line + 1, _position(line, byte - _lines[line], 1).utf16 + 1);
+    final checkpoint = _floor((point) => point.byte <= byte);
+    if (byte < checkpoint.byte) throw const FormatException('SCIP bounds');
+    final point = _advance(_bytes, checkpoint, byte - checkpoint.byte, 1);
+    return (point.line + 1, point.utf16 + 1);
   }
 
   DirectSpan span(int start, int end) {
