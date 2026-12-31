@@ -24,8 +24,9 @@ For CLI help, use `dart run bin/archway.dart --help`.
   [ADR-0015](docs/adr/ADR-0015-qualify-mixed-checks.md) permits extracting demonstrated
   shared mechanisms before a second supplier ships. Speculative adapter registries, cross-language
   bases, generic services and embedding APIs still require a second implementation.
-- Before boundary changes, consult accepted [ADRs](docs/adr/README.md).
-  Follow catalog procedures when changing decisions or moving owners.
+- Before changing a boundary, consult accepted decisions in the [ADR catalog](docs/adr/README.md).
+  The catalog alone governs ADR format, lifecycle, owner updates and validation.
+  Use the [PikaSkills ADR rule](.agents/rules/architecture-decisions.md) only to decide when to record a decision.
 - Before designing or changing a language adapter, read [ADR-0016](docs/adr/ADR-0016-language-adapter-responsibilities.md)
   and follow the [language integration guide](docs/language-integration.md).
 - Read [plan](docs/planning/README.md) references at their recorded revision. Edit current owners.

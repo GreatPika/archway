@@ -8,7 +8,9 @@ and internal limits with their implementations and tests. The
 
 ## Format
 
-Use the next stable `ADR-NNNN-short-slug.md` and follow [ADR-0011](ADR-0011-share-bounded-acquisition.md).
+Use the next stable `ADR-NNNN-short-slug.md` for one decision.
+Keep every header field and all five sections in the order shown in
+[ADR-0004](ADR-0004-share-plan-decisions.md).
 Date records acceptance. Where no approval date was recorded, use the date
 the decision took effect. Implementation state is `modeled`, `partially implemented`
 or `implemented`. Keep accepted owners current using repository-relative paths.
