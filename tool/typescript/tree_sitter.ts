@@ -1,9 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { createHash } from 'node:crypto'
 import { Language, Parser } from 'web-tree-sitter'
 
 declare const grammarAbi: number
+
+export type ReadSource = (route: string) => { text: string; hash: string }
 
 // web-tree-sitter indexes JavaScript strings in UTF-16 units. SCIP joins use
 // UTF-8 bytes. Measure only the requested boundaries in a single forward pass.
@@ -22,6 +23,7 @@ export function utf8Offsets(text: string, points: ReadonlySet<number>) {
 // A yielded node is valid only until the consumer advances or stops the loop.
 export async function* parsedSources<T>(
   documents: Iterable<T>,
+  readSource: ReadSource,
   select: (doc: T) => { route: string; grammar: string }
 ) {
   await Parser.init({
@@ -40,9 +42,7 @@ export async function* parsedSources<T>(
         languages.set(grammar, language)
       }
       parser.setLanguage(language)
-      const bytes = fs.readFileSync(route)
-      const hash = createHash('sha256').update(bytes).digest('hex')
-      const text = bytes.toString('utf8')
+      const { text, hash } = readSource(route)
       const tree = parser.parse(text)
       if (!tree) throw new Error('Syntax parse failed')
       try {

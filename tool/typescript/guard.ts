@@ -141,6 +141,9 @@ function wholeFile(file: string) {
 
 function access(op: string, file: string, arg: unknown, ...extra: unknown[]) {
   if (typeof file !== 'string' || extra.length) deny()
+  // Source reads use the same receipt and conflict checks as raw file reads.
+  const sourceRead = op === 'readSource'
+  if (sourceRead) op = 'readFileSync'
   file = nativeSeparators(file)
   // Record the same canonical route Dart replays. Never fold parent hops:
   // walking through a symlink can change which parent they denote.
@@ -152,6 +155,7 @@ function access(op: string, file: string, arg: unknown, ...extra: unknown[]) {
     file = file.slice(0, -1)
   }
   if (within(__dirname,file)) {
+    if (sourceRead) deny()
     if (op === 'readFileSync') return arg ? wholeFile(file).toString('utf8') : wholeFile(file)
     return original[op](file,arg)
   }
@@ -181,7 +185,8 @@ function access(op: string, file: string, arg: unknown, ...extra: unknown[]) {
       if (!info.isFile() || info.size > request.fileLimit) deny()
       const bytes = wholeFile(resolved)
       value = createHash('sha256').update(bytes).digest('hex')
-      result = options.encoding ? bytes.toString('utf8') : bytes
+      if (sourceRead) result = {text: bytes.toString('utf8'), hash: value}
+      else result = options.encoding ? bytes.toString('utf8') : bytes
     } else if (op === 'readdirSync') {
       const entries: fs.Dirent[] = original.readdirSync(resolved,{withFileTypes:true})
       entries.sort((a,b)=>a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
@@ -262,11 +267,11 @@ console.log = console.error
 const send = process.stdout.write.bind(process.stdout)
 process.stdout.write = deny
 
-function loadPhase() {
+function runPhase() {
   switch (phase) {
-    case 'admission': return require('./admission.js')
-    case 'index': return require('./index.js')
-    case 'profile': return require('./profile.js')
+    case 'admission': return require('./admission.js').run(request)
+    case 'index': return require('./index.js').run(request)
+    case 'profile': return require('./profile.js').run(request, access.bind(null,'readSource'))
     default: return deny()
   }
 }
@@ -276,7 +281,7 @@ async function execute() {
   try {
     // Indexers can start discovery at process.cwd().
     if (phase === 'index') process.chdir(root)
-    const result = await loadPhase().run(request)
+    const result = await runPhase()
     encoded = JSON.stringify(result ?? null)
     if (Buffer.byteLength(encoded) > resultLimit || (phase === 'index' && index !== -1)) deny()
   } catch {

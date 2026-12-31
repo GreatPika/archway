@@ -127,7 +127,7 @@ function directive(node: Node): Syntax | undefined {
 
 function treeSites(root: Node) {
   const sites = new Map<number, Syntax>()
-  function visit(node: Node, inType: boolean, leading: boolean) {
+  function visit(node: Node, inType: boolean, leading: boolean, nodeType = node.type) {
     let site: Syntax | undefined
     if (node.isError || node.isMissing) {
       site = extent(node, 'gap')
@@ -137,13 +137,13 @@ function treeSites(root: Node) {
         if (site.start) site.start--
         else site.end++
       }
-    } else if (node.type === 'import_statement' || node.type === 'export_statement') site = statement(node)
-    else if (node.type === 'call_expression') site = treeCall(node, inType)
-    else if (leading && node.type === 'comment') site = directive(node)
+    } else if (nodeType === 'import_statement' || nodeType === 'export_statement') site = statement(node)
+    else if (nodeType === 'call_expression') site = treeCall(node, inType)
+    else if (leading && nodeType === 'comment') site = directive(node)
     if (site) sites.set(site.start, site)
-    const type =
+    const inTypeContext =
       inType ||
-      node.type.endsWith('_type') ||
+      nodeType.endsWith('_type') ||
       [
         'constraint',
         'type_annotation',
@@ -152,14 +152,15 @@ function treeSites(root: Node) {
         'type_arguments',
         'type_predicate',
         'interface_declaration'
-      ].includes(node.type)
+      ].includes(nodeType)
     for (const child of node.children) {
       if (!child || (!child.isNamed && !child.isMissing)) continue
+      const childType = child.type
       const assertionType =
-        (node.type === 'as_expression' || node.type === 'satisfies_expression') &&
+        (nodeType === 'as_expression' || nodeType === 'satisfies_expression') &&
         child.id !== node.firstNamedChild?.id
-      visit(child, type || assertionType, leading && node.type === 'program')
-      if (child.type !== 'comment' && child.type !== 'hash_bang_line') leading = false
+      visit(child, inTypeContext || assertionType, leading && nodeType === 'program', childType)
+      if (childType !== 'comment' && childType !== 'hash_bang_line') leading = false
     }
   }
   visit(root, false, true)
@@ -322,12 +323,13 @@ function astSites(source: ts.SourceFile) {
     }
     const index = sites.length
     function add(operand: ts.Node, kind: Kind, extra: Partial<Site> = {}) {
-      if (operand.getStart(source) >= operand.end) {
+      const start = operand.getStart(source)
+      if (start >= operand.end) {
         sites.push({ start: node.getStart(source), end: node.end, kind: 'gap' })
         return
       }
       sites.push({
-        start: operand.getStart(source),
+        start,
         end: operand.end,
         kind,
         ...extra,

@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
-import { parsedSources, utf8Offsets } from './tree_sitter'
+import { parsedSources, type ReadSource, utf8Offsets } from './tree_sitter'
 import { Packages, type PackageInputs } from './packages'
 import { inventory } from './syntax'
 
@@ -163,13 +163,13 @@ function project(
   return rows
 }
 
-export async function run({ root, data, resultLimit }: Request) {
+export async function run({ root, data, resultLimit }: Request, readSource: ReadSource) {
   const files = group(data.contexts)
   const packages = new Packages(root, data.packages)
   const entries = new Set(data.entryFileKeys)
   const rows: unknown[] = []
   let remaining = resultLimit - 1
-  const sources = parsedSources(data.documents, doc => {
+  const sources = parsedSources(data.documents, readSource, doc => {
     const route = files.get(doc.file)![0].route
     return { route, grammar: route.endsWith('.tsx') ? 'tsx' : 'typescript' }
   })

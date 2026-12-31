@@ -134,9 +134,9 @@ function runtimeConditions(options: ts.CompilerOptions) {
 
 // A nested condition with no match resumes its parent. A blocked or
 // unsupported target stops selection, even if a later default exists.
-function branchTarget(value: unknown, active: Set<string>): string | null | undefined {
+function branchTarget(value: unknown, active: Set<string>, keys?: string[]): string | null | undefined {
   if (!mapping(value)) return typeof value === 'string' && value.startsWith('./') ? value : null
-  const keys = Object.keys(value)
+  keys ??= Object.keys(value)
   // Node rejects array-index keys in condition objects.
   if (keys.some(k => String(Number(k) >>> 0) === k && k !== '4294967295')) return null
   for (const key of keys) {
@@ -149,9 +149,9 @@ function branchTarget(value: unknown, active: Set<string>): string | null | unde
 function packageTarget(map: unknown, key: string, options: ts.CompilerOptions, requireMode: boolean) {
   const active = new Set([requireMode ? 'require' : 'import', 'default', ...runtimeConditions(options)])
   const prefix = key[0]
-  if (!mapping(map) || !Object.keys(map).some(k => k.startsWith(prefix)))
-    return key === '.' ? branchTarget(map, active) : null
+  if (!mapping(map)) return key === '.' ? branchTarget(map, active) : null
   const keys = Object.keys(map)
+  if (!keys.some(k => k.startsWith(prefix))) return key === '.' ? branchTarget(map, active, keys) : null
   if (!keys.every(k => k.startsWith(prefix))) return null
   if (Object.hasOwn(map, key)) return branchTarget(map[key], active)
   // Node prefers the longest pattern base, then the longest matching trailer.

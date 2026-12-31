@@ -177,7 +177,7 @@ external_dependencies:
       entrypoints:
         npm:@sourcegraph/scip-typescript: {specifiers: {allow: ['@sourcegraph/scip-typescript']}}
     tree_sitter:
-      allow: [node:fs, node:path, node:crypto, npm:web-tree-sitter]
+      allow: [node:fs, node:path, npm:web-tree-sitter]
       entrypoints:
         npm:web-tree-sitter: {specifiers: {allow: [web-tree-sitter]}}
     profile:
