@@ -232,9 +232,7 @@ external_dependencies:
       entrypoints:
         package:path: {specifiers: {allow: [package:path/path.dart]}}
     guarded_scip:
-      allow: [package:crypto]
-      entrypoints:
-        package:crypto: {specifiers: {allow: [package:crypto/crypto.dart]}}
+      allow: []
     scip:
       allow: [dart:core, dart:convert, dart:typed_data, package:protobuf]
       entrypoints:
@@ -416,7 +414,6 @@ forbidden_dependencies:
       - {path: lib/src/setup/component.dart}
       - {path: lib/src/setup/installation.dart}
       - {path: lib/src/observations/guarded_inputs.dart}
-      - {path: lib/src/adapters/guarded_scip/acquisition.dart}
       - {path: lib/src/bootstrap/skill_file.dart}
       - {path: lib/src/adapters/dart/dart_adapter.dart}
       - {path: lib/src/adapters/dart/resources.dart}

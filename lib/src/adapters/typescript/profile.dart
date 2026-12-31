@@ -5,21 +5,26 @@ import '../guarded_scip/acquisition.dart';
 import '../scip/scip.dart';
 import 'admission.dart';
 
+bool isRequireReference(ScipSource source, ByteRange range) =>
+    range.end - range.start == 7 &&
+    String.fromCharCodes(source.bytes, range.start, range.end) == 'require';
+
 Future<Map<SourceCell, CellEvidence>> profileTypeScript(
   TypeScriptAdmission admission,
-  ScipIndex index,
+  GuardedProfile profile,
   GuardedProcess tool,
   GuardedInputs inputs,
 ) async {
-  final cells = admission.contexts.expand((c) => c.admission.cells);
+  final index = profile.index;
   final ids = <String, int>{};
-  for (final cell in cells) {
+  for (final cell in profile.cells) {
     ids.putIfAbsent(cell.file, () => ids.length);
   }
-  final rows = await GuardedProfile(
-    index,
-    cells,
-  ).read(tool, inputs, _request(admission, index, ids));
+  final rows = await profile.read(
+    tool,
+    inputs,
+    _request(admission, index, ids),
+  );
   final targets = _Targets(index, inputs.root);
   final result = <SourceCell, CellEvidence>{};
   for (final MapEntry(key: cell, value: sites) in rows.entries) {
@@ -40,10 +45,7 @@ Map<String, Object?> _request(
   Map<String, int> ids,
 ) => {
   'contexts': [for (final c in admission.contexts) _context(c)],
-  'documents': [
-    for (final file in ids.keys)
-      _document(index.sourcesByFile[file]!, index, ids),
-  ],
+  'documents': [for (final file in ids.keys) _document(file, index, ids)],
   'packages': admission.packages,
   'entryFileKeys': admission.entryFileKeys.toList(),
 };
@@ -59,11 +61,10 @@ Map<String, Object?> _context(TypeScriptContext context) => {
 };
 
 Map<String, Object?> _document(
-  ScipSource source,
+  String file,
   ScipIndex index,
   Map<String, int> ids,
 ) {
-  final file = source.file;
   final uses = index.references[file];
   final candidates = index.candidates[file];
   return {
@@ -76,10 +77,7 @@ Map<String, Object?> _document(
     'callees': [
       if (uses != null)
         for (final e in uses.entries)
-          if (e.key.end - e.key.start == 7 &&
-              String.fromCharCodes(source.bytes, e.key.start, e.key.end) ==
-                  'require')
-            for (final symbol in e.value) [e.key.start, e.key.end, symbol],
+          for (final symbol in e.value) [e.key.start, e.key.end, symbol],
     ],
   };
 }

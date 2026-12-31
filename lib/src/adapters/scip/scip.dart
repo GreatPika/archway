@@ -8,6 +8,7 @@ import 'scip.g.dart';
 
 typedef ScipSource = ({String file, String uri, Uint8List bytes});
 typedef ByteRange = ({int start, int end});
+typedef RetainReference = bool Function(ScipSource source, ByteRange range);
 typedef ConfirmExternal = bool Function(Site site, Set<String> symbols);
 typedef Site = ({
   ByteRange range,
@@ -43,6 +44,7 @@ final class ScipIndex {
     required String root,
     required Map<String, ScipSource> sources,
     required Iterable<SourceCell> cells,
+    RetainReference? retainReference,
     int maxRecords = 200000,
     int maxBytes = 32 << 20,
   }) {
@@ -52,7 +54,7 @@ final class ScipIndex {
     sourcesByFile = Map.unmodifiable({
       for (final s in sources.values) s.file: s,
     });
-    final symbols = _Symbols(_contexts, _byContext);
+    final symbols = _Symbols(_contexts, _byContext, retainReference);
     final paths = <String>{};
     // Stock indexers can emit native relative paths on Windows.
     final driveRoot = RegExp(r'^file:///[A-Za-z]:/').hasMatch(root);
@@ -198,7 +200,8 @@ final class _Symbols {
   final Map<String, Set<String>> contexts;
   final Map<(String, ByteRange), Map<String, DirectLocalTarget>> byContext;
   final _partitions = <String, Map<String, DirectLocalTarget>>{};
-  _Symbols(this.contexts, this.byContext);
+  final RetainReference? retainReference;
+  _Symbols(this.contexts, this.byContext, this.retainReference);
 
   final definitions = <String, List<DirectLocalTarget>>{};
   final excluded = <String>{};
@@ -232,7 +235,7 @@ final class _Symbols {
       final symbol = occurrence.symbol;
       // Document-local identifiers have no module descriptor.
       if (symbol.startsWith('local ') || !symbol.endsWith('/')) {
-        if (symbol.isNotEmpty && occurrence.symbolRoles & 1 == 0) {
+        if (_retainIdentifier(occurrence, source, range)) {
           (identifiers[range] ??= []).add(symbol);
         }
         continue;
@@ -244,6 +247,15 @@ final class _Symbols {
       }
     }
   }
+
+  bool _retainIdentifier(
+    Occurrence occurrence,
+    ScipSource source,
+    ByteRange range,
+  ) =>
+      occurrence.symbol.isNotEmpty &&
+      occurrence.symbolRoles & 1 == 0 &&
+      (retainReference?.call(source, range) ?? true);
 
   Map<String, DirectLocalTarget> _forSymbol(String symbol) => _partitions
       .putIfAbsent(symbol, () => _partition(definitions[symbol]!, contexts));

@@ -4,6 +4,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archway/src/adapters/guarded_scip/acquisition.dart';
 import 'package:archway/src/adapters/scip/scip.dart';
 import 'package:archway/src/adapters/scip/scip.g.dart';
 import 'package:archway/src/adapters/typescript/admission.dart';
@@ -15,6 +16,7 @@ import 'package:archway/src/core/plan/policy_definition.dart';
 import 'package:archway/src/core/plan/project_format.dart';
 import 'package:archway/src/observations/guarded_inputs.dart';
 import 'package:archway/src/policy_loading/policy_loader.dart';
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -52,8 +54,13 @@ Future<Map<SourceCell, CellEvidence>> _preparedProfile(
 ) async {
   final inputs = typeScriptInputs(_root);
   final admission = await _admit(files.keys.toSet(), inputs);
-  final index = _index(files, admission.contexts, occurrences, missing);
-  final result = await profileTypeScript(admission, index, _tool, inputs);
+  final profile = _indexedProfile(
+    files,
+    admission.contexts,
+    occurrences,
+    missing,
+  );
+  final result = await profileTypeScript(admission, profile, _tool, inputs);
   expect(inputs.accepted, isTrue);
   expect(inputs.recheck(), isEmpty);
   return result;
@@ -82,7 +89,7 @@ Future<TypeScriptAdmission> _admit(Set<String> files, GuardedInputs inputs) {
   return admitTypeScript(fixtureRequest(_root, files), _tool, inputs);
 }
 
-ScipIndex _index(
+GuardedProfile _indexedProfile(
   Map<String, String> files,
   List<TypeScriptContext> contexts,
   List<Occurrence> occurrences,
@@ -93,33 +100,45 @@ ScipIndex _index(
     for (final f in files.keys)
       f: (file: f, uri: '$root/$f', bytes: utf8.encode(files[f]!)),
   };
-  final bytes = Index(
-    metadata: Metadata(projectRoot: root),
-    documents: [
-      for (final file in files.keys)
-        if (!missing || file != files.keys.first)
-          Document(
-            relativePath: file,
-            positionEncoding: 2,
-            occurrences: file == files.keys.first
-                ? occurrences
-                : [
-                    Occurrence(
-                      symbol: '$file/',
-                      symbolRoles: 1,
-                      range: [0, 0, 0],
-                    ),
-                  ],
-          ),
-    ],
-  ).writeToBuffer();
-  return ScipIndex.decode(
-    bytes,
+  final cells = contexts.expand((c) => c.admission.cells);
+  final index = ScipIndex.decode(
+    _wireIndex(root, files.keys, occurrences, missing).writeToBuffer(),
     root: root,
     sources: sources,
-    cells: contexts.expand((c) => c.admission.cells),
+    cells: cells,
+    retainReference: isRequireReference,
   );
+  return GuardedProfile(index, cells, {
+    for (final source in sources.values)
+      source.file: sha256.convert(source.bytes).toString(),
+  });
 }
+
+Index _wireIndex(
+  String root,
+  Iterable<String> files,
+  List<Occurrence> occurrences,
+  bool missing,
+) => Index(
+  metadata: Metadata(projectRoot: root),
+  documents: [
+    for (final file in files)
+      if (!missing || file != files.first)
+        Document(
+          relativePath: file,
+          positionEncoding: 2,
+          occurrences: file == files.first
+              ? occurrences
+              : [
+                  Occurrence(
+                    symbol: '$file/',
+                    symbolRoles: 1,
+                    range: [0, 0, 0],
+                  ),
+                ],
+        ),
+  ],
+);
 
 void main() {
   setUp(() {
@@ -598,6 +617,10 @@ import type {type T} from "../lib/value.js";
     'lib/other.ts': 'export {}',
   },
   occurrences: [
+    Occurrence(
+      symbol: 'scip-typescript npm @types/node 1.0.0 require.',
+      range: [3, 0, 7],
+    ),
     Occurrence(symbol: 'local 1', range: [3, 0, 7]),
     for (final file in [_target, 'lib/other.ts'])
       Occurrence(symbol: '$file/', range: [4, 7, 24]),

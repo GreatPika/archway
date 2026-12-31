@@ -10,7 +10,8 @@ typedef GuardedProject = ({
   ProjectEvidence evidence,
   Object indexData,
   Iterable<MapEntry<String, SourceRoute>> routes,
-  Future<Map<SourceCell, CellEvidence>> Function(ScipIndex) profile,
+  RetainReference retainReference,
+  Future<Map<SourceCell, CellEvidence>> Function(GuardedProfile) profile,
   GapDiagnostics diagnostics,
 });
 
@@ -139,13 +140,14 @@ Future<void> _acquire(
   if (runtime.cancelled || evidence.cells.isEmpty) return;
   var stage = 'index';
   try {
-    final index = await acquisition.index(
+    final profile = await acquisition.index(
       data: project.indexData,
       routes: project.routes,
+      retainReference: project.retainReference,
     );
     if (runtime.cancelled) return;
     stage = 'profile';
-    final batch = await project.profile(index);
+    final batch = await project.profile(profile);
     if (runtime.cancelled) return;
     stage = 'input validation';
     acquisition.publish(batch, project.diagnostics);

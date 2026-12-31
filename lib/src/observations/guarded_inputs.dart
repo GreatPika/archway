@@ -86,7 +86,11 @@ class GuardedInputs {
     throw const FormatException();
   }
 
-  Uint8List sourceBytes(String route, String physical, int remaining) {
+  ({Uint8List bytes, String hash}) readSource(
+    String route,
+    String physical,
+    int remaining,
+  ) {
     final (bytes, hops) = _readSource(root, route, physical, remaining);
     final hash = sha256.convert(bytes).toString();
     final row = jsonEncode([
@@ -103,7 +107,7 @@ class GuardedInputs {
       throw const FormatException('Source receipts');
     }
     _record(row, cost);
-    return bytes;
+    return (bytes: bytes.asUnmodifiableView(), hash: hash);
   }
 
   Set<String> recheck({GuardedReplay? report}) {

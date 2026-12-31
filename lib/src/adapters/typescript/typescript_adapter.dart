@@ -3,6 +3,7 @@ import '../../inspection/inspection_adapter_binding.dart';
 import '../../observations/guarded_inputs.dart';
 import '../../setup/typescript_component.dart';
 import '../guarded_node/guarded_process.dart';
+import '../guarded_scip/acquisition.dart';
 import '../guarded_scip/session.dart';
 import '../scip/scip.dart';
 import 'admission.dart';
@@ -36,8 +37,9 @@ Future<GuardedProject> _admit(
     evidence: _evidence(request, admission, version),
     indexData: typeScriptIndexConfig(request),
     routes: admission.contexts.expand((c) => c.sources.entries),
-    profile: (ScipIndex index) =>
-        profileTypeScript(admission, index, tool, inputs),
+    retainReference: isRequireReference,
+    profile: (GuardedProfile profile) =>
+        profileTypeScript(admission, profile, tool, inputs),
     diagnostics: _gapDiagnostics,
   );
 }

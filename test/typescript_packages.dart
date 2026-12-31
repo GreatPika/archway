@@ -215,10 +215,15 @@ Future<({TypeScriptAdmission admission, CellEvidence cell})> _inspectPackages(
   final inputs = typeScriptInputs(_root);
   final request = _requestPackages(plan, selection);
   final admission = await admitTypeScript(request, _tool, inputs);
-  final index = _index({_app: source}, admission.contexts, [], false);
+  final profile = _indexedProfile(
+    {_app: source},
+    admission.contexts,
+    [],
+    false,
+  );
   final cell = (await profileTypeScript(
     admission,
-    index,
+    profile,
     _tool,
     inputs,
   )).values.single;

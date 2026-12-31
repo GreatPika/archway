@@ -1,5 +1,3 @@
-import 'package:crypto/crypto.dart';
-
 import '../../core/assessment/project_evidence.dart';
 import '../../observations/guarded_inputs.dart';
 import '../guarded_node/guarded_process.dart';
@@ -13,19 +11,23 @@ final class GuardedAcquisition {
   final GuardedProcess tool;
   GuardedAcquisition(this.evidence, this.inputs, this.tool);
 
-  Future<ScipIndex> index({
+  Future<GuardedProfile> index({
     required Object data,
     required Iterable<MapEntry<String, SourceRoute>> routes,
+    required RetainReference retainReference,
   }) async {
     final bytes = await stockIndex(tool, inputs, data);
     if (tool.processes.cancelled) throw const FormatException();
-    return ScipIndex.decode(
+    final (sources, hashes) = _sources(routes);
+    final index = ScipIndex.decode(
       bytes,
       root: Uri.file(inputs.root).toString(),
-      sources: _sources(routes),
+      sources: sources,
       cells: evidence.cells,
+      retainReference: retainReference,
       maxBytes: GuardedProcess.indexLimit,
     );
+    return GuardedProfile(index, evidence.cells, hashes);
   }
 
   void publish(
@@ -52,10 +54,11 @@ final class GuardedAcquisition {
     }
   }
 
-  Map<String, ScipSource> _sources(
+  (Map<String, ScipSource>, Map<String, String>) _sources(
     Iterable<MapEntry<String, SourceRoute>> routes,
   ) {
     final sources = <String, ScipSource>{};
+    final hashes = <String, String>{};
     var remaining = GuardedProcess.indexLimit;
     for (final entry in routes) {
       final file = entry.key;
@@ -67,15 +70,16 @@ final class GuardedAcquisition {
         }
         continue;
       }
-      final bytes = inputs.sourceBytes(
+      final snapshot = inputs.readSource(
         source.route,
         source.physical,
         remaining,
       );
-      remaining -= bytes.length;
-      sources[file] = (file: file, uri: uri, bytes: bytes);
+      remaining -= snapshot.bytes.length;
+      sources[file] = (file: file, uri: uri, bytes: snapshot.bytes);
+      hashes[file] = snapshot.hash;
     }
-    return sources;
+    return (sources, hashes);
   }
 }
 
@@ -84,7 +88,8 @@ final class GuardedAcquisition {
 final class GuardedProfile {
   final ScipIndex index;
   final Iterable<SourceCell> cells;
-  GuardedProfile(this.index, this.cells);
+  final Map<String, String> _hashes;
+  GuardedProfile(this.index, this.cells, this._hashes);
 
   Future<Map<SourceCell, Object?>> read(
     GuardedProcess tool,
@@ -105,10 +110,6 @@ final class GuardedProfile {
     if (rows.length != expected.length) {
       throw const FormatException('Profile coverage');
     }
-    final hashes = {
-      for (final source in index.sourcesByFile.values)
-        source.file: sha256.convert(source.bytes).toString(),
-    };
     final result = <SourceCell, Object?>{};
     for (final row in rows) {
       if (row case [
@@ -118,7 +119,7 @@ final class GuardedProfile {
         final payload,
       ]) {
         final cell = expected.remove((file, id));
-        if (cell == null || hash != hashes[file]) {
+        if (cell == null || hash != _hashes[file]) {
           throw const FormatException('Profile identity');
         }
         result[cell] = payload;
