@@ -43,4 +43,4 @@ remove displaced guidance in the same change.
 
 Check task-to-route coverage, source agreement, and preservation of current
 obligations. Run the checks selected by the target repository through the
-[change-verification workflow](../skills/change-verification/SKILL.md).
+`change-verification` skill in `.agents/skills/pikaskills/change-verification/SKILL.md`.

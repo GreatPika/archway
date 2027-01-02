@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/compaction_history.py\"'",
+            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/pikaskills/compaction_history.py\"'",
             "timeout": 10,
             "statusMessage": "Restoring the original conversation history reference"
           }
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/startup_context.py\"'",
+            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/pikaskills/startup_context.py\"'",
             "statusMessage": "Loading session guidance"
           }
         ]
@@ -27,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/startup_context.py\"'",
+            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/pikaskills/startup_context.py\"'",
             "statusMessage": "Loading repository inspection guidance"
           }
         ]
@@ -39,7 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/review_subagent_stop.py\"'",
+            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/pikaskills/review_subagent_stop.py\"'",
             "timeout": 10,
             "statusMessage": "Checking review completeness"
           }
@@ -50,7 +50,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/review_subagent_stop.py\"'",
+            "command": "sh -lc 'exec python3 -B \"$(git rev-parse --show-toplevel)/.codex/hooks/pikaskills/review_subagent_stop.py\"'",
             "timeout": 10,
             "statusMessage": "Checking review completeness"
           }

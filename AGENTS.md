@@ -26,21 +26,21 @@ For CLI help, use `dart run bin/archway.dart --help`.
   bases, generic services and embedding APIs still require a second implementation.
 - Before changing a boundary, consult accepted decisions in the [ADR catalog](docs/adr/README.md).
   The catalog alone governs ADR format, lifecycle, owner updates and validation.
-  Use the [PikaSkills ADR rule](.agents/rules/architecture-decisions.md) only to decide when to record a decision.
+  Use the PikaSkills ADR rule (`.agents/rules/pikaskills/architecture-decisions.md`) only to decide when to record a decision.
 - Before designing or changing a language adapter, read [ADR-0016](docs/adr/ADR-0016-language-adapter-responsibilities.md)
   and follow the [language integration guide](docs/language-integration.md).
 - Read [plan](docs/planning/README.md) references at their recorded revision. Edit current owners.
 
 ## Workflows by task
 
-- Follow [repository inspection](.agents/rules/repository-inspection.md) for navigation
-  and [naming](.agents/rules/naming.md) when writing or reviewing code.
+- Follow repository inspection (`.agents/rules/pikaskills/repository-inspection.md`) for navigation
+  and naming (`.agents/rules/pikaskills/naming.md`) when writing or reviewing code.
 - Use [Archway](.agents/skills/archway/SKILL.md) for policy edits, file placement, imports,
   dependency changes, refactoring and architecture violations.
 - For behavior changes, test decisions, ordering and incomplete evidence.
   Update schemas for shape changes, then [regenerate and verify contracts](contracts/README.md).
-- Apply [testing rules](.agents/rules/testing.md) to tests and support.
-- For diagnostics and suppressions, follow [static analysis](.agents/rules/static-analysis.md).
+- Apply testing rules (`.agents/rules/pikaskills/testing.md`) to tests and support.
+- For diagnostics and suppressions, follow static analysis (`.agents/rules/pikaskills/static-analysis.md`).
 - Apply [README rules](.agents/rules/readme.md) to README edits and reviews.
 - After [Explorer](tool/explorer/) edits, follow the [build and test procedure](tool/ci/README.md#explorer).
 - See [CI](tool/ci/README.md) for fixtures and installed checks.
@@ -58,9 +58,9 @@ Main agent outside contracts. Explicit solo or delegation applies only to the re
 - For a specific criterion spawn one `reviewer` with `Focused review: <target> — <verbatim criterion>`. Limit to the diff only when requested.
 - For full review (explicit or no specific criterion), measure the diff with `git diff --numstat` (additions + deletions, include untracked in scope). Spawn `lead_code_reviewer` above 800 lines or when size is unknown. Otherwise request full review from one `reviewer`.
 
-To fix review findings, stay read-only until you have read both the report and `.agents/skills/receiving-code-review/SKILL.md`. Skip this skill for clean reviews or review-only requests.
+To fix review findings, stay read-only until you have read both the report and `.agents/skills/pikaskills/receiving-code-review/SKILL.md`. Skip this skill for clean reviews or review-only requests.
 
-Before editing, read every applicable rule in `.agents/rules/`:
+Before editing, read every applicable rule in `.agents/rules/pikaskills/`:
 - `architecture-decisions.md` for architectural choices and ADRs. Standalone decision records use `docs/adr/` directly.
 - `static-analysis.md` for analyzer, lint or metric diagnostics and suppressions.
 - `naming.md` for new or changed names or responsibilities. Apply C1–C8 and recheck before handoff.

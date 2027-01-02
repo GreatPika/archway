@@ -14,7 +14,7 @@ checks against the final files and refresh evidence affected by later edits.
 | Compiler inputs, filesystem identity, cancellation, or process behavior | [Inspection checks](#inspection-checks) and applicable [process probes](../../tool/ci/README.md#process-and-installation-evidence) |
 | Package layout, installation/update/removal, or release workflow | Applicable installed-command and lifecycle checks from the [CI guide](../../tool/ci/README.md#process-and-installation-evidence) |
 | Documentation, policy, or navigation | Compare prose with owning sources, check changed links, and run domain checks affected by policy changes |
-| Planning routes or active artifact placement/lifecycle | `python3 .agents/scripts/verify_artifacts.py --root .`; apply [planning lifecycle](../../docs/planning/README.md) and the applicable design/contract skill's lint and review gates |
+| ADR catalog, follow-ups, planning routes or active artifact placement/lifecycle | `python3 .agents/scripts/verify_artifacts.py --root .`; apply [planning lifecycle](../../docs/planning/README.md) and the applicable design/contract skill's lint and review gates |
 | Skill or repository tool | Validate owned paths, metadata, documented invocations, focused behavioral evidence, and checks required by its language and procedure |
 
 Always review the final diff against a fixed base, repository standards, and
